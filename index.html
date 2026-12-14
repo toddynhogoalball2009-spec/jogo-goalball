@@ -59,6 +59,30 @@ function identifiedPhoto(name){
     return {url:"https://www.cbdv.org.br/177a0057.jpg/@@images/2ccecaef-dd2a-4568-9c32-7b49697ae1d7.jpeg",
       credit:"Foto de ação com Kemilly, Carolina Senna e Amanda Beatriz identificadas na legenda. Crédito: Sofia Brito/CBDV.",
       source:"https://www.cbdv.org.br/brasil-abre-mundial-de-jovens-com-duas-vitorias"};
+  if(n.includes("emerson ernesto"))
+    return {url:"https://www.cbdv.org.br/55345377834_c333ed5317_o.jpg/@@images/e55cacb8-25f6-4608-b0bc-9a94f02e3c40.jpeg",
+      credit:"Foto de Emerson Ernesto identificado na descrição. Crédito: Brenda Mendes/CBDV.",
+      source:"https://www.cbdv.org.br/brenda-freitas-e-eleita-melhor-atleta-feminina-do-brasil-no-premio-brasil-paralimpico-2026"};
+  if(n.includes("leomon"))
+    return {url:"https://www.olimpiadatododia.com.br/wp-content/uploads/2026/06/goalball-Leomon-Moreno-BRA-em-defesa-no-Mundial-de-Goalball-2026-na-China-Foto-Brenda-MendesCPB-.png",
+      credit:"Foto de Leomon Moreno identificado na legenda. Foto: Brenda Mendes/CPB, via Olimpíada Todo Dia.",
+      source:"https://www.olimpiadatododia.com.br/goalball/748794-brasil-perde-china-bronze-mundial-goalball/"};
+  if(n.includes("paulo rubens")||n.includes("andré claudio")||n.includes("andre claudio"))
+    return {url:"https://www.sjc.sp.gov.br/media/wdxjftfo/sjiag1.jpeg?rmode=max&width=500",
+      credit:"Foto com Emerson Ernesto, Paulo Saturnino e André Dantas identificados na legenda. Foto: Divulgação/Prefeitura de São José dos Campos.",
+      source:"https://www.sjc.sp.gov.br/noticias/2026/maio/20/sao-jose-tem-8-convocados-para-o-mundial-de-goaball/"};
+  if(n.includes("jéssica gomes vitorino")||n.includes("jessica gomes vitorino")||n.includes("larissa santos de")||n.includes("moniza aparecida")||n.includes("victoria amorim"))
+    return {url:"https://www.sjc.sp.gov.br/media/caogqbb5/sjiag2.jpeg?rmode=max&width=500",
+      credit:"Foto com Jéssica Vitorino, Larissa Santos, Moniza Lima e Victoria Amorim identificadas na legenda. Foto: Divulgação/Prefeitura de São José dos Campos.",
+      source:"https://www.sjc.sp.gov.br/noticias/2026/maio/20/sao-jose-tem-8-convocados-para-o-mundial-de-goaball/"};
+  if(n.includes("ana gabriely")||n.includes("danielle vil")||n.includes("ana beatriz de lima")||n.includes("geovana clara"))
+    return {url:"https://cronos-media.sesisenaisp.org.br/api/media/1-0/files?img=img_10_250516_25665a10-3071-4886-a955-0208df6293be_o.jpg&tipo=s",
+      credit:"Foto da equipe feminina do SESI-SP com Ana Gabriely, Moniza, Danielle, Ana Beatriz e Geovana identificadas na legenda. Foto: Karim Kahn/SESI-SP.",
+      source:"https://www.sesisp.org.br/esporte/noticia/atletas-do-sesi-mogi-das-cruzes-disputarao-o-mundial-de-clubes-de-goalball-na-finlandia"};
+  if(n.includes("josemarcio")||n.includes("elysson")||n.includes("marcos vinicius ramos")||n.includes("marco antônio de almeida")||n.includes("marco antonio de almeida"))
+    return {url:"https://cronos-media.sesisenaisp.org.br/api/media/1-0/files?img=img_10_250516_48d80e31-56af-44df-a7ef-839c554003d8_o.jpeg&tipo=s",
+      credit:"Foto da equipe masculina do SESI-SP com Josemarcio, Elysson, Marcos Vinícius e Marco Antonio identificados na legenda. Foto: Divulgação/SESI-SP.",
+      source:"https://www.sesisp.org.br/esporte/noticia/atletas-do-sesi-mogi-das-cruzes-disputarao-o-mundial-de-clubes-de-goalball-na-finlandia"};
   return null;
 }
 const posPhrase=(z,p)=> (z===0?"na esquerda, na posição "+p:z===2?"na direita, na posição "+p:"no centro, na posição "+p);
@@ -260,7 +284,7 @@ function chooseTeam(online,after){
     "Escolha seu time em "+DATA[compIdx].name+", categoria "+category+". "+teams[0].name+". Deslize para passar e toque duas vezes para escolher.");
 }
 function choosePerson(team,after){
-  showMenu("Jogador",team.players.map(p=>({label:p,personName:p,detail:identifiedPhoto(p)?"Tem foto de ação identificada da CBDV, com crédito na tela.":"Sem foto autorizada ainda; imagem padrão sem pessoa.",action:()=>{person=p;savePrefs();speak("Você joga como "+p+", do "+team.name+".");setTimeout(()=>after(),800)}})),
+  showMenu("Jogador",team.players.map(p=>({label:p,personName:p,detail:identifiedPhoto(p)?"Tem foto identificada em fonte oficial/pública, com crédito na tela.":"Sem foto autorizada ainda; imagem padrão sem pessoa.",action:()=>{person=p;savePrefs();speak("Você joga como "+p+", do "+team.name+".");setTimeout(()=>after(),800)}})),
     "Escolha a pessoa real do "+team.name+" para jogar como ela. "+team.players[0]+".");
 }
 /* Partida sem online e contra bot */
