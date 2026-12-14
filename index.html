@@ -99,6 +99,34 @@ function identifiedPhoto(name){
     return {url:"https://www.cbdv.org.br/imagens/52088542591_adf94db8bf_k.jpg/@@images/ea8fca50-68a9-48fe-aa5a-fb38d1df24a1.jpeg",
       credit:"Foto do pivô Alesson identificado na legenda. Fonte: CBDV.",
       source:"https://www.cbdv.org.br/imprensa/noticias/grand-prix-de-futebol-de-cegos-puxa-listas-de-convocacoes-da-selecao-brasileira"};
+    if(n.includes("sharlley"))
+    return {url:"https://www.cbdv.org.br/imprensa/noticias/54446862381_886ff21249_k.jpg/@@images/48f32535-51b8-4bde-9db5-ed2f2125c017.jpeg",
+      credit:"Foto de Sharlley identificado na descrição e na legenda. Fonte: CBDV.",
+      source:"https://www.cbdv.org.br/imprensa/noticias/assobecer-e-apace-faturam-titulos-do-regional-nordeste-de-goalball"};
+  if(n.includes("mariela"))
+    return {url:"https://www.cbdv.org.br/imprensa/noticias/54447293569_5d65e475c5_k.jpg/@@images/3d8c3acb-e4c9-40ab-9b35-5ddbc72426ea.jpeg",
+      credit:"Foto com Mariela identificada na descrição, segurando o troféu de Artilheira. Fonte: CBDV.",
+      source:"https://www.cbdv.org.br/imprensa/noticias/assobecer-e-apace-faturam-titulos-do-regional-nordeste-de-goalball"};
+  if(n.includes("alex melo")||n.includes("alex de melo"))
+    return {url:"https://www.cbdv.org.br/imprensa/noticias/54352650634_ec0b18f29b_k.jpg/@@images/d265aad1-d32b-4ae3-8424-f8e79c4f4e8f.jpeg",
+      credit:"Foto de Alex Melo identificado na legenda, em treino da Seleção. Fonte: CBDV.",
+      source:"https://www.cbdv.org.br/imprensa/noticias/selecao-brasileira-masculina-de-goalball-e-convocada-para-torneio-na-alemanha"};
+  if(n.includes("pedro lucas dos santos"))
+    return {url:"https://www.cbdv.org.br/imagens/52395109086_fe1e31e633_k.jpg/@@images/89416311-6281-4519-a481-817d2da07694.jpeg",
+      credit:"Foto com Leomon, Paulinho e Pedrinho identificados na legenda. Fonte: CBDV.",
+      source:"https://www.cbdv.org.br/sesi-e-santos-colocam-forca-a-prova-no-regional-sudeste-2-de-goalball"};
+  if(n.includes("mizael castro"))
+    return {url:"https://www.cbdv.org.br/imagens/177a9868.jpg/@@images/f5406017-ca49-473d-a816-622acfff2586.jpeg",
+      credit:"Foto de Mizael identificado na legenda, recebendo o troféu de Artilheiro. Fonte: CBDV.",
+      source:"https://www.cbdv.org.br/icemat-ganha-seu-primeiro-regional-e-amc-amplia-dominio-no-feminino"};
+  if(n.includes("denis henrique"))
+    return {url:"https://www.cbdv.org.br/denis-card.png/@@images/cc92ba75-09d7-4da4-a00d-901c7c2f8917.png",
+      credit:"Foto de Denis Henrique de Oliveira na página oficial da Seleção Brasileira masculina. Fonte: CBDV.",
+      source:"https://www.cbdv.org.br/modalidades/goalball/selecao-brasileira-masculina"};
+  if(n.includes("katia aparecida")||n.includes("kátia aparecida"))
+    return {url:"https://www.cbdv.org.br/imprensa/noticias/2c8edabb-4265-4fee-ab95-8f44d2e5f3f1.jpeg/@@images/c94060e1-3d99-465e-b113-f31ece7ad1db.jpeg",
+      credit:"Foto de grupo com Kátia identificada na legenda, na ordem dos atletas. Fonte: CBDV.",
+      source:"https://www.cbdv.org.br/imprensa/noticias/selecoes-de-goalball-do-brasil-sao-convocadas-para-o-campeonato-das-americas"};
   return null;
 }
 const posPhrase=(z,p)=> (z===0?"na esquerda, na posição "+p:z===2?"na direita, na posição "+p:"no centro, na posição "+p);
