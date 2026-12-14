@@ -142,7 +142,7 @@ function bells(zone,force=1){const pan=panOf(zone),base=zone===0?880:zone===2?13
    luminadii no Freesound, CC BY 4.0 (freesound.org/people/luminadii/packs/19474).
    Forte = rápido e alto; devagar = lento e mais baixo. Goalball BR autorizou
    (relatado por Kauã) usar áudio de vídeo deles; trocar quando o arquivo chegar. */
-const ballClips={lisaForte:"audio/ball-lisa-forte.mp3",lisaDevagar:"audio/ball-lisa-devagar.mp3",quicadaForte:"audio/ball-quicada-forte.mp3",quicadaDevagar:"audio/ball-quicada-devagar.mp3"};
+const ballClips={lisaForte:"https://raw.githubusercontent.com/toddynhogoalball2009-spec/jogo-goalball/main/audio/ball-lisa-forte.mp3",lisaDevagar:"https://raw.githubusercontent.com/toddynhogoalball2009-spec/jogo-goalball/main/audio/ball-lisa-devagar.mp3",quicadaForte:"https://raw.githubusercontent.com/toddynhogoalball2009-spec/jogo-goalball/main/audio/ball-quicada-forte.mp3",quicadaDevagar:"https://raw.githubusercontent.com/toddynhogoalball2009-spec/jogo-goalball/main/audio/ball-quicada-devagar.mp3"};
 const ballBuffers={};
 async function loadBallClip(url){if(ballBuffers[url])return ballBuffers[url];const r=await fetch(url);const b=await audio().decodeAudioData(await r.arrayBuffer());ballBuffers[url]=b;return b}
 function ballSound(zone,force=1,type=1){
