@@ -83,6 +83,22 @@ function identifiedPhoto(name){
     return {url:"https://cronos-media.sesisenaisp.org.br/api/media/1-0/files?img=img_10_250516_48d80e31-56af-44df-a7ef-839c554003d8_o.jpeg&tipo=s",
       credit:"Foto da equipe masculina do SESI-SP com Josemarcio, Elysson, Marcos Vinícius e Marco Antonio identificados na legenda. Foto: Divulgação/SESI-SP.",
       source:"https://www.sesisp.org.br/esporte/noticia/atletas-do-sesi-mogi-das-cruzes-disputarao-o-mundial-de-clubes-de-goalball-na-finlandia"};
+  if(n.includes("sophia braz dos santos"))
+    return {url:"https://www.cbdv.org.br/ga8a1337-jpgss.jpg/@@images/a98c26e0-d0fe-4206-a9e6-27afa4d94819.jpeg",
+      credit:"Foto de Sophia dos Santos identificada na legenda. Crédito: Su Zeurgo/CBDV.",
+      source:"https://www.cbdv.org.br/novas-geracoes-do-goalball-ganham-espaco-no-regional-sudeste-2"};
+  if(n.includes("gabriela cristina"))
+    return {url:"https://www.cbdv.org.br/177a0009.jpg/@@images/54beec81-0cae-47a8-8dac-73f28c09689a.jpeg",
+      credit:"Foto com Gabriela, camisa 4, e Amanda, camisa 3, identificadas na legenda. Crédito: Sofia Brito/CBDV.",
+      source:"https://www.cbdv.org.br/brasil-goleia-a-suecia-garante-vaga-nas-quartas-de-final-e-meninas-vencem-dois-jogos"};
+  if(n.includes("tamiris silva souza"))
+    return {url:"https://www.cbdv.org.br/imprensa/noticias/54841100945_4283ea4b60_k.jpg/@@images/e35dc0ed-cf3a-41d5-b21a-4b858c0726f5.jpeg",
+      credit:"Foto de Tamiris Souza, camisa 10, identificada na legenda. Foto: Renan Cacioli/CBDV.",
+      source:"https://www.cbdv.org.br/imprensa/noticias/craque-do-futebol-de-cegas-se-destaca-na-serie-b-do-brasileiro-de-goalball"};
+  if(n.includes("alesson pinheiro"))
+    return {url:"https://www.cbdv.org.br/imagens/52088542591_adf94db8bf_k.jpg/@@images/ea8fca50-68a9-48fe-aa5a-fb38d1df24a1.jpeg",
+      credit:"Foto do pivô Alesson identificado na legenda. Fonte: CBDV.",
+      source:"https://www.cbdv.org.br/imprensa/noticias/grand-prix-de-futebol-de-cegos-puxa-listas-de-convocacoes-da-selecao-brasileira"};
   return null;
 }
 const posPhrase=(z,p)=> (z===0?"na esquerda, na posição "+p:z===2?"na direita, na posição "+p:"no centro, na posição "+p);
