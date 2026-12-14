@@ -29,9 +29,9 @@ input{font-size:22px;padding:16px;border-radius:14px;border:2px solid #fff;width
 <body>
 <main id="app">
 <h1>Jogo de Goalball</h1>
-<div id="status" aria-live="polite">Versão web para iPhone e Android, sem instalar. Toque no botão para começar. Use fone para ouvir esquerda, centro e direita.</div>
+<div id="status" role="status">Versão web para iPhone e Android, sem instalar. Antes de jogar, use o VoiceOver normalmente nos menus. Só na hora da partida aparece o aviso escrito para suspender o VoiceOver. Toque no botão para começar. Use fone para ouvir esquerda, centro e direita.</div>
 <div id="opts"><button id="start">Toque para começar</button></div>
-<p class="hint">Deslize para passar as opções. Toque duas vezes para escolher. Por exemplo, deslize para ouvir o próximo time.</p>
+<p class="hint">Menus com VoiceOver: deslize para passar pelos botões e toque duas vezes para escolher. Na partida, aviso para suspender o VoiceOver e toque direto com o narrador do jogo.</p>
 </main>
 <script>
 "use strict";
@@ -102,7 +102,7 @@ function showMenu(title,options,prompt){
 function renderOpts(){
   optsEl.innerHTML="";
   menu.options.forEach((o,i)=>{
-    const b=document.createElement("button");b.className="opt"+(i===sel?" sel":"");b.textContent=o.label;
+    const b=document.createElement("button");b.className="opt"+(i===sel?" sel":"");b.textContent=o.label;b.setAttribute("aria-label",o.label+(o.detail?". "+o.detail:"")+(i===sel?". Selecionado.":""));if(i===sel)b.setAttribute("aria-current","true");
     b.onclick=()=>{sel=i;confirmSel()};
     optsEl.appendChild(b);
   });
@@ -113,10 +113,34 @@ function moveSel(d){
   speak(menu.options[sel].label+(menu.options[sel].detail?". "+menu.options[sel].detail:""));
 }
 function confirmSel(){ if(!menu)return; const o=menu.options[sel]; menuOk(); o.action(); }
+/* VoiceOver nos menus; só na partida, aviso escrito para suspender (igual Game Lounge). */
+let readerGate=false, directMatchActive=false;
+function showReaderNotice(start,cancel,label="partida"){
+  readerGate=true; menu=null; optsEl.innerHTML="";
+  const text="Hora de jogar: "+label+". Suspenda o VoiceOver para jogar, igual Game Lounge. Nos menus você usou o VoiceOver normalmente. Só na partida o toque é direto e o narrador do jogo fala tudo. A página não consegue suspender o VoiceOver sozinha automaticamente. Use o atalho de acessibilidade do iPhone, o botão de acessibilidade, ou o gesto configurado para ligar e desligar o VoiceOver. Depois toque em Já suspendi o VoiceOver, começar a partida.";
+  statusEl.textContent=text; speak(text);
+  const b=document.createElement("button");b.className="opt";b.textContent="Já suspendi o VoiceOver, começar a partida";
+  b.onclick=()=>{readerGate=false;directMatchActive=true;menuOk();start()};
+  const c=document.createElement("button");c.className="opt";c.textContent="Voltar";
+  c.onclick=()=>{readerGate=false;cancel()};
+  optsEl.append(b,c); b.focus();
+}
+function showResumeNotice(next){
+  if(!directMatchActive){next();return}
+  readerGate=true; menu=null; optsEl.innerHTML="";
+  const text="Partida encerrada. Reative o VoiceOver para voltar aos menus. A página não consegue reativar o VoiceOver sozinha automaticamente. Use o mesmo atalho de acessibilidade, o botão de acessibilidade, ou o gesto configurado para ligar e desligar o VoiceOver. Depois toque em Já reativei o VoiceOver, voltar aos menus. Se preferir, continue sem reativar agora e use os botões tocando direto.";
+  statusEl.textContent=text; speak(text);
+  const b=document.createElement("button");b.className="opt";b.textContent="Já reativei o VoiceOver, voltar aos menus";
+  b.onclick=()=>{readerGate=false;directMatchActive=false;next()};
+  const c=document.createElement("button");c.className="opt";c.textContent="Continuar sem reativar agora";
+  c.onclick=()=>{readerGate=false;directMatchActive=false;next()};
+  optsEl.append(b,c); b.focus();
+}
 document.addEventListener("touchstart",e=>{
   const t=e.changedTouches[0]; touchStart={x:t.clientX,y:t.clientY,t:Date.now()};
 },{passive:true});
 document.addEventListener("touchend",e=>{
+  if(readerGate){touchStart=null;return}
   if(e.target.closest("input,form button"))return;
   const t=e.changedTouches[0]; if(!touchStart)return;
   const dx=t.clientX-touchStart.x, dy=t.clientY-touchStart.y, adx=Math.abs(dx), ady=Math.abs(dy);
@@ -157,7 +181,7 @@ function mainMenu(){
     {label:"Escolher jogador ou jogar com meu nome",action:chooseMode},
     {label:"Trocar categoria feminino ou masculino",detail:"Categoria atual: "+category+".",action:chooseCategory},
     {label:"Trocar jogador atual",detail:"Jogador atual: "+profile+".",action:editProfile},
-  ],"Jogo de Goalball, versão web. Olá, "+profile+". Categoria "+category+". Menu principal. Jogar online. Deslize para passar as opções e toque duas vezes para escolher.");
+  ],"Jogo de Goalball, versão web. Olá, "+profile+". Categoria "+category+". Antes de jogar, use o VoiceOver normalmente nos menus. Menu principal. Jogar online. Deslize para passar pelos botões e toque duas vezes para escolher.");
 }
 function chooseCategory(){
   showMenu("Categoria",["Masculino","Feminino"].map(c=>({label:c,action:()=>{category=c;savePrefs();speak("Categoria "+c+".");setTimeout(mainMenu,700)}})));
@@ -200,12 +224,15 @@ function choosePerson(team,after){
 /* Partida sem online e contra bot */
 let match=null;
 function startOffline(myTeam,bot=null){
+  showReaderNotice(()=>startOfflineNow(myTeam,bot),()=>{match=null;mainMenu()},bot?("mesa de bot "+bot.name):"partida sem online");
+}
+function startOfflineNow(myTeam,bot=null){
   const teams=pool().filter(t=>t.name!==myTeam.name);
   const opp=teams[Math.floor(Math.random()*teams.length)]||myTeam;
   match={my:myTeam,opp,myScore:0,oppScore:0,turn:0,half:1,phase:"intro",bot,
     ai:bot? [0.34,0.54,0.74][bot.level] : 0.52, defenseZone:1, defensePos:4, counter:false};
   menu=null;optsEl.innerHTML='<button class="opt" id="quit">Sair da partida</button>';
-  $("#quit").onclick=()=>{match=null;mainMenu()};
+  $("#quit").onclick=()=>{const m=match;match=null;showResumeNotice(mainMenu)};
   const who=mode===1&&person?(" Você joga como "+person+"."):"";
   speak((bot?("Mesa de bot "+bot.name+", categoria "+bot.category+", nível "+levels[bot.level]+". "):"")+
     "Começa a partida. "+myTeam.name+" contra "+opp.name+", "+DATA[compIdx].name+", categoria "+category+"."+who+
@@ -299,7 +326,7 @@ function finishMatch(){
   speak("Fim da partida. "+res+" Placar final: "+m.my.name+" "+m.myScore+", "+m.opp.name+" "+m.oppScore+".",false);
   menu=null;optsEl.innerHTML="";
   const b=document.createElement("button");b.className="opt";b.textContent="Voltar ao menu principal";
-  b.onclick=()=>{match=null;mainMenu()};optsEl.appendChild(b);
+  b.onclick=()=>{match=null;showResumeNotice(mainMenu)};optsEl.appendChild(b);
 }
 function botCategoriesMenu(){
   showMenu("Mesas de bots",bots.map(([cat,names])=>({label:cat,detail:"Três mesas de bots, do fácil ao difícil.",
@@ -434,7 +461,7 @@ async function createTable(name,team,inviteUid="",inviteUser=""){
   publishPresence();
   menu=null;optsEl.innerHTML='<button class="opt" id="cancel">Cancelar mesa</button>';
   $("#cancel").onclick=cancelTable;
-  speak("Mesa criada: "+name+", "+table.competition+", categoria "+category+", seu time "+team.name+". Esperando outro jogador entrar.");
+  speak("Mesa criada: "+name+", "+table.competition+", categoria "+category+", seu time "+team.name+". Esperando outro jogador entrar. Você ainda está nos menus, com VoiceOver. Quando a partida começar, aparece o aviso escrito para suspender o VoiceOver.");
   if(inviteUid){
     await http("PUT",dbUrl("/invites/"+inviteUid),{fromUid:fb.uid,fromUser:fb.user,tableId:id,tableName:name,
       competition:table.competition,category,ts:Date.now()}).catch(()=>{});
@@ -472,16 +499,20 @@ async function joinTable(t,team){
   if(r.code<200||r.code>=300){speak("Não consegui entrar nessa mesa. Ela pode ter enchido ou fechado.");setTimeout(onlineMenu,900);return}
   onlineMatch={id:t.id,table:t,host:false,spectator:false,phase:"wait",lastEvent:-1,lastGuest:-1,actionSeq:0,deadline:0};
   publishPresence();
-  menu=null;optsEl.innerHTML='<button class="opt" id="quit">Sair da mesa</button>';$("#quit").onclick=()=>leaveTable("Você saiu da mesa.");
-  speak("Você entrou na mesa com o time "+team.name+". A partida já vai começar, sem parar entre os lances.");
-  startPolling();pollTable();
+  showReaderNotice(()=>{
+    menu=null;optsEl.innerHTML='<button class="opt" id="quit">Sair da mesa</button>';$("#quit").onclick=()=>leaveTable("Você saiu da mesa.");
+    speak("Você entrou na mesa com o time "+team.name+". A partida já vai começar, sem parar entre os lances.");
+    startPolling();pollTable();
+  },()=>leaveTable("Você saiu da mesa antes de começar."),"partida online");
 }
 function spectate(t){
   onlineMatch={id:t.id,table:t,host:false,spectator:true,phase:"spectate",lastEvent:-1,lastGuest:-1,actionSeq:0,deadline:0};
   publishPresence();
-  menu=null;optsEl.innerHTML='<button class="opt" id="quit">Sair da mesa</button>';$("#quit").onclick=()=>leaveTable("Você saiu da mesa como espectador.");
-  speak("Você entrou como espectador. "+tableSpoken(t));
-  startPolling();pollTable();
+  showReaderNotice(()=>{
+    menu=null;optsEl.innerHTML='<button class="opt" id="quit">Sair da mesa</button>';$("#quit").onclick=()=>leaveTable("Você saiu da mesa como espectador.");
+    speak("Você entrou como espectador. "+tableSpoken(t));
+    startPolling();pollTable();
+  },()=>leaveTable("Você saiu da mesa como espectador."),"assistir a mesa");
 }
 async function fetchPlayers(){
   speak("Buscando jogadores conectados.");
@@ -532,10 +563,15 @@ function cancelTable(){
   if(onlineMatch)http("PATCH",dbUrl("/tables/"+onlineMatch.id),{status:"finished",updated:Date.now()}).catch(()=>{});
   leaveTable("Mesa cancelada.");
 }
-function leaveTable(msg){onlineMatch=null;clearInterval(pollTimer);publishPresence();speak(msg);setTimeout(onlineMenu,700)}
+function leaveTable(msg){
+  const wasDirect=directMatchActive;
+  onlineMatch=null;clearInterval(pollTimer);publishPresence();
+  const back=()=>{speak(msg);setTimeout(onlineMenu,700)};
+  if(wasDirect)showResumeNotice(back);else back();
+}
 function startPolling(){clearInterval(pollTimer);pollTimer=setInterval(pollTable,2500)}
 async function pollTable(){
-  if(!onlineMatch)return;
+  if(!onlineMatch||readerGate)return;
   const r=await http("GET",dbUrl("/tables/"+onlineMatch.id)).catch(()=>({data:null}));
   if(!onlineMatch)return;
   if(!r.data){leaveTable("A mesa foi fechada.");return}
@@ -544,9 +580,11 @@ async function pollTable(){
   onlineMatch.table=t;
   if(wasWaiting&&t.status==="playing"){
     publishPresence();
-    speak(t.guestUser+" entrou na sua mesa com o time "+t.guestTeam+". Começa a partida, jogo rolando sem parar entre os lances!");
-    menu=null;optsEl.innerHTML='<button class="opt" id="quit">Sair da mesa</button>';$("#quit").onclick=()=>leaveTable("Você saiu da mesa.");
-    if(onlineMatch.host)hostStart();
+    showReaderNotice(()=>{
+      speak(t.guestUser+" entrou na sua mesa com o time "+t.guestTeam+". Começa a partida, jogo rolando sem parar entre os lances!");
+      menu=null;optsEl.innerHTML='<button class="opt" id="quit">Sair da mesa</button>';$("#quit").onclick=()=>leaveTable("Você saiu da mesa.");
+      if(onlineMatch&&onlineMatch.host)hostStart();
+    },cancelTable,"partida online");
     return;
   }
   if(onlineMatch.host&&!onlineMatch.spectator){
