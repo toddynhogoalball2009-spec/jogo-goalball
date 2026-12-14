@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Goalball">
+<meta name="theme-color" content="#0b3d2e">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Jogo de Goalball</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0b3d2e;color:#fff;font-family:-apple-system,system-ui,sans-serif;overscroll-behavior:none}
+#app{min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+h1{font-size:28px;margin:18px 0 6px;text-align:center}
+#status{font-size:20px;line-height:1.45;text-align:center;min-height:88px;padding:10px}
+#opts{display:flex;flex-direction:column;gap:10px;overflow-y:auto;padding-bottom:16px}
+button.opt{font-size:21px;padding:18px;border-radius:16px;border:3px solid #ffffff55;background:#14532d;color:#fff;text-align:left}
+button.opt.sel{border-color:#ffd60a;background:#166534;outline:3px solid #ffd60a}
+#start{font-size:26px;padding:26px;border-radius:20px;border:0;background:#ffd60a;color:#111;font-weight:700;width:100%}
+form{display:flex;flex-direction:column;gap:12px}
+label{font-size:19px}
+input{font-size:22px;padding:16px;border-radius:14px;border:2px solid #fff;width:100%}
+.hint{font-size:16px;opacity:.9;text-align:center}
+</style>
+</head>
+<body>
+<main id="app">
+<h1>Jogo de Goalball</h1>
+<div id="status" aria-live="polite">Versão web para iPhone e Android, sem instalar. Toque no botão para começar. Use fone para ouvir esquerda, centro e direita.</div>
+<div id="opts"><button id="start">Toque para começar</button></div>
+<p class="hint">Deslize para passar as opções. Toque duas vezes para escolher. Por exemplo, deslize para ouvir o próximo time.</p>
+</main>
+<script>
+"use strict";
+const DATA=[{"name": "Campeonato Brasileiro Série A 2027", "masc": [{"name": "Instituto Athlon de São Paulo", "strength": 90, "coach": "Thiago Afonso Frango", "players": ["Alan Alex Nogueira das Neves", "Emerson Ernesto da Silva", "Alex de Melo Sousa", "Luciano de Souza Batista", "André Claudio Botelho Dantas", "Paulo Rubens Ferreira Saturnino"]}, {"name": "INSEP de São Paulo", "strength": 89, "coach": "Francisco das Chagas Ferreira", "players": ["Braian Araújo", "Fábio Silva Souza Júnior", "Fabricio Medeiros da Cunha", "José Eduardo de Almeida Santos", "Kazyua Kaneko", "Bryan Robert Rosa Rodrigues"]}, {"name": "Santos de São Paulo", "strength": 88, "coach": "Danilo de Souza Rong", "players": ["Pedro Lucas dos Santos", "Ivanilton Idalino da Silva", "Leomon Nogueira Moreno", "Rafael Tavares de Morais", "Denis Henrique de Oliveira", "Bruno Fernando da Silva"]}, {"name": "SESI de São Paulo", "strength": 88, "coach": "João Pedro Ferreira dos Santos", "players": ["Josemarcio da Silva Sousa", "Sharlley Anthonny do Nascimento Silva", "Elysson Marcos Silva de Souza", "Marcos Vinicius Ramos dos Santos", "Brian Robert Rosa Rodrigues"]}, {"name": "APACE da Paraíba", "strength": 86, "coach": "Ítalo Henrique Fabião Cavalcanti Lima", "players": ["José Gomes Bezerril Neto", "João Vítor dos Santos Rodrigues", "Lucas Araken Silva de Araújo", "Renan Bezerra da Silva", "Thyago de Aguiar Alves"]}, {"name": "IRM do Paraná", "strength": 85, "coach": "Marcio Rafael da Silva", "players": ["Victor Hugo da Costa Sousa", "Daniel Machado", "Pedro Henrique Nóbrega Vélez", "Wallace Guilherme da Silva Lirio", "Jefferson Alencar da Silva", "Reginaldo Muritiba"]}, {"name": "ICEMAT de Mato Grosso", "strength": 83, "coach": "Jonas Juvenal da Silva", "players": ["Ivan Carlos de Oliveira Ribeiro", "André Luiz da Silva Saturnino", "Lucas Junio dos Reis", "Miller da Silva Souza", "Tiago Oliveira de Lima"]}, {"name": "UNIACE do Distrito Federal", "strength": 82, "coach": "Cristine Oliveira Conrado dos Santos", "players": ["Jeferson Conrado dos Santos", "Leandro Moreno da Silva", "Pedro William Prado Martins", "Leonardo Moreno da Silva", "Javier Serrato Calero", "Caíque Silva de Jesus"]}, {"name": "IFP de São Paulo", "strength": 82, "coach": "Renê da Costa Quintas Oliveira", "players": ["Alesson Pinheiro dos Santos de Jesus", "Marcio Augusto Mariano de Carvalho", "Adilson Benedito de Oliveira", "Gabriel Olavo Damasceno Rodrigues", "João Vitor da Silva Custódio", "Matheus Silva de Jesus"]}, {"name": "ADEVIRN do Rio Grande do Norte", "strength": 81, "coach": "Arthur Disnard Mangabeira Bentes", "players": ["Carlos Alberto Barbosa Lopes", "Clécio Nascimento de Lima", "Ermisson Neves de Morais", "Marcos de Oliveira Cardoso", "Patrício Pablo Finoli"]}, {"name": "ARDV de Mato Grosso", "strength": 80, "coach": "Clovenilson da Silva Pires", "players": ["Cristiano Garcia de Souza", "Divino Oliveira", "Mayron Christiano Nichikuma Rocha Nagano", "Edmilson Rodrigues Bispo", "Maurício Vital Stral", "Matias Fernando Britez"]}, {"name": "AMACAP do Paraná", "strength": 80, "coach": "Rosana Besagio Crippa da Silva", "players": ["Jean Carlos do Carmo Rosada", "Oscar Adolfo Mendez Silva", "Wesley Diniz Vieira", "Luiz Antonio Mendonça", "Patrick Vieira da Silva Engelmann", "Adenilson de Oliveira Vicente"]}, {"name": "Capital CETEFE do Distrito Federal", "strength": 84, "coach": "Gabriel Goulart Siqueira", "players": ["Mizael Castro Sousa", "Jefferson Costa Gonçalves", "Kauã Victor Mendes Alves", "Paulo Isac da Silva", "Esio Cleber de Oliveira Junior", "Ícaro Dantas Almeida"]}], "fem": [{"name": "SESI de São Paulo", "strength": 90, "coach": "João Pedro Ferreira dos Santos", "players": ["Ana Gabriely Brito Assunção", "Danielle Vilas Longhini", "Geovana Clara Costa de Moura", "Amanda Beatriz Saturnino Braz", "Ana Beatriz de Lima Bernado", "Sophia Braz dos Santos"]}, {"name": "Instituto Athlon de São Paulo", "strength": 91, "coach": "Thiago Afonso Frango", "players": ["Kátia Aparecida Ferreira Silva", "Giorgiana de Pinho Lima Dantas", "Larissa Santos de Espirito Saturnino", "Jéssica Gomes Vitorino", "Israele Letícia Pereira Gomes", "Moniza Aparecida de Lima"]}, {"name": "Santos de São Paulo", "strength": 86, "coach": "Cesar Augusto Vatrin Araujo", "players": ["Alaine Lilian da Silva Marques", "Amanda Emilly Fernandes de Santana", "Gabrielle Angelica Rodrigues Borghi", "Carolina Senna Marques", "Marleide Maria da Silva", "Milena Alice Nogueira Moreno"]}, {"name": "INSEP de São Paulo", "strength": 85, "coach": "Luciana Di Tilio Matos Muller", "players": ["Ana Beatriz Rocha Vilas Boas Simões", "Angela de Souza Ocleciano", "Aline Vitoria Rodrigues", "Carollayne Caline da Cunha Silva", "Erinelma da Silva Barbosa", "Rieko Takahashi"]}, {"name": "ICEMAT de Mato Grosso", "strength": 86, "coach": "Altemir Trapp", "players": ["Neusimar Clemente dos Santos", "Larissa Sousa da Silva", "Hoseanne Costa Pereira Lopes", "Flávia Rafaela Campos", "Lihi Yehudith Ben David", "Ana Carolina Duarte Ruas Custódio"]}, {"name": "AMC de Mato Grosso", "strength": 84, "coach": "Carlos Henrique R de Almeida", "players": ["Claudia Paula Gonçalves de Amorim Oliveira", "Doracil Maria de Oliveira", "Denise Daniele Batista de Souza", "Gécica de Sousa Silva", "Luzinete Antonia Pereira", "Gleyse Priscila Portioli Souza"]}, {"name": "Capital CETEFE do Distrito Federal", "strength": 83, "coach": "Gabriel Goulart Siqueira", "players": ["Kemilly Vitoria dos Santos Costa", "Elidjane Barroso Lopes", "Ana Paula Pereira dos Santos", "Jessica dos Santos Martins", "Leandra Dias Cordeiro", "Bruna Gomes da Silva"]}, {"name": "ADEVIRN do Rio Grande do Norte", "strength": 82, "coach": "Arthur Disnard Mangabeira Bentes", "players": ["Jayne Cristina Vieira Soares", "Josiele Cristina da Silva", "Maria Luzia Ramos Lirio", "Mailen Sol Benitez", "Vilma Lúcia Alves da Silva", "Ana Beatriz da Conceição Gomes"]}, {"name": "ICB da Bahia", "strength": 82, "coach": "Marcio Peruna da Silva", "players": ["Barbara Vitória de Jesus Oliveira", "Sofia Nicol Orquera", "Tainá da Encarnação Campelo", "Stephany Lisboa Santa Rita", "Lorena dos Santos Batista"]}, {"name": "IERC do Rio Grande do Norte", "strength": 80, "coach": "Ana Cláudia Alves de Souza Santos", "players": ["Luciana Ferreira da Silva", "Nagila Hellen Pereira da Silva", "Maria Clara Diniz do Nascimento", "Luana Madalena Leocadio Fraga", "Raquel Oliveira Lima", "Natieli Carolina Ferreira"]}, {"name": "IFP de São Paulo", "strength": 83, "coach": "Emerson Ernesto da Silva", "players": ["Angeliane Krislene do Nascimento Batista", "Maria Aparecida Marques", "Victoria Amorim do Nascimento", "Emilly Victória Barbosa da Silva", "Viviane Aparecida dos Santos", "Zaine de França Mariano"]}]}, {"name": "Campeonato Brasileiro Série B 2027", "masc": [{"name": "URECE do Rio de Janeiro", "strength": 82, "coach": "Marcio Aurelio Rufino Silva dos Santos", "players": ["Jeferson Ramos Vieira", "Anderson Dias da Fonseca", "Filippe Santos Silvestre", "Luiz Pereira da Silva Filho", "José Carlos Rodrigues da Cruz"]}, {"name": "APEC de Pernambuco", "strength": 80, "coach": "Edmar Sampaio dos Santos", "players": ["Kim Wagner Gonçalves de Lima da Silva", "Lucas Janiel de Fontes Silva", "Marcos Antônio dos Santos Cabral", "Elielson dos Santos", "Cleybson Dayvid da Cunha Silva"]}, {"name": "ADEVIBEL de Minas Gerais", "strength": 79, "coach": "Diego Valadares Godoy", "players": ["Adriano Lopes Silva", "Alysson Cláudio da Silva", "Igor de Rocha Nunes", "Josue Cavajak Miranda", "Jonathan Roberto Carneiro da Conceição"]}, {"name": "ACESA de Santa Catarina", "strength": 78, "coach": "Leonardo Roberto Goulart", "players": ["Tarso Germany Dornelles", "Matias Ezequiel Miranda", "Marcelo Augusto de Oliveira", "Kevin Calixto Pires", "Rafael Francisco Giuliani", "Leandro de Oliveira"]}, {"name": "ADV VALE de São Paulo", "strength": 77, "coach": "Thiago Albuquerque Estrela Batista", "players": ["Eloy David Nieva", "Manoel Elena Veiga Silva", "Marcus Vinicius Ribeiro Antunes Robim", "Maurilio Valério da Silva", "Washington Elvis da Silva Santos", "Josué Lucas Alves de Medeiros"]}, {"name": "ASSOBECER de Pernambuco", "strength": 76, "coach": "Matheus dos Santos Nobrega", "players": ["Kelvin Nascimento Barbosa", "Jose Fabiano Silva Barbosa", "Wellington Gomes da Silva", "Robson Ferreira da Rocha Junior", "Francisco Rafael de Sousa Barroso"]}, {"name": "Louis Braille de Mato Grosso", "strength": 75, "coach": "Clovenilson da Silva Pires", "players": ["Bruno Marques Antunes", "Luciano Ferreira Martins", "Edival de Souza", "Valdivino dos Santos Oliveira", "Marilson Fernandes Pinto", "Ronaldo Ferreira Martins Sabino"]}], "fem": [{"name": "ACESA de Santa Catarina", "strength": 80, "coach": "Leonardo Roberto Goulart", "players": ["Celia Gomez Hernando", "Daiani Domingos", "Cineia de Oliveira", "Mariana Bargas Gueiros Granja", "Ester Nadiesca Giuliani", "Airis Gomes dos Santos"]}, {"name": "ADEVIBEL de Minas Gerais", "strength": 79, "coach": "Diego Valadares Godoy", "players": ["Christiane Maria Moreira", "Geslaine Elizabeth Silva", "Melany Solange Olave Collao", "Camila Carolina Carmo e Souza", "Joselita dos Santos", "Ana Isabella Coura Rocha"]}, {"name": "APAE Leopoldina de Minas Gerais", "strength": 75, "coach": "Duany Ferreira Pereira", "players": ["Maria Girleia Jardim", "Maria Luzia Ferreira Carias", "Rosângela Aparecida Celestino", "Camila dos Santos Theodoro", "Thais Pessoa Brittes", "Ana Julia Soares Fernandes"]}, {"name": "CRP da Paraíba", "strength": 78, "coach": "Thiago Henrique Firmino da Costa", "players": ["Tamiris Silva Souza", "Fabrícia Lopes de Sousa", "Amanda Montenegro Silva", "Analice Ernesto Lopes", "Almada Mariela Elizabeth", "Rafaela Paulino Silva"]}, {"name": "ISMAC de Mato Grosso do Sul", "strength": 77, "coach": "Edison Montenegro Alonso", "players": ["Aline Maciel Malte", "Benilce de Araujo Lourenço", "Camila Bargas Gueiros Granja", "Daiane Mendes Rodrigues", "Graziele Mendes Marques", "Luzia de Alcântara Santana Lustosa"]}]}, {"name": "Regional Centro-Norte", "masc": [{"name": "Capital CETEFE do Distrito Federal", "strength": 84, "coach": "Gabriel Goulart Siqueira", "players": ["Mizael Castro Sousa", "Jefferson Costa Gonçalves", "Kauã Victor Mendes Alves", "Paulo Isac da Silva", "Esio Cleber de Oliveira Junior", "Ícaro Dantas Almeida"]}, {"name": "ICEMAT de Mato Grosso", "strength": 83, "coach": "Jonas Juvenal da Silva", "players": ["Ivan Carlos de Oliveira Ribeiro", "André Luiz da Silva Saturnino", "Lucas Junio dos Reis", "Miller da Silva Souza", "Tiago Oliveira de Lima"]}, {"name": "UNIACE do Distrito Federal", "strength": 82, "coach": "Cristine Oliveira Conrado dos Santos", "players": ["Jeferson Conrado dos Santos", "Leandro Moreno da Silva", "Pedro William Prado Martins", "Leonardo Moreno da Silva", "Javier Serrato Calero", "Caíque Silva de Jesus"]}, {"name": "ARDV de Mato Grosso", "strength": 80, "coach": "Clovenilson da Silva Pires", "players": ["Cristiano Garcia de Souza", "Divino Oliveira", "Mayron Christiano Nichikuma Rocha Nagano", "Edmilson Rodrigues Bispo", "Maurício Vital Stral", "Matias Fernando Britez"]}, {"name": "Louis Braille de Mato Grosso", "strength": 75, "coach": "Clovenilson da Silva Pires", "players": ["Bruno Marques Antunes", "Luciano Ferreira Martins", "Edival de Souza", "Valdivino dos Santos Oliveira", "Marilson Fernandes Pinto", "Ronaldo Ferreira Martins Sabino"]}, {"name": "ISMAC de Mato Grosso do Sul", "strength": 76, "coach": "Edison Montenegro Alonso", "players": ["Pablo Silva dos Santos", "Rafael Renato Gazoni Moreira", "Valdir Antônio Lustosa Alcântara", "Mauricio Vital Stral", "Gustavo Nahuel Barroso", "Marcio Ximenes Ramos"]}, {"name": "ASPAEGO de Goiás", "strength": 74, "coach": "Jeannie Carolina Pizarro Ubilla", "players": ["Pedro Fernando de Paula Machado", "Matheus Henrique dos Santos Donato", "Jefferson Inacio Vasconcelos", "Gabriel Davi Santos Sousa", "Gustavo de Souza Vieira", "Rafael dos Santos Rodrigues"]}, {"name": "ADEVAS de Mato Grosso", "strength": 73, "coach": "Fabricio da Silva Gonçalves", "players": ["João Correa de Arruda Neto", "Rai da Silva Souza", "Itamar da Silva Souza", "Hugo Emmanuel El Jerez", "Thiago Winicius Gomes de Oliveira", "Jean Carlos Peña"]}, {"name": "RDM do Distrito Federal", "strength": 73, "coach": "Ruann Henrique Ribeiro de Mesquita", "players": ["Éder Fonseca Costa", "Elinaldo Camelo Paiva", "Gabriel Mendes Marques", "Jefferson Carlos Rodrigues de Oliveira", "Reginaldo Ferreira Barboza", "Roberto dos Santos"]}, {"name": "ADVIMS de Mato Grosso do Sul", "strength": 72, "coach": "Antonio Carlos Esmi Júnior", "players": ["Eunício Laina Soares", "Damião Zacarias Sousa da Silva", "Wendel Amaral de Magalhães", "Raimundo Nonato Cruz", "Jonys Ribeiro da Silva", "Ronaldo Ferreira Martins Sabino"]}], "fem": [{"name": "AMC de Mato Grosso", "strength": 84, "coach": "Carlos Henrique R. de Almeida", "players": ["Claudia Paula Gonçalves de Amorim Oliveira", "Doracil Maria de Oliveira", "Isis Paes da Cruz", "Denise Daniele Batista de Souza", "Luzinete Antonia Pereira", "Nicole Ochavano Lopez"]}, {"name": "Capital CETEFE do Distrito Federal", "strength": 83, "coach": "Gabriel Goulart Siqueira", "players": ["Ana Paula Pereira dos Santos", "Bruna Gomes da Silva", "Leandra Dias Cordeiro", "Elidjane Barroso Lopes", "Kemilly Vitoria dos Santos Costa", "Jessica dos Santos Martins"]}, {"name": "ICEMAT de Mato Grosso", "strength": 85, "coach": "Altemir Trapp", "players": ["Ana Carolina Duarte Trapp", "Neusimar Clemente dos Santos", "Paolla Victoria Neves Martins", "Luzia Eduarda Santos Borba", "Larissa Sousa da Silva", "Hoseanne Costa Pereira Lopes"]}, {"name": "ISMAC de Mato Grosso do Sul", "strength": 78, "coach": "Edison Montenegro Alonso", "players": ["Thaiani Soares da Cruz", "Ana Laura Niedack", "Luzia de Alcântara Santana Lustosa", "Benilce de Araujo Lourenço", "Daiane Mendes Rodrigues", "Graziele Mendes Marques"]}, {"name": "ARDV de Mato Grosso", "strength": 72, "coach": "Clovenilson da Silva Pires", "players": ["Gessica Oliveira do Vale", "Marly Rosa Borges", "Maria Andrea Pereira dos Santos", "Josiane Pereira dos Santos"]}, {"name": "ASPAEGO de Goiás", "strength": 73, "coach": "Jeannie Carolina Pizarro Ubilla", "players": ["Kezia de Sena Pereira", "Izamara Vieira da Silva", "Luana Mendes Farias", "Carolina Aragão Santos", "Barbara Silva Laudino Moreira"]}, {"name": "Louis Braille de Mato Grosso", "strength": 71, "coach": "Evellyn Rezende Rocha", "players": ["Janaina Kelly Cavalheiro", "Maria de Fátima Andrade da Silva", "Sandra Custodio Martins", "Debora Camila de Oliveira"]}, {"name": "RDM do Distrito Federal", "strength": 72, "coach": "Angela Ferreira Costa", "players": ["Ana Clara Mendes Correia", "Jackeline Pereira da Silva", "Kênia Luara Damásio da Silva", "Mariana Oliveira dos Santos", "Elaine Maria Mendes de Jesus"]}]}, {"name": "Regional Sudeste 1", "masc": [{"name": "URECE do Rio de Janeiro", "strength": 82, "coach": "Marcio Aurelio Rufino Silva dos Santos", "players": ["Jeferson Ramos Vieira", "Anderson Dias da Fonseca", "Filippe Santos Silvestre", "Luiz Pereira da Silva Filho", "José Carlos Rodrigues da Cruz"]}, {"name": "ADEVIBEL de Minas Gerais", "strength": 79, "coach": "Diego Valadares Godoy", "players": ["Adriano Lopes Silva", "Alysson Cláudio da Silva", "Igor de Rocha Nunes", "Josue Cavajak Miranda", "Jonathan Roberto Carneiro da Conceição"]}, {"name": "Goalball JF de Minas Gerais", "strength": 76, "coach": "Renato Fligliolino Filho", "players": ["Marcos Antônio do Espírito Santo", "João Paulo Ferreira da Silva", "Júlio César Matias de Jesus", "Carlos Cristiano da Silva Paradello", "Micael Santos Silva", "Wallace Vieira de Aquino"]}, {"name": "ADEVIUDI de Minas Gerais", "strength": 75, "coach": "Gilmar Inácio da Silva", "players": ["Wedielson Antônio de Moura Sousa", "Ivando Pereira de Araújo", "Nilcarlos Reis Pereira de Souza", "Dinarte Roque de Oliveira", "Márcio Grinário Vasconcelos Costa", "Orlando Pinheiro da Silva"]}, {"name": "ADEVITRIM de Minas Gerais", "strength": 74, "coach": "Gabriela Silva Borges", "players": ["Clayton Eurípedes Pacheco", "Edu Charles Ramos Faustino", "José Ramos de Barros", "Rafael Cerqueira Nunes", "Rafael Estevão de Lima", "Sandoval Francelino Ramos"]}, {"name": "IBC do Rio de Janeiro", "strength": 74, "coach": "Fábio Brandolin, com Monique da Silva Santanna como auxiliar técnica", "players": ["José Carlos Santos Junior", "Luiz Fabiano Lima Rocah", "Vinicius Canazaro de Oliveira", "Leonardo Rodrigues da Cruz", "José Carlos Rodrigues da Cruz", "Edson Lopes da Silva"]}, {"name": "CIDEP de Minas Gerais", "strength": 75, "coach": "Leonardo Rodrigues de Souza", "players": ["Gesualdo Rodrigo dos Santos", "Jailson Henrique Benedito", "Fernando Brito Narciso"]}, {"name": "APAE Leopoldina de Minas Gerais", "strength": 73, "coach": "Duany Ferreira Pereira", "players": ["Antônio Marcos Meireles da Costa", "Matheus Duarte Ambrósio", "José Henrique Campana Cosine", "José Maria Dias", "Eduardo José Valadão"]}, {"name": "ADEVITA de Minas Gerais", "strength": 73, "coach": "Lucinete Ferreira Silva", "players": ["Matheus Filipe da Silva Nunes", "Luiz Ricardo Souza Ribeiro", "Ronildo Quintão Moreira", "Josemar de Souza Araujo", "Romário Rocha Reis", "Fellipe Ramos Vila Nova"]}, {"name": "CEP de Campos dos Goytacazes do Rio de Janeiro", "strength": 73, "coach": "João Carlos Rodrigues Barbosa Júnior", "players": ["Diullianno Xavier", "Gabriel Manhães dos Santos", "Gelter Caetano Paulino", "Maicon Bello de Carvalho", "Marcelo de Oliveira", "Rodney Átila César"]}, {"name": "APEBH de Minas Gerais", "strength": 72, "coach": "Sabrina Miranda Brandão", "players": ["Gabriel de Freitas de Paula", "Felipe Ignacio Villanueva Veragua", "Cauã Rodrigues de Jesus", "Hamilton Gonçalves Faria"]}, {"name": "ICBC de Minas Gerais", "strength": 72, "coach": "Alvino Pereira de Aquino", "players": ["Sebastião Candido dos Santos", "Peter Oliveira de Aguiar", "Alexandre Barbosa Pereira", "Kauê Ferreira Eduardo"]}, {"name": "IVOS do Espírito Santo", "strength": 72, "coach": "Oldorcas Adriana de Novais", "players": ["Arnaldo Lucas Gois Neres", "Iago Machado dos Santos Barreto", "Vanderson Nogueira de Almeida", "Wallef Philipe dos Santos de Almeida", "Rodrigo Rodrigues Ferreira", "Pedro Henrique Carvalho de Oliveira"]}, {"name": "SASJO do Rio de Janeiro", "strength": 71, "coach": "Marcelo de Oliveira Coutinho", "players": ["Cristiano Soares Moreira", "Gustavo Costa dos Santos", "Jean Carlos Conceição Cêrca", "Miquéias Silva dos Santos", "Raul Ferrarez Alves", "William Rodrigues de Almeida"]}, {"name": "IEPES do Espírito Santo", "strength": 71, "coach": "Julio Cesar Moreira Paiva", "players": ["Délio José Ribeiro Junior", "Kenny Cristian dos Santos Souza", "Thiago Carlos Leite", "Edson Ribeiro Junior", "Ícaro Klippel Lugao", "Victor Soares Nogueira"]}], "fem": [{"name": "ADEVIUDI de Minas Gerais", "strength": 76, "coach": "Gilmar Inácio da Silva", "players": ["Luciana Maria da Silva", "Raquel Oliveira Lima", "Giseli Ferreira da Silva", "Loene Marrala Gomes Pereira de Oliveira", "Sirlei Paula de Souza"]}, {"name": "ADEVIBEL de Minas Gerais", "strength": 80, "coach": "Diego Valadares Godoy", "players": ["Christiane Maria Moreira", "Cristina Rodrigues da Silva", "Joselita da Rocha dos Santos Nunes", "Geslaine Elizabeth Silva", "Melany Solange Olave Collao"]}, {"name": "APEBH de Minas Gerais", "strength": 75, "coach": "Sabrina Miranda Brandão", "players": ["Ana Isabella Coura Rocha", "Sofia Massi Alves", "Camila Carolina Carmo e Souza", "Mirelle Souza da Silva", "Maria Luiza Gomes de Souza"]}, {"name": "APAE Leopoldina de Minas Gerais", "strength": 74, "coach": "Duany Ferreira Pereira", "players": ["Maria Girleia Jardim", "Camila dos Santos Throdoro", "Maria Luzia Ferreira Carias", "Rosângela Aparecida Celestino"]}, {"name": "IBC do Rio de Janeiro", "strength": 79, "coach": "Monique da Silva Santanna", "players": ["Ana Helena Alves Faria", "Sarah Trindade Costa", "Fabiane Cristina Alves", "Miriam Lima Bizarria", "Stefane Pereira da Costa", "Alice Maria Lopes Furtado"]}, {"name": "ICBC de Minas Gerais", "strength": 70, "coach": "Alvino Pereira de Aquino", "players": ["Clenilva Amorim dos Santos", "Luana Madalena Leocádio Fraga", "Letícia Lombarde Vilela"]}, {"name": "IEPES do Espírito Santo", "strength": 73, "coach": "Julio Cesar Moreira Paiva", "players": ["Ana Júlia Soares Fernandes", "Daniela Briel Costa", "Samela Christina Christo Pereira", "Eusilane Lopes Soares", "Natieli Carolina Ferreira", "Thais Pessoa Brites"]}, {"name": "IVOS do Espírito Santo", "strength": 74, "coach": "Oldorcas Adriana de Novais", "players": ["Adriele Helmer de Souza", "Ana Maria dos Santos Botelho", "Francielly Almeida de Oliveira", "Kelly dos Santos de Almeida Oliveira", "Tania Maria Barbosa Xavier Neves", "Andrielly Mariano Couto"]}, {"name": "SASJO do Rio de Janeiro", "strength": 73, "coach": "Marcelo de Oliveira Coutinho", "players": ["Claudia Marcia dos Santos Marques", "Giovana Gomes Neves Silva", "Janaina Berud Xavier", "Raquel de Mello Castro", "Verônica da Silva Ferreira", "Verônica da Silva Gonçalves"]}]}, {"name": "Regional Sudeste 2", "masc": [{"name": "Santos de São Paulo", "strength": 88, "coach": "Danilo de Souza Rong", "players": ["Pedro Lucas dos Santos", "Ivanilton Idalino da Silva", "Leomon Nogueira Moreno", "Rafael Tavares de Morais", "Denis Henrique de Oliveira", "Bruno Fernando da Silva"]}, {"name": "SESI de São Paulo", "strength": 88, "coach": "João Pedro Ferreira dos Santos", "players": ["Josemarcio da Silva Sousa", "Sharlley Anthonny do Nascimento Silva", "Elysson Marcos Silva de Souza", "Marcos Vinicius Ramos dos Santos", "Brian Robert Rosa Rodrigues"]}, {"name": "Instituto Athlon de São Paulo", "strength": 90, "coach": "Thiago Afonso Frango", "players": ["Alan Alex Nogueira das Neves", "Emerson Ernesto da Silva", "Alex de Melo Sousa", "Luciano de Souza Batista", "André Claudio Botelho Dantas", "Paulo Rubens Ferreira Saturnino"]}, {"name": "INSEP de São Paulo", "strength": 89, "coach": "Francisco das Chagas Ferreira", "players": ["Braian Araújo", "Fábio Silva Souza Júnior", "Fabricio Medeiros da Cunha", "José Eduardo de Almeida Santos", "Bryan Robert Rosa Rodrigues"]}, {"name": "IFP de São Paulo", "strength": 82, "coach": "Renê da Costa Quintas Oliveira", "players": ["Alesson Pinheiro dos Santos de Jesus", "Marcio Augusto Mariano de Carvalho", "Adilson Benedito de Oliveira", "Gabriel Olavo Damasceno Rodrigues", "João Vitor da Silva Custódio", "Matheus Silva de Jesus"]}, {"name": "ADV VALE de São Paulo", "strength": 77, "coach": "Thiago Albuquerque Estrela Batista", "players": ["Eloy David Nieva", "Manoel Elena Veiga Silva", "Marcus Vinicius Ribeiro Antunes Robim", "Maurilio Valério da Silva", "Washington Elvis da Silva Santos", "Josué Lucas Alves de Medeiros"]}, {"name": "APADV de São Paulo", "strength": 74, "coach": "Ricardo Aparecido de Oliveira", "players": ["Alexandro José Correia de Lima", "Alexandre Magno de Moraes Junior", "Rogerio Ribeiro de Menezes", "Jussimario de Jesus Silva", "Rodrigo Mitsuo Yanaze Picolo", "Rafael Chimicoviati"]}, {"name": "Goalball Bauru de São Paulo", "strength": 72, "coach": "Jefferson Henrique de Castro", "players": ["Félix dos Santos Lopes", "João Vitor Gonçalves Rodrigues", "Fernando Alves Mazetto"]}, {"name": "CADEVI de São Paulo", "strength": 72, "coach": "Bruno Arruda da Mota", "players": ["Adilson Braz", "Lucas Rodrigues", "Vivas Nahuel Rodrigo", "Diego Fernando dos Reis Moreti", "Juan Roman Riquelme Francisco Leandro da Silva", "Yimmy Rafael Villanueva Villanueva"]}, {"name": "ADEVIRP de São Paulo", "strength": 71, "coach": "Marisa Aparecida dos Santos Belisario", "players": ["Claudinei Aparecido Souza Santos", "João Luiz Alves da Silva", "Luis Roberto de Paula Machado", "Jose Carlos da Silva", "Matheus Soares de Oliveira"]}, {"name": "SFITC de São Paulo", "strength": 71, "coach": "Flaviana Marciana Olinto", "players": ["Wellington Antonio de Oliveira", "Vinicius Gomes de Freitas", "Fernandes Dantas de Lima", "Expedito Carlos de Oliveira", "Edgar Ambrosio da Silva", "Luiz Carlos Porto de Andrade"]}], "fem": [{"name": "SESI de São Paulo", "strength": 90, "coach": "João Pedro Ferreira dos Santos", "players": ["Ana Gabriely Brito Assunção", "Ana Beatriz de Lima Bernado", "Amanda Beatriz Saturnino Braz", "Geovana Clara Costa de Moura", "Danielle Villas Longhini", "Sophia Braz dos Santos"]}, {"name": "Instituto Athlon de São Paulo", "strength": 89, "coach": "Thiago Afonso Frango", "players": ["Katia Aparecida Ferreira Silva", "Jéssica Gomes Vitorino", "Giorgiana de Pinho Lima Dantas", "Israele Letícia Pereira Gomes", "Larissa Santos de Espirito Saturnino", "Moniza Aparecida de Lima"]}, {"name": "Santos de São Paulo", "strength": 86, "coach": "Danilo de Souza Rong", "players": ["Alaine Lilian da Silva Marques", "Amanda Emilly Fernandes de Santana", "Gabrielle Angelica Rodrigues Borghi", "Carolina Senna Marques", "Milena Alice Nogueira Moreno", "Marleide Maria da Silva"]}, {"name": "INSEP de São Paulo", "strength": 84, "coach": "Luciana de Tilio Matos Muller", "players": ["Ana Beatriz Rocha Vilas Boas Simões", "Angela de Souza Ocleciano", "Carollaynne Caline da Cunha Silva", "Erinelma da Silva Barbosa", "Aline Vitória Rodrigues"]}, {"name": "IFP de São Paulo", "strength": 82, "coach": "Emerson Ernesto da Silva", "players": ["Angeliane Krislene do Nascimento Batista", "Maria Aparecida Marques", "Victoria Amorim do Nascimento", "Emilly Victoria Barbosa da Silva", "Viviane Aparecida dos Santos", "Zaine de França Mariano"]}, {"name": "APADV de São Paulo", "strength": 76, "coach": "Ricardo Aparecido de Oliveira", "players": ["Mariana Bargas Gueiros Granja", "Camila Bargas Gueiros Granja", "Gleyse Priscila Portioli Henrique", "Gecica de Sousa Silva", "Jennifer Arazely Mamami Cheje"]}, {"name": "SFITC de São Paulo", "strength": 73, "coach": "Flaviana Marciana Olinto", "players": ["Ariana Feitosa Leite", "Edna Aparecida Cavalcante", "Ana Paula Aparecida Rocha", "Pollyana Kever Silva Andrade", "Keila Cristina Oliveira dos Santos"]}, {"name": "CADEVI de São Paulo", "strength": 74, "coach": "Bruno Arruda da Mota", "players": ["Sofia Bandeira dos Santos", "Kamilly Melissa Rocha de Almeida Jorge", "Gabriela Cristina Araujo Bibiano Oliveira", "Julia Martins Tenório", "Taina Barros Muniz"]}, {"name": "ADEVIRP de São Paulo", "strength": 72, "coach": "Marisa Aparecida dos Santos Belisario", "players": ["Ana Cecilia Barcelos", "Isadora Carla Zagato da Silva", "Jessimara Vitória da Rocha Neves", "Lorraine Martins dos Santos"]}]}, {"name": "Regional Sul", "masc": [{"name": "IRM do Paraná", "strength": 85, "coach": "Marcio Rafael da Silva", "players": ["Victor Hugo da Costa Sousa", "Daniel Machado", "Pedro Henrique Nóbrega Vélez", "Wallace Guilherme da Silva Lirio", "Jefferson Alencar da Silva", "Reginaldo Muritiba"]}, {"name": "AMACAP do Paraná", "strength": 80, "coach": "Rosana Besagio Crippa da Silva", "players": ["Jean Carlos do Carmo Rosada", "Oscar Adolfo Mendez Silva", "Wesley Diniz Vieira", "Luiz Antonio Mendonça", "Patrick Vieira da Silva Engelmann", "Adenilson de Oliveira Vicente"]}, {"name": "ACESA de Santa Catarina", "strength": 78, "coach": "Leonardo Roberto Goulart", "players": ["Tarso Germany Dornelles", "Matias Ezequiel Miranda", "Marcelo Augusto de Oliveira", "Kevin Calixto Pires", "Rafael Francisco Giuliani", "Leandro de Oliveira"]}, {"name": "ADEVOSC de Santa Catarina", "strength": 72, "coach": "Sandra Aparecida Ferron", "players": ["Moisés de Amaral", "Elias do Nascimento Junior", "Claudinês Machado", "Glaisson Henrique Pedroso Campos", "Gabriel Munhoz de Morais", "Alisson Fermino Lima Ferreira de Castro"]}, {"name": "ADEVIMAR do Paraná", "strength": 74, "coach": "Anelise Teixeira dos Santos", "players": ["Adenilson de Oliveira Vicente", "Heber Alexandre Garcia da Silva", "Alexsandro Batista dos Santos", "Edmilson Rodrigues Bispo"]}, {"name": "ACERGS do Rio Grande do Sul", "strength": 74, "coach": "Carlos Aurélio Machado Gomes", "players": ["Alexsander Almeida Maciel Celente", "Edinei Antonio da Silva Morais", "Wellington Fagner Silva de Souza", "Sérgio Gabriel Gallo", "Glailton Winckler da Silva", "Lucas Luan Siqueira de Lima"]}, {"name": "ADEVIFOZ do Paraná", "strength": 72, "coach": "Vander Mantovani de Sousa", "players": ["Jair Marques", "Bruno Ramos Camara", "Luis Fernando Rodriguez", "Max Diego Nascimento Rosário Moura", "Hernan Federico Acosta Santacruz", "Luiz Eduardo Carvalho de Oliveira"]}, {"name": "AJIDEVI de Santa Catarina", "strength": 71, "coach": "Bruno Eduardo Soares", "players": ["Amarildo da Rocha", "Alexsandro Celestino", "Douglas André Martins", "Giovanni Richter Tardivo", "Marcos Aurelio Ribeiro da Silva", "Bruno Roberto Targino Pereira"]}, {"name": "APADEVI de Ponta Grossa do Paraná", "strength": 71, "coach": "Patrícia Simões de Campos", "players": ["Aguinaldo Machado", "Cristofer Ricardo Luiz Camargo", "Jefferson Luan Almeida de Oliveira", "Antônio Jorge Ferreira de Lima", "Luan Carlos dos Reis", "Mauro Sebastian Ortiz"]}, {"name": "AFADEV do Rio Grande do Sul", "strength": 70, "coach": "Márcia Rohr da Cruz", "players": ["Abner Pereira da Silva", "Daverlan Dalla Lana Machado", "Giovani França Pereira", "Pablo Barretti", "William Gabriel Flores"]}, {"name": "ADEA do Paraná", "strength": 70, "coach": "Simone da Silva", "players": ["Agustín Emilio Lopez", "Jorge Daniel Pereira Hanoff", "Lindomar Alves Cardoso", "Eleonai Fagundes Caetano", "Jurandir Pereira da Silva"]}, {"name": "APADAVIX de Santa Catarina", "strength": 70, "coach": "Jean Carlos Lemos", "players": ["Ricardo Becker Cavalheiro", "Gustavo Volf Calheiro", "Luiz Carlos Cavalheiro", "Gustavo Oliveira", "Cleison Muczinski", "Luziano Lima Galvão"]}, {"name": "APAC de Cascavel do Paraná", "strength": 73, "coach": "Eduardo da Silva Antunes", "players": ["Felipe Bento da Silva", "Juvande Roque de Melo", "Joel Franco Ribeiro", "Patrick Vieira da Silva Engelmann", "Dany Joel Hernanes Mujica", "Eduardo dos Santos Ribeiro"]}, {"name": "APADEVI de Guarapuava do Paraná", "strength": 71, "coach": "Juliana Rodrigues Lupepsa", "players": ["Adolfo Ferraz", "Renilson José Kluber", "Vilson dos Santos", "Bruno Santos", "Daniel Ribeiro do Carmo", "Márcio Luiz de Souza"]}, {"name": "MAESTRO do Paraná", "strength": 74, "coach": "Marcos Vinicius Gomes dos Santos", "players": ["Gilberto Yoshikazu Ozawa", "Matheus Lima de Souza", "Rodrigo Reis dos Santos", "Dante Yair Gomez", "André Rolim", "Antonio Marcos Cabral"]}, {"name": "UFSM do Rio Grande do Sul", "strength": 71, "coach": "Felipe de Lima Gaspary", "players": ["Daniel Afonso Gelsdorf", "Everton Garra Machado", "Gilson de Vargas dos Santos", "Dalison José Teixeira"]}], "fem": [{"name": "IRM do Paraná", "strength": 82, "coach": "Karine Mottin", "players": ["Ana Beatriz da Conceição Gomes", "Maria Eduarda Ferreira da Silva", "Maria Luzia Ramos Lirio", "Sinara Pedroso", "Tamiris Silva Souza", "Tamiris Aparecida Sinhuri de Lima"]}, {"name": "ADEVIFOZ do Paraná", "strength": 76, "coach": "Vander Mantovani de Sousa", "players": ["Salete Maria Marafon Tomaz", "Danielly de Sousa Veras", "Odilha Aparecida Vieira dos Santos", "Graciela Soledad Almada", "Guelly Cristina Ortellado Wochner", "Camila Beatriz Morinigo Mendoza"]}, {"name": "AJIDEVI de Santa Catarina", "strength": 75, "coach": "Bruno Eduardo Soares", "players": ["Adria Rocha Santos", "Catia Regina Pereira", "Anice Nancyr Lopes", "Simone Sabino Barreiro", "Pérscilla Fuckner Schneider", "Francisca Arlete de Sousa"]}, {"name": "ADEA do Paraná", "strength": 71, "coach": "Simone da Silva", "players": ["Maria Eloir Barbosa Gritti", "Jane Maria Pasuch", "Angela Fatima Drago", "Cristiane Freitas Leite"]}, {"name": "APADEVI de Guarapuava do Paraná", "strength": 73, "coach": "Juliana Rodrigues Lupepsa", "players": ["Cleoni Belém Camargo", "Evanize Andrade Bertão de Souza", "Salete Aparecida Quadros", "Célia de Oliveira dos Santos", "Eloisa Marieta Lurdes Pedroso", "Jeniffer Aparecida Rodrigues"]}, {"name": "ACESA de Santa Catarina", "strength": 80, "coach": "Leonardo Roberto Goulart", "players": ["Daiani Domingos", "Celia Gomez Hernando", "Cineia de Oliveira", "Airis Gomes dos Santos", "Ester Nadiesca Giuliani", "Heloiza Helena Freitas"]}, {"name": "MAESTRO do Paraná", "strength": 75, "coach": "Marcos Vinicius Gomes dos Santos", "players": ["Lislaine Nathane dos Santos", "Fernanda Eloa Ferreira", "Lysamara Andreia Rubim", "Milagros Soledad Soria Poretta", "Cristiana Gomes do Rego"]}, {"name": "APADEVI de Ponta Grossa do Paraná", "strength": 73, "coach": "Patrícia Simões de Campos", "players": ["Barbara Sabina Santos Silva", "Stephanie Raianny Borba", "Sônia Marques Velasco", "Claudiane Dias Soares", "Lurdes Milagros Del Valle Segovia"]}, {"name": "APADAVIX de Santa Catarina", "strength": 72, "coach": "Jean Carlos Lemos", "players": ["Ediléia Heidemann Warmling", "Patricia Machado", "Zulmara Kuskoski Andrade", "Marcia de Avila", "Elizete Roque"]}, {"name": "ADEVOSC de Santa Catarina", "strength": 73, "coach": "Sandra Aparecida Ferron", "players": ["Andrea Conceição Duarte", "Maria Eduarda Cain Peinhopf", "Ana Vitória Alves dos Santos", "Winderlys Hamiri Herrera Carvajal", "Samara Cristinn Pieroz"]}, {"name": "APAC de Cascavel do Paraná", "strength": 74, "coach": "Eduardo da Silva Antunes", "players": ["Milagros Domingues Aballay", "Yasmin Alves dos Reis Floriano", "Rosicler Lurdes da Mota", "Simine de Fatima Skura", "Adriana da Costa Fonseca", "Ilza Carla de Lara Diniz"]}]}, {"name": "Regional Nordeste", "masc": [{"name": "APACE da Paraíba", "strength": 86, "coach": "Ítalo Henrique Fabião Cavalcanti Lima", "players": ["José Gomes Bezerril Neto", "João Vítor dos Santos Rodrigues", "Lucas Araken Silva de Araújo", "Renan Bezerra da Silva", "Thyago de Aguiar Alves"]}, {"name": "ADEVIRN do Rio Grande do Norte", "strength": 81, "coach": "Arthur Disnard Mangabeira Bentes", "players": ["Carlos Alberto Barbosa Lopes", "Clécio Nascimento de Lima", "Ermisson Neves de Morais", "Marcos de Oliveira Cardoso", "Patrício Pablo Finoli"]}, {"name": "APEC de Pernambuco", "strength": 80, "coach": "Edmar Sampaio dos Santos", "players": ["Kim Wagner Gonçalves de Lima da Silva", "Lucas Janiel de Fontes Silva", "Marcos Antônio dos Santos Cabral", "Elielson dos Santos", "Cleybson Dayvid da Cunha Silva"]}, {"name": "ASSOBECER de Pernambuco", "strength": 76, "coach": "Matheus dos Santos Nobrega", "players": ["Kelvin Nascimento Barbosa", "Jose Fabiano Silva Barbosa", "Wellington Gomes da Silva", "Robson Ferreira da Rocha Junior", "Francisco Rafael de Sousa Barroso"]}, {"name": "ADESUL do Ceará", "strength": 75, "coach": "Juciliane Nogueira", "players": ["Antenor Soares da Cunha", "Davi do Nascimento da Silva", "Henrique Teixeira da Silva Brito", "José Nilson Alves da Silva", "Pedro Sales Oliveira", "José Vinícius Medeiros Alves"]}, {"name": "ACSB da Bahia", "strength": 73, "coach": "Kleyanderson e Souza Silva", "players": ["Jailton Silva dos Anjos", "José Pereira Costa Junior", "Alex Francisco dos Santos", "Marcelo Francisco dos Santos", "Adevaldo Sarmento dos Santos", "Weliton Silva Oliveira"]}, {"name": "AFDV da Bahia", "strength": 73, "coach": "Renato Figliolino Filho", "players": ["Gabriel Oliveira Matias Santos", "Jam Ferreira Costa", "Erick Francino Rodrigues", "Heleno Alves dos Santos Júnior", "José Carlos Santos de Souza", "Wadson Alves Souza"]}, {"name": "AJECE da Bahia", "strength": 72, "coach": "Tassia Pereira Alves", "players": ["Gabriel Santos Souza", "Ananias Melo Peixoto", "Eduardo Bispo dos Santos", "Everton Silva de Jesus", "Joilson das Neves Bahia", "Vinicius Lucas da Silva Jesus"]}, {"name": "AMPE de Pernambuco", "strength": 72, "coach": "Pedro Lucas Silva de Araujo", "players": ["Elias Felipe Miranda de Lima", "Severino Antonio da Silva Filho", "José Ricardo de Santana Oliveira", "Jefferson Monteiro Gonçalves", "Manoel José da Silva Junior", "Jose Alves da Silva"]}, {"name": "ACACE de Pernambuco", "strength": 71, "coach": "Bruna Gabriele do Nascimento Coragem", "players": ["Everton Ernandes Pimentel Silva", "Eduardo Jose de Souza Neto", "Joabyson Manoel do Nascimento", "Arthur Franco Silva da Costa"]}, {"name": "ADVAMPE de Pernambuco", "strength": 71, "coach": "Priscila Fernanda Ribeiro da Silva", "players": ["Allesson Lucas Soares Albuquerque", "Lucas Gonçalves Lima de Santana", "Venis de Souza Cruz", "Matheus Rennan Gonçalves da Silva"]}, {"name": "ADEVISE de Sergipe", "strength": 71, "coach": "Italo Jullian Messias", "players": ["Jhonilton Jose Santos Conrado", "Idelfonso Carmo Santos", "Givaldo Souza da Conceição", "Francisco José Querino", "José Paulo Santos Nunes"]}, {"name": "ICB da Bahia", "strength": 72, "coach": "Carlerranzy Silva de Carvalho", "players": ["Cleberson de Jesus Trindade", "Samuel Silva Maia", "Francisco de Jesus", "Abel Gabriel Ferreira Jesus Conceição", "Rahel Bina Santana da Silva de Souza"]}, {"name": "IERC do Rio Grande do Norte", "strength": 71, "coach": "Ana Cláudia Alves de Souza Santos", "players": ["Danilo Nascimento Cunha", "Luan Lopes da Silva", "Francisco Leão da Silva Junior", "Heriberto Simão de Abreu", "Mateus Gabriel Silva de Paiva", "Erivan Pereira da Silva Junior"]}, {"name": "CRP da Paraíba", "strength": 71, "coach": "Leilson Pedro Freire", "players": ["João Batista Medeiros", "Fernando Antonio Medeiros Bezerra", "José Tiago Oliveira Santos", "Jônatas Cerqueira do Rosário", "Rafael Santana da Silva"]}, {"name": "IAPQ de Pernambuco", "strength": 70, "coach": "Natashy Kelly Melo Barbosa", "players": ["Jose Arthur Albuquerque Costa", "Thales Julio Silva Araujo", "Marcelo Luis da Silva Lima", "Everton Guilherme Alves de Lima", "Jean Cesar Felix Moureira", "Matheus Lima Silva"]}, {"name": "APEDVA da Bahia", "strength": 72, "coach": "Kleverson Pereira Rocha Pita", "players": ["Alean Cristian Santos Cruz", "Matheus das Mercês Santos", "Marcos Filipe Santos de Carvalho", "Lucas Matheus Oliveira Botelho", "Marcos Vinícius dos Santos"]}, {"name": "ASDEV da Bahia", "strength": 72, "coach": "Evaldo Mucuge Dunningham Junior", "players": ["Carlos Alberto Barbosa Lopes", "Carlos Alberto dos Santos", "Evaldo Mucuge Dunningham Junior", "Wanderson Machado dos Santos", "Adileuson de Jesus Santos"]}, {"name": "CEDEMAC do Maranhão", "strength": 71, "coach": "Nélia Pereira Ferreira", "players": ["Igor Pontes Medeiros", "Manoel Nascimento Campos Pinheiro", "José Carlos dos Santos", "Deibson Pereira dos Santos", "Robson Santos da Silva"]}, {"name": "IEACN da Paraíba", "strength": 71, "coach": "Renan Barros Rodrigues", "players": ["Gabriel da Silva Ferreira", "Carlos Alberto de Brito Rodrigues", "Lairton Goncalves da Silva", "Antonio Araujo da Silva", "Thiago Jose Duarte", "Severino Marte da Silva"]}], "fem": [{"name": "ICB da Bahia", "strength": 82, "coach": "Marcio Peruna da Silva", "players": ["Barabara Vitória de Jesus Oliveira", "Lorena dos Santos Batista", "Stephany Lisboa Santa Rita", "Taina da Encarnação Campelo", "Sofia Nicol Orquera"]}, {"name": "CRP da Paraíba", "strength": 78, "coach": "Leilson Pedro Freire", "players": ["Analice Ernesto Lopes", "Amanda Montenegro Silva", "Mariela Elizabeth Almada", "Ramine Nunes dos Santos", "Bruna Maria Guedes Fernandes Santos"]}, {"name": "IAPQ de Pernambuco", "strength": 75, "coach": "Natashy Kelly Melo Barbosa", "players": ["Brunna Rayssa Pereira do Nascimento", "Michelle Caroline da Silva Gomes", "Naely Vitoria Ferreira da Silva", "Ana Paula de Almeida Martins", "Assiria Angelina Batista da Silva", "Bruna Santos Lima"]}, {"name": "AJECE da Bahia", "strength": 72, "coach": "Tassia Pereira Alves", "players": ["Maria das Dores Luiz da Silva", "Marinélia Ramos Santana", "Maria Clara Silva Ribeiro", "Kailana Santana Souza"]}, {"name": "AFDV da Bahia", "strength": 73, "coach": "Tattiana Côrtes Farias de Mendonça", "players": ["Letícia dos Santos Silva", "Ione de Jesus Pereira", "Valdirene Vieira Bonfim", "Débora Carvalho Santos", "Sthefanie da Silva Guimarães"]}, {"name": "ADEVIRN do Rio Grande do Norte", "strength": 80, "coach": "Arthur Disnard Mangabeira Bentes", "players": ["Jayne Cristina Vieira Soares", "Josiele Cristina da Silva", "Maélia Gomes de Souza", "Vilma Lúcia Alves da Silva"]}, {"name": "IERC do Rio Grande do Norte", "strength": 76, "coach": "Ana Cláudia Alves de Souza Santos", "players": ["Nagila Hellen Pereira da Silva", "Luciana Ferreira da Silva", "Maria Clara Diniz do Nascimento"]}, {"name": "APEC de Pernambuco", "strength": 74, "coach": "Edmar Sampaio dos Santos", "players": ["Veronica Maria Rodrigues da Silva", "Monica Freire", "Gloria Maria Correia Tavares", "Cristina de Matos Rodrigues", "Joyce Wilca Neves da Silva"]}, {"name": "ADESUL do Ceará", "strength": 75, "coach": "Valéria Maria de Sousa Monteiro", "players": ["Mariana da Silva", "Maria Júlia Valentim dos Reis", "Carla Cristina Nunes Rodrigues", "Francisca Raíssa Porfírio da Silva", "Karen Hellen da Silva Nascimento"]}, {"name": "IEACN da Paraíba", "strength": 74, "coach": "Renan Barros Rodrigues", "players": ["Maria Clara Morais dos Santos", "Maria Clara Galdino Delfino", "Daiany Sabino de Souza", "Aléxia Catarine de Lima Valença", "Patricia Patryne Sousa da Silva", "Rafaela Paulino Silva"]}]}, {"name": "Seleção Brasileira", "masc": [{"name": "Brasil de Base", "strength": 85, "coach": "Gabriel Goulart Siqueira", "players": ["André Luiz da Silva Saturnino", "Fábio Silva Souza Júnior", "Kauã Victor Mendes Alves", "Bryan Robert Rosa Rodrigues", "Ícaro Dantas Almeida", "Victor Hugo da Costa Sousa"]}, {"name": "Brasil Principal", "strength": 92, "coach": "Jônatas Castro", "players": ["André Claudio Dantas", "Emerson Ernesto", "Leomon Moreno", "Braian Araújo", "Josemarcio da Silva Sousa", "Paulo Rubens Saturnino"]}], "fem": [{"name": "Brasil de Base", "strength": 84, "coach": "Márcio Rafael da Silva", "players": ["Ana Beatriz Rocha Vilas Boas Simões", "Kemilly Victória dos Santos Costa", "Emilly Victoria Barbosa da Silva", "Gabriela Cristina Araújo Bibiano Oliveira", "Amanda Beatriz Saturnino Braz", "Carolina Senna Marques"]}, {"name": "Brasil Principal", "strength": 90, "coach": "Alessandro Tosim", "players": ["Ana Gabriely Brito Assunção", "Danielle Vilas Longhini", "Jéssica Gomes Vitorino", "Larissa Santos de Espírito Saturnino", "Moniza Aparecida de Lima", "Victoria Amorim do Nascimento"]}]}, {"name": "Mundial principal", "masc": [{"name": "Brasil Principal", "strength": 92, "coach": "Jônatas Castro", "players": ["André Claudio Dantas", "Emerson Ernesto", "Leomon Moreno", "Braian Araújo", "Josemarcio da Silva Sousa", "Paulo Rubens Saturnino"]}, {"name": "China", "strength": 93, "coach": "técnico da China", "players": []}, {"name": "Alemanha", "strength": 90, "coach": "técnico da Alemanha", "players": []}, {"name": "Japão", "strength": 91, "coach": "técnico do Japão", "players": ["Yuto Sano", "Naoki Hagiwara", "Yuji Taguchi", "Kazuya Kaneko", "Koji Miyajiki", "Haruki Torii"]}, {"name": "Ucrânia", "strength": 90, "coach": "técnico da Ucrânia", "players": ["Oleksandr Toporkov", "Vasyl Oliinyk", "Anton Strelchyk", "Fedir Sydorenko", "Yevheniy Tsyhanenko", "Rodion Zhyhalin"]}, {"name": "Turquia", "strength": 86, "coach": "técnico da Turquia", "players": []}, {"name": "Irã", "strength": 86, "coach": "técnico do Irã", "players": []}, {"name": "Estados Unidos", "strength": 84, "coach": "técnico dos Estados Unidos", "players": []}, {"name": "Israel", "strength": 84, "coach": "técnico de Israel", "players": []}, {"name": "Argentina", "strength": 82, "coach": "técnico da Argentina", "players": []}, {"name": "Polônia", "strength": 82, "coach": "técnico da Polônia", "players": []}, {"name": "Argélia", "strength": 81, "coach": "técnico da Argélia", "players": []}, {"name": "Canadá", "strength": 80, "coach": "técnico do Canadá", "players": []}, {"name": "Austrália", "strength": 80, "coach": "técnico da Austrália", "players": []}, {"name": "Egito", "strength": 79, "coach": "técnico do Egito", "players": []}, {"name": "Finlândia", "strength": 78, "coach": "técnico da Finlândia", "players": []}, {"name": "Tailândia", "strength": 77, "coach": "técnico da Tailândia", "players": []}], "fem": [{"name": "Brasil Principal", "strength": 90, "coach": "Alessandro Tosim", "players": ["Ana Gabriely Brito Assunção", "Danielle Vilas Longhini", "Jéssica Gomes Vitorino", "Larissa Santos de Espírito Saturnino", "Moniza Aparecida de Lima", "Victoria Amorim do Nascimento"]}, {"name": "seniorF[i]", "strength": "seniorFStrength[i]", "coach": "técnico de ", "players": ["+seniorF[i]"]}]}, {"name": "Mundial Juvenil", "masc": [{"name": "Brasil de Base", "strength": 85, "coach": "Gabriel Goulart Siqueira", "players": ["André Luiz da Silva Saturnino", "Fábio Silva Souza Júnior", "Kauã Victor Mendes Alves", "Bryan Robert Rosa Rodrigues", "Ícaro Dantas Almeida", "Victor Hugo da Costa Sousa"]}, {"name": "Brasil Principal", "strength": 92, "coach": "Jônatas Castro", "players": ["André Claudio Dantas", "Emerson Ernesto", "Leomon Moreno", "Braian Araújo", "Josemarcio da Silva Sousa", "Paulo Rubens Saturnino"]}, {"name": "Israel", "strength": 88, "coach": "técnico de Israel", "players": ["Shai Avni", "Doron Hodeda"]}, {"name": "Alemanha", "strength": 84, "coach": "técnico da Alemanha", "players": []}, {"name": "Cazaquistão", "strength": 83, "coach": "técnico do Cazaquistão", "players": ["Yerzat", "Tamerlan", "Yerassyl"]}, {"name": "Estados Unidos", "strength": 83, "coach": "técnico dos Estados Unidos", "players": []}, {"name": "Turquia", "strength": 82, "coach": "técnico da Turquia", "players": []}, {"name": "Polônia", "strength": 81, "coach": "técnico da Polônia", "players": []}, {"name": "Austrália", "strength": 80, "coach": "técnico da Austrália", "players": []}, {"name": "Coreia do Sul", "strength": 80, "coach": "técnico da Coreia do Sul", "players": ["Dominic Han"]}, {"name": "Canadá", "strength": 78, "coach": "técnico do Canadá", "players": ["Harry Nickerson"]}, {"name": "Índia", "strength": 76, "coach": "técnico da Índia", "players": []}, {"name": "Suécia", "strength": 77, "coach": "técnico da Suécia", "players": []}, {"name": "Espanha", "strength": 76, "coach": "técnico da Espanha", "players": []}, {"name": "Kuwait", "strength": 72, "coach": "técnico do Kuwait", "players": []}], "fem": [{"name": "Brasil de Base", "strength": 84, "coach": "Márcio Rafael da Silva", "players": ["Ana Beatriz Rocha Vilas Boas Simões", "Kemilly Victória dos Santos Costa", "Emilly Victoria Barbosa da Silva", "Gabriela Cristina Araújo Bibiano Oliveira", "Amanda Beatriz Saturnino Braz", "Carolina Senna Marques"]}, {"name": "Israel", "strength": 89, "coach": "técnico de Israel", "players": ["Salsabil Sawaed", "Reut Artzi"]}, {"name": "Turquia", "strength": 88, "coach": "técnico da Turquia", "players": ["Berfin Altan", "Fatma Gul Guler Erman", "Ceren Yilman"]}, {"name": "Polônia", "strength": 84, "coach": "técnico da Polônia", "players": ["Katarzyna Twardoch", "Alicja Mazur"]}, {"name": "Austrália", "strength": 82, "coach": "técnico da Austrália", "players": ["Molly Smith", "Chanakan Buakhao"]}, {"name": "NPT", "strength": 81, "coach": "técnico do NPT", "players": []}, {"name": "Estados Unidos", "strength": 80, "coach": "técnico dos Estados Unidos", "players": ["Reese Branch", "Miriam Larson", "Sarabeth Tate"]}, {"name": "Tailândia", "strength": 79, "coach": "técnico da Tailândia", "players": []}, {"name": "Coreia do Sul", "strength": 78, "coach": "técnico da Coreia do Sul", "players": []}, {"name": "Cazaquistão", "strength": 77, "coach": "técnico do Cazaquistão", "players": []}, {"name": "Alemanha", "strength": 76, "coach": "técnico da Alemanha", "players": []}, {"name": "Índia", "strength": 74, "coach": "técnico da Índia", "players": []}]}, {"name": "Paralimpíada", "masc": [{"name": "Japão", "strength": 91, "coach": "técnico do Japão", "players": ["Yuto Sano", "Naoki Hagiwara", "Yuji Taguchi", "Kazuya Kaneko", "Koji Miyajiki", "Haruki Torii"]}, {"name": "Ucrânia", "strength": 90, "coach": "técnico da Ucrânia", "players": ["Oleksandr Toporkov", "Vasyl Oliinyk", "Anton Strelchyk", "Fedir Sydorenko", "Yevheniy Tsyhanenko", "Rodion Zhyhalin"]}, {"name": "Brasil Principal", "strength": 92, "coach": "Jônatas Castro", "players": ["André Claudio Dantas", "Emerson Ernesto", "Leomon Moreno", "Braian Araújo", "Josemarcio da Silva Sousa", "Paulo Rubens Saturnino"]}, {"name": "China", "strength": 92, "coach": "técnico da China", "players": []}, {"name": "Irã", "strength": 87, "coach": "técnico do Irã", "players": []}, {"name": "Estados Unidos", "strength": 85, "coach": "técnico dos Estados Unidos", "players": []}, {"name": "França", "strength": 82, "coach": "técnico da França", "players": []}, {"name": "Egito", "strength": 79, "coach": "técnico do Egito", "players": []}], "fem": [{"name": "Turquia", "strength": 92, "coach": "técnico da Turquia", "players": ["Fatma Gül Güler", "Reyhan Yılmaz", "Sevda Altunoluk", "Şeydanur Kaplan", "Sevtap Altunoluk", "Berfin Altan"]}, {"name": "Israel", "strength": 90, "coach": "técnico de Israel", "players": ["Elham Mahamid Ruzin", "Noa Malka", "Gal Hamrani", "Ori Mizrahi", "Roni Ohayon", "Lihi Ben-David"]}, {"name": "China", "strength": 90, "coach": "técnico da China", "players": ["Zhang Xiling", "Cao Zhenhua", "Xu Miao", "Wang Chunyan", "Ke Peiying", "Wang Chunhua"]}, {"name": "Brasil Principal", "strength": 88, "coach": "Alessandro Tosim", "players": ["Ana Gabriely Brito Assunção", "Danielle Vilas Longhini", "Geovana Clara Costa de Moura", "Jéssica Gomes Vitorino", "Kátia Aparecida Ferreira Silva", "Moniza Aparecida de Lima"]}, {"name": "Canadá", "strength": 84, "coach": "técnico do Canadá", "players": []}, {"name": "Japão", "strength": 84, "coach": "técnico do Japão", "players": []}, {"name": "Coreia do Sul", "strength": 82, "coach": "técnico da Coreia do Sul", "players": []}, {"name": "França", "strength": 78, "coach": "técnico da França", "players": []}]}, {"name": "Jogos Juvenis da CBDV", "masc": [{"name": "Seleção Centro-Norte Juvenil", "strength": 82, "coach": "Jonas Juvenal da Silva", "players": ["Matheus Henrique dos Santos Donato", "André Luiz da Silva Saturnino", "Kauã Victor Mendes Alves", "Ícaro Dantas Almeida", "Caique Silva de Jesus", "Pedro Fernando de Paula Machado"]}, {"name": "Seleção Sudeste Dois Juvenil", "strength": 84, "coach": "Francisco das Chagas da Silva", "players": ["Alexandre Magno de Moraes Junior", "Fábio Silva Souza Júnior", "Marco Antônio de Almeida Santos", "Braian Araújo", "José Eduardo de Almeida Santos", "Juan Roman Riquelme"]}, {"name": "Seleção Sudeste Um Juvenil", "strength": 82, "coach": "Leonardo Rodrigues de Souza", "players": ["Nilcarlos Reis Pereira de Souza", "Bryan Robert Rosa Rodrigues", "Micael Santos Silva", "José Henrique Campana Cosine", "Cauã Rodrigues de Jesus"]}, {"name": "Seleção Nordeste Juvenil", "strength": 80, "coach": "Ítalo Henrique Lima", "players": ["Davi do Nascimento da Silva", "Thiago José Duarte", "Victor Hugo da Costa Sousa", "Everton Guilherme Alves de Lima", "José Arthur Albuquerque Costa", "Venis de Souza Cruz"]}, {"name": "Seleção Sul Juvenil", "strength": 78, "coach": "Bruno Eduardo Soares", "players": ["Glaisson Henrique Pedroso Campos", "Gustavo Volf Calheiro", "Kevin Calixto Pires", "Bruno Roberto Targino Pereira", "Daniel Afonso Gelsdorf", "Bruno Ramos Camara"]}], "fem": [{"name": "Seleção Centro-Norte Juvenil", "strength": 82, "coach": "Edison Montenegro e Jeannie Carolina Ubilla", "players": ["Barbara Silva Laudino Moreira", "Graziele Mendes Marques", "Ana Laura Niedack", "Kemilly Vitória dos Santos Costa", "Thaiani Soares da Cruz", "Paolla Vitória Neves Martins"]}, {"name": "Seleção Sudeste Dois Juvenil", "strength": 85, "coach": "Bruno Arruda de Mota e Marisa Aparecida Belisário", "players": ["Sofia Bandeira dos Santos", "Amanda Beatriz Saturnino Braz", "Júlia Martins Tenório", "Emilly Victória Barbosa da Silva", "Gabriela Cristina Araújo Bibiano Oliveira", "Carolina Senna Marques"]}, {"name": "Seleção Sudeste Um Juvenil", "strength": 80, "coach": "Monique da Silva Santanna e Diego Godoy", "players": ["Ana Isabella Coura Rocha", "Maria Luiza Gomes de Souza", "Stefane Pereira da Costa", "Alice Maria Lopes Furtado"]}, {"name": "Seleção Nordeste Juvenil", "strength": 78, "coach": "Natashy Kelly Barbosa e Juciliane Nogueira", "players": ["Francisca Raíssa Porfírio da Silva", "Karen Hellen da Silva Nascimento", "Mariana da Silva", "Lorena dos Santos Batista", "Naely Vitoria Ferreira da Silva", "Brunna Rayssa Pereira do Nascimento"]}, {"name": "Seleção Sul Juvenil", "strength": 77, "coach": "Karine Mottin e Felipe de Lima Gaspary", "players": ["Ana Vitória Alves dos Santos", "Winderlys Hamiri Herrera Carvajal", "Odilha Aparecida Vieira dos Santos", "Yasmin Alves dos Reis Floriano"]}]}, {"name": "Desafio de Seleções do CPB", "masc": [{"name": "Brasil de Base", "strength": 85, "coach": "Gabriel Goulart Siqueira", "players": ["André Luiz da Silva Saturnino", "Fábio Silva Souza Júnior", "Kauã Victor Mendes Alves", "Bryan Robert Rosa Rodrigues", "Ícaro Dantas Almeida", "Victor Hugo da Costa Sousa"]}, {"name": "Brasil Principal", "strength": 92, "coach": "Jônatas Castro", "players": ["André Claudio Dantas", "Emerson Ernesto", "Leomon Moreno", "Braian Araújo", "Josemarcio da Silva Sousa", "Paulo Rubens Saturnino"]}], "fem": [{"name": "Brasil de Base", "strength": 84, "coach": "Márcio Rafael da Silva", "players": ["Ana Beatriz Rocha Vilas Boas Simões", "Kemilly Victória dos Santos Costa", "Emilly Victoria Barbosa da Silva", "Gabriela Cristina Araújo Bibiano Oliveira", "Amanda Beatriz Saturnino Braz", "Carolina Senna Marques"]}, {"name": "Brasil Principal", "strength": 90, "coach": "Alessandro Tosim", "players": ["Ana Gabriely Brito Assunção", "Danielle Vilas Longhini", "Jéssica Gomes Vitorino", "Larissa Santos de Espírito Saturnino", "Moniza Aparecida de Lima", "Victoria Amorim do Nascimento"]}]}];
+const FB_KEY="AIzaSyCM5-dxd62tyAklEnFzL8posZgYc_1QQJs", FB_DB="https://jogo-goalball-default-rtdb.firebaseio.com";
+const $=s=>document.querySelector(s), statusEl=$("#status"), optsEl=$("#opts");
+const store={get(k,d){try{const v=localStorage.getItem("goalball-"+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem("goalball-"+k,JSON.stringify(v))}catch(e){}}};
+let profile=store.get("profile","Jogador"), category=store.get("category","Masculino"), mode=store.get("mode",0), person=store.get("person","");
+let compIdx=store.get("comp",0);
+const bots=[["Futebol",["Capitão da Várzea","Camisa Dez do Bairro","Artilheiro da Final"]],["Música",["Cantor de Churrasco","DJ da Festa","Estrela do Palco"]],["Novela",["Mocinha Corajosa","Galã da Fazenda","Vilã da Mansão"]],["Desenho animado e comédia",["Menino da Vila","Gato Aventureiro","Robô Maluquinho"]],["Engraçado",["Palhaço do Recreio","Tio da Piada Ruim","Rei da Zoação"]]];
+const levels=["fácil","médio","difícil"];
+const sides=["esquerda","centro","direita"], forces=["força fraca","força média","força forte"];
+const posPhrase=(z,p)=> (z===0?"na esquerda, na posição "+p:z===2?"na direita, na posição "+p:"no centro, na posição "+p);
+const posFor=z=> z===0?1+Math.floor(Math.random()*2):z===2?5+Math.floor(Math.random()*2):3+Math.floor(Math.random()*2);
+/* Voz */
+let voice=null;
+function pickVoice(){const vs=speechSynthesis.getVoices();voice=vs.find(v=>/pt[-_]BR/i.test(v.lang))||vs.find(v=>/^pt/i.test(v.lang))||null}
+if("speechSynthesis" in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
+function speak(text,interrupt=true){
+  statusEl.textContent=text;
+  if(!("speechSynthesis" in window))return;
+  if(interrupt)speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);u.lang="pt-BR";if(voice)u.voice=voice;u.rate=1.02;
+  speechSynthesis.speak(u);
+}
+function queueSpeak(text){speak(text,false)}
+/* Sons */
+let AC=null;
+function audio(){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();return AC}
+function tone(freq,dur=.15,pan=0,gain=.25,type="sine",when=0){
+  try{const ac=audio(),t=ac.currentTime+when,o=ac.createOscillator(),g=ac.createGain();
+  let out=g; if(ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=pan;g.connect(p);out=p}
+  o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(gain,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g);out.connect(ac.destination);o.start(t);o.stop(t+dur+.02)}catch(e){}
+}
+function noise(dur=.6,gain=.18,pan=0,when=0){
+  try{const ac=audio(),t=ac.currentTime+when,len=ac.sampleRate*dur,buf=ac.createBuffer(1,len,ac.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+  const s=ac.createBufferSource();s.buffer=buf;const g=ac.createGain();g.gain.value=gain;
+  const f=ac.createBiquadFilter();f.type="bandpass";f.frequency.value=900;
+  let out=g;if(ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=pan;g.connect(p);out=p}
+  s.connect(f);f.connect(g);out.connect(ac.destination);s.start(t)}catch(e){}
+}
+const panOf=z=>z===0?-1:z===2?1:0;
+function whistle(n=1){for(let i=0;i<n;i++){tone(2350,.28,0,.22,"square",i*.38);tone(2450,.28,0,.16,"square",i*.38)}}
+function bells(zone,force=1){const pan=panOf(zone),base=zone===0?880:zone===2?1320:1046,step=force===2?.11:force===0?.2:.15;
+  for(let i=0;i<7;i++)tone(base+(i%2?180:0),.12,pan,.28,"triangle",i*step)}
+function defenseCue(zone,force=1){ // passarinho alto no lado da bola
+  const pan=panOf(zone),base=zone===0?1560:zone===2?2090:1760;
+  bells(zone,force);
+  for(let i=0;i<3;i++){tone(base,.16,pan,.5,"sine",.55+i*.22);tone(base*1.25,.14,pan,.5,"sine",.66+i*.22)}
+  if(navigator.vibrate)navigator.vibrate(zone===1?[60,40,60]:90);
+}
+function goalSound(mine){
+  if(mine){tone(392,.5,0,.35,"sawtooth");tone(392,.7,0,.35,"sawtooth",.55);noise(1.6,.32);
+    [523,659,784,1046].forEach((f,i)=>tone(f,.35,0,.3,"triangle",i*.16));
+    if(navigator.vibrate)navigator.vibrate([120,60,120,60,220]);
+  }else{tone(330,.5,0,.2,"triangle");tone(262,.7,0,.2,"triangle",.4);noise(.7,.07);
+    if(navigator.vibrate)navigator.vibrate(80);}
+}
+const menuMove=()=>tone(660,.08,0,.18), menuOk=()=>{tone(740,.1,0,.2);tone(1046,.14,0,.2,"sine",.1)};
+/* Menu deslizando + toque duplo */
+let menu=null, sel=0, lastTap=0, touchStart=null;
+function showMenu(title,options,prompt){
+  menu={title,options};sel=0;renderOpts();
+  speak(prompt||(title+". "+options[0].label+". Deslize para passar as opções e toque duas vezes para escolher."));
+}
+function renderOpts(){
+  optsEl.innerHTML="";
+  menu.options.forEach((o,i)=>{
+    const b=document.createElement("button");b.className="opt"+(i===sel?" sel":"");b.textContent=o.label;
+    b.onclick=()=>{sel=i;confirmSel()};
+    optsEl.appendChild(b);
+  });
+  const s=optsEl.children[sel]; if(s)s.scrollIntoView({block:"nearest"});
+}
+function moveSel(d){
+  if(!menu)return; sel=(sel+d+menu.options.length)%menu.options.length; menuMove(); renderOpts();
+  speak(menu.options[sel].label+(menu.options[sel].detail?". "+menu.options[sel].detail:""));
+}
+function confirmSel(){ if(!menu)return; const o=menu.options[sel]; menuOk(); o.action(); }
+document.addEventListener("touchstart",e=>{
+  const t=e.changedTouches[0]; touchStart={x:t.clientX,y:t.clientY,t:Date.now()};
+},{passive:true});
+document.addEventListener("touchend",e=>{
+  if(e.target.closest("input,form button"))return;
+  const t=e.changedTouches[0]; if(!touchStart)return;
+  const dx=t.clientX-touchStart.x, dy=t.clientY-touchStart.y, adx=Math.abs(dx), ady=Math.abs(dy);
+  if(match && match.phase==="attack"){
+    const zone=t.clientX<innerWidth/3?0:t.clientX>innerWidth*2/3?2:1;
+    const force=ady>60?(dy<0?2:0):1;
+    matchAttack(zone,force); touchStart=null; return;
+  }
+  if(match && match.phase==="defend"){
+    const zone=t.clientX<innerWidth/3?0:t.clientX>innerWidth*2/3?2:1;
+    matchDefend(zone); touchStart=null; return;
+  }
+  if(onlineMatch){ onlineTouch(t.clientX,dy,ady); touchStart=null; return; }
+  if(!menu){touchStart=null;return}
+  if(Math.max(adx,ady)>45){ moveSel((adx>ady?dx:dy)>0?1:-1); }
+  else{
+    const now=Date.now();
+    if(now-lastTap<450){ lastTap=0; if(!e.target.closest("button.opt"))confirmSel(); }
+    else lastTap=now;
+  }
+  touchStart=null;
+},{passive:true});
+document.addEventListener("keydown",e=>{
+  if(e.target.tagName==="INPUT")return;
+  if(e.key==="ArrowDown"||e.key==="ArrowRight")moveSel(1);
+  else if(e.key==="ArrowUp"||e.key==="ArrowLeft")moveSel(-1);
+  else if(e.key==="Enter")confirmSel();
+});
+function pool(idx=compIdx){const c=DATA[idx];return category==="Feminino"?c.fem:c.masc}
+function catName(){return category}
+function savePrefs(){store.set("profile",profile);store.set("category",category);store.set("mode",mode);store.set("person",person);store.set("comp",compIdx)}
+/* Fluxos principais */
+function mainMenu(){
+  match=null;onlineMatch=null;
+  showMenu("Menu principal",[
+    {label:"Jogar online",detail:"Conta com nome de usuário e senha, mesas contra pessoas e mesas de bots.",action:enterOnline},
+    {label:"Jogar sem online, competições",action:()=>chooseCompetition(false)},
+    {label:"Escolher jogador ou jogar com meu nome",action:chooseMode},
+    {label:"Trocar categoria feminino ou masculino",detail:"Categoria atual: "+category+".",action:chooseCategory},
+    {label:"Trocar jogador atual",detail:"Jogador atual: "+profile+".",action:editProfile},
+  ],"Jogo de Goalball, versão web. Olá, "+profile+". Categoria "+category+". Menu principal. Jogar online. Deslize para passar as opções e toque duas vezes para escolher.");
+}
+function chooseCategory(){
+  showMenu("Categoria",["Masculino","Feminino"].map(c=>({label:c,action:()=>{category=c;savePrefs();speak("Categoria "+c+".");setTimeout(mainMenu,700)}})));
+}
+function chooseMode(){
+  showMenu("Modo",[
+    {label:"Jogar com meu nome de usuário",action:()=>{mode=0;savePrefs();speak("Você joga com seu nome, "+profile+".");setTimeout(mainMenu,700)}},
+    {label:"Escolher jogador",detail:"Escolher uma pessoa real do elenco para jogar como ela.",action:()=>{mode=1;savePrefs();chooseCompetition(false)}},
+  ]);
+}
+function editProfile(){
+  menu=null;optsEl.innerHTML="";
+  const f=document.createElement("form");
+  f.innerHTML='<label for="nm">Seu nome de jogador</label><input id="nm" autocomplete="name" value="">'+
+   '<button class="opt" type="submit">Confirmar nome</button><button class="opt" type="button" id="back">Voltar</button>';
+  optsEl.appendChild(f);const inp=f.querySelector("#nm");inp.value=profile;
+  speak("Escreva seu nome no teclado normal e confirme.");
+  f.onsubmit=e=>{e.preventDefault();const v=inp.value.trim();if(v){profile=v;savePrefs()}mainMenu()};
+  f.querySelector("#back").onclick=mainMenu;
+}
+function chooseCompetition(online,after){
+  showMenu("Competição",DATA.map((c,i)=>({label:c.name,detail:pool(i).length+" times, categoria "+category+".",
+    action:()=>{compIdx=i;savePrefs();chooseTeam(online,after)}})),
+    "Escolha a competição, categoria "+category+". "+DATA[0].name+". Deslize para passar e toque duas vezes para escolher.");
+}
+function chooseTeam(online,after){
+  const teams=pool();
+  if(!teams.length){speak("Sem times nesta competição e categoria.");setTimeout(mainMenu,900);return}
+  showMenu("Time",teams.map((t,i)=>({label:t.name,detail:"Técnico "+t.coach+". "+(t.players[0]||"")+(t.players[1]?", "+t.players[1]:"")+".",
+    action:()=>{
+      if(mode===1&&t.players.length)choosePerson(t,()=>after?after(t):startOffline(t));
+      else after?after(t):startOffline(t);
+    }})),
+    "Escolha seu time em "+DATA[compIdx].name+", categoria "+category+". "+teams[0].name+". Deslize para passar e toque duas vezes para escolher.");
+}
+function choosePerson(team,after){
+  showMenu("Jogador",team.players.map(p=>({label:p,action:()=>{person=p;savePrefs();speak("Você joga como "+p+", do "+team.name+".");setTimeout(()=>after(),800)}})),
+    "Escolha a pessoa real do "+team.name+" para jogar como ela. "+team.players[0]+".");
+}
+/* Partida sem online e contra bot */
+let match=null;
+function startOffline(myTeam,bot=null){
+  const teams=pool().filter(t=>t.name!==myTeam.name);
+  const opp=teams[Math.floor(Math.random()*teams.length)]||myTeam;
+  match={my:myTeam,opp,myScore:0,oppScore:0,turn:0,half:1,phase:"intro",bot,
+    ai:bot? [0.34,0.54,0.74][bot.level] : 0.52, defenseZone:1, defensePos:4, counter:false};
+  menu=null;optsEl.innerHTML='<button class="opt" id="quit">Sair da partida</button>';
+  $("#quit").onclick=()=>{match=null;mainMenu()};
+  const who=mode===1&&person?(" Você joga como "+person+"."):"";
+  speak((bot?("Mesa de bot "+bot.name+", categoria "+bot.category+", nível "+levels[bot.level]+". "):"")+
+    "Começa a partida. "+myTeam.name+" contra "+opp.name+", "+DATA[compIdx].name+", categoria "+category+"."+who+
+    " Técnico do seu time: "+myTeam.coach+". Jogo rolando: arremessa, defende e já continua.");
+  setTimeout(()=>nextTurn(true),2600);
+}
+function scoreText(){return "Placar: "+match.my.name+" "+match.myScore+", "+match.opp.name+" "+match.oppScore+"."}
+function nextTurn(myAttack){
+  if(!match)return;
+  if(match.turn>=24||Math.abs(match.myScore-match.oppScore)>=10)return finishMatch();
+  if(match.turn===12&&match.half===1){match.half=2;queueSpeak("Fim do primeiro tempo. Intervalo rápido, troca de lado e já continua o segundo tempo. "+scoreText())}
+  match.phase="wait";
+  setTimeout(()=>{
+    if(!match)return;
+    noise(.5,.05); // galeria abaixa
+    setTimeout(()=>{ if(!match)return; whistle(1);
+      queueSpeak("Quiet please. Play!");
+      setTimeout(()=>{ if(!match)return;
+        if(myAttack){match.phase="attack";
+          speak((match.counter?"Contra-ataque! ":"")+"Sua vez de atacar. Toque na esquerda, no centro ou na direita. Deslize para cima para força forte, para baixo para força fraca. Toque simples, força média.",false);
+        }else aiAttack();
+      },650);
+    },700);
+  },500);
+}
+function matchAttack(zone,force){
+  if(!match||match.phase!=="attack")return;
+  match.phase="wait";match.counter=false;
+  bells(zone,force);
+  speak("Você arremessou para a "+sides[zone]+" com "+forces[force]+".");
+  setTimeout(()=>resolveShot(true,zone,force,aiDefendZone(zone)),900);
+}
+function aiDefendZone(zone){
+  const skill=match.ai+(match.opp.strength-match.my.strength)/200;
+  if(Math.random()<skill)return zone;
+  const others=[0,1,2].filter(z=>z!==zone);return others[Math.floor(Math.random()*2)];
+}
+function aiAttack(){
+  if(!match)return;
+  const zone=Math.floor(Math.random()*3), force=Math.floor(Math.random()*3);
+  match.defenseZone=zone;match.defensePos=posFor(zone);match.oppForce=force;
+  match.phase="defend";
+  defenseCue(zone,force);
+  speak("Defenda! Bola "+posPhrase(zone,match.defensePos)+". Toque na "+sides[zone]+"! Arremesso com "+forces[force]+".",false);
+  match.defendTimer=setTimeout(()=>{if(match&&match.phase==="defend")resolveShot(false,zone,force,-1)},force===2?5200:force===0?7500:6400);
+}
+function matchDefend(zone){
+  if(!match||match.phase!=="defend")return;
+  clearTimeout(match.defendTimer);match.phase="wait";
+  speak("Você defendeu na "+sides[zone]+".");
+  setTimeout(()=>resolveShot(false,match.defenseZone,match.oppForce,zone),500);
+}
+function resolveShot(mine,zone,force,defZone){
+  if(!match)return;
+  match.turn++;
+  const atkTeam=mine?match.my:match.opp, defTeam=mine?match.opp:match.my;
+  const roll=Math.random();
+  const breakthrough=defZone===zone&&force===2&&roll<0.16;
+  const foulP=force===2?0.075:force===0?0.03:0.05;
+  const goalP=(force===2?0.86:force===0?0.62:0.78)+((atkTeam.strength-defTeam.strength)/300);
+  let text,goal=false,defense=false;
+  if(defZone===zone&&!breakthrough){defense=true;tone(120,.25,panOf(zone),.4,"sine");
+    text="Defesa do "+defTeam.name+" na "+sides[zone]+"! Parou o arremesso com "+forces[force]+" com o corpo, bola dominada!";}
+  else if(!breakthrough&&roll<foulP){whistle(1);text="Falta no arremesso com "+forces[force]+" do "+atkTeam.name+". O árbitro marca e o jogo já continua.";}
+  else if(breakthrough||roll<goalP){goal=true;
+    if(mine)match.myScore++;else match.oppScore++;
+    goalSound(mine);
+    text=(mine?"Gol seu! Gol do "+atkTeam.name+"! É gol do seu time! ":"Gol do adversário. Gol do "+atkTeam.name+". Não foi gol seu. ")+
+      "Arremesso com "+forces[force]+" na "+sides[zone]+(breakthrough?", a bola forte furou a defesa.":defZone<0?", a defesa não chegou a tempo.":", a defesa foi para outro lado.")+
+      " "+scoreText()+" Repito o placar: "+scoreText();
+    if(match.bot)text+=" "+botPhrase(!mine);
+  }
+  else if(roll<goalP+0.12){tone(1560,.4,panOf(zone),.3,"square");text="Na trave! O arremesso com "+forces[force]+" do "+atkTeam.name+" bate na trave e sai.";}
+  else text="Bola fora. O arremesso com "+forces[force]+" do "+atkTeam.name+" passou raspando o gol.";
+  speak(text,false);
+  match.counter=defense&&Math.random()<0.55;
+  const nextMine=!mine;
+  setTimeout(()=>nextTurn(nextMine),goal?3400:2100);
+}
+function botPhrase(botScored){
+  const c=match.bot.category;
+  if(c==="Futebol")return botScored?"O bot comemora: hoje a rede balançou para o meu lado!":"O bot fala: boa bola, mas a final ainda não acabou!";
+  if(c==="Música")return botScored?"O bot canta: esse gol entrou no ritmo!":"O bot fala: você acertou o refrão dessa vez!";
+  if(c==="Novela")return botScored?"O bot anuncia: capítulo de hoje termina com gol meu!":"O bot fala: que reviravolta, não esperava essa!";
+  if(c==="Desenho animado e comédia")return botScored?"O bot ri: essa bola fez curva de desenho!":"O bot fala: escapou por um fio, igual desenho animado!";
+  return botScored?"O bot zoa: gol com piada pronta!":"O bot fala: essa defesa foi mais engraçada que eu!";
+}
+function finishMatch(){
+  const m=match;match.phase="finished";whistle(3);
+  const res=m.myScore>m.oppScore?"Você venceu!":m.myScore<m.oppScore?"Você perdeu.":"Empate.";
+  speak("Fim da partida. "+res+" Placar final: "+m.my.name+" "+m.myScore+", "+m.opp.name+" "+m.oppScore+".",false);
+  menu=null;optsEl.innerHTML="";
+  const b=document.createElement("button");b.className="opt";b.textContent="Voltar ao menu principal";
+  b.onclick=()=>{match=null;mainMenu()};optsEl.appendChild(b);
+}
+function botCategoriesMenu(){
+  showMenu("Mesas de bots",bots.map(([cat,names])=>({label:cat,detail:"Três mesas de bots, do fácil ao difícil.",
+    action:()=>showMenu("Bots de "+cat,names.map((n,i)=>({label:n,detail:"Nível "+levels[i]+".",
+      action:()=>chooseTeam(false,t=>startOffline(t,{name:n,category:cat,level:i}))}))
+      .concat([{label:"Voltar",action:botCategoriesMenu}]),
+      "Mesas de bots de "+cat+". "+names[0]+", nível fácil. Deslize para passar e toque duas vezes para escolher.")}))
+    .concat([{label:"Voltar ao menu do online",action:onlineMenu}]),
+    "Mesas de bots. Escolha a categoria. Futebol. Deslize para passar e toque duas vezes para escolher.");
+}
+/* Online: mesmo Firebase do Android */
+let fb={uid:"",token:"",refresh:"",user:""}, onlineMatch=null, pollTimer=null, presenceTimer=null, inviteTimer=null;
+const cleanName=s=>{const bad=["merda","porra","caralho","puta","fdp","bosta"];return bad.some(b=>s.toLowerCase().includes(b))?"":s.trim()};
+async function http(method,url,body){
+  const r=await fetch(url,{method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+  let data=null;try{data=await r.json()}catch(e){}
+  return {code:r.status,data};
+}
+const dbUrl=p=>FB_DB+p+".json?auth="+encodeURIComponent(fb.token);
+function saveAccount(){store.set("online",{user:fb.user,uid:fb.uid,refresh:fb.refresh})}
+async function refreshToken(){
+  const r=await http("POST","https://securetoken.googleapis.com/v1/token?key="+FB_KEY,{grant_type:"refresh_token",refresh_token:fb.refresh});
+  if(r.code===200&&r.data.id_token){fb.token=r.data.id_token;fb.uid=r.data.user_id||fb.uid;if(r.data.refresh_token)fb.refresh=r.data.refresh_token;saveAccount();return true}
+  return false;
+}
+function enterOnline(){
+  const saved=store.get("online",null);
+  speak("Jogar online. Conta com nome de usuário e senha, mesas contra pessoas e mesas de bots. Categoria "+category+".");
+  if(saved&&saved.refresh){fb={uid:saved.uid,token:"",refresh:saved.refresh,user:saved.user};
+    speak("Entrando com sua conta "+fb.user+". Aguarde um pouco.",false);
+    refreshToken().then(ok=>ok?startOnline():authChoice());
+  }else authChoice();
+}
+function authChoice(){
+  showMenu("Conta do online",[
+    {label:"Criar conta nova",action:()=>authForm(true)},
+    {label:"Entrar com minha conta",action:()=>authForm(false)},
+    {label:"Mesas de bots",detail:"Jogar contra bot sem conta.",action:botCategoriesMenu},
+    {label:"Voltar",action:mainMenu},
+  ],"Conta do online. Criar conta nova. Deslize para passar e toque duas vezes para escolher.");
+}
+function authForm(create){
+  menu=null;optsEl.innerHTML="";
+  const f=document.createElement("form");
+  f.innerHTML='<label for="u">Nome de usuário</label><input id="u" autocomplete="username" autocapitalize="none">'+
+   '<label for="p">Senha</label><input id="p" type="password" autocomplete="'+(create?"new-password":"current-password")+'">'+
+   '<button class="opt" type="submit">'+(create?"Criar conta":"Entrar")+'</button><button class="opt" type="button" id="back">Voltar</button>';
+  optsEl.appendChild(f);
+  speak((create?"Criar conta nova. ":"Entrar com minha conta. ")+"Escreva nome de usuário e senha no teclado normal. Senha com pelo menos seis letras ou números.");
+  f.querySelector("#back").onclick=authChoice;
+  f.onsubmit=async e=>{e.preventDefault();
+    const user=f.querySelector("#u").value.trim().replace(/\s+/g,"").toLowerCase();
+    const pass=f.querySelector("#p").value;
+    if(user.length<3||!cleanName(user)){speak("Nome de usuário muito curto ou não pode ser usado. Use pelo menos três letras ou números, sem espaço.");return}
+    if(pass.length<6){speak("Senha muito curta. Use pelo menos seis letras ou números.");return}
+    speak(create?"Criando sua conta "+user+". Aguarde um pouco.":"Entrando na conta "+user+". Aguarde um pouco.");
+    const url="https://identitytoolkit.googleapis.com/v1/accounts:"+(create?"signUp":"signInWithPassword")+"?key="+FB_KEY;
+    try{
+      const r=await http("POST",url,{email:user+"@jogogoalball.app",password:pass,returnSecureToken:true});
+      if(r.code===200&&r.data.idToken){fb={uid:r.data.localId,token:r.data.idToken,refresh:r.data.refreshToken||"",user};saveAccount();
+        speak(create?"Conta criada! Bem-vindo ao online, "+user+".":"Bem-vindo de volta, "+user+".",false);startOnline();return}
+      const msg=(r.data&&r.data.error&&r.data.error.message)||"";
+      speak(msg.includes("EMAIL_EXISTS")?"Esse nome de usuário já existe. Escolha outro nome ou entre com sua conta.":
+        msg.includes("WEAK_PASSWORD")?"Senha fraca. Use pelo menos seis letras ou números.":
+        "Nome de usuário ou senha não conferem. Tente de novo devagar.");
+    }catch(err){speak("Não consegui falar com o servidor do online. Confira a internet e tente de novo.")}
+  };
+}
+function presenceState(){return onlineMatch?(onlineMatch.spectator?"assistindo uma mesa":"jogando agora"):"livre no online"}
+async function publishPresence(){
+  if(!fb.uid||!fb.token)return;
+  const t=onlineMatch&&onlineMatch.table;
+  await http("PUT",dbUrl("/presence/"+fb.uid),{username:fb.user,state:presenceState(),category,
+    competition:DATA[compIdx].name,team:t?(onlineMatch.host?t.hostTeam:t.guestTeam):"",
+    person:mode===1?person:"",tableId:onlineMatch?onlineMatch.id:"",ts:Date.now()}).catch(()=>{});
+}
+function startOnline(){
+  publishPresence();
+  clearInterval(presenceTimer);presenceTimer=setInterval(publishPresence,10000);
+  clearInterval(inviteTimer);inviteTimer=setInterval(checkInvite,6000);
+  lobbyCounts();onlineMenu();
+}
+async function lobbyCounts(){
+  try{
+    const p=await http("GET",dbUrl("/presence")), t=await http("GET",dbUrl("/tables"));
+    const now=Date.now();
+    const n=Object.values(p.data||{}).filter(v=>v&&now-v.ts<40000).length;
+    const tables=Object.values(t.data||{}).filter(v=>v&&now-v.updated<1800000);
+    const open=tables.filter(v=>v.status==="waiting").length, playing=tables.filter(v=>v.status==="playing").length;
+    queueSpeak("Você entrou no online como "+fb.user+". "+Math.max(n,1)+" jogadores conectados agora. "+open+" mesas abertas esperando, "+playing+" mesas jogando.");
+  }catch(e){}
+}
+function onlineMenu(){
+  onlineMatch=null;clearInterval(pollTimer);
+  showMenu("Menu do online",[
+    {label:"Criar mesa",action:()=>chooseCompetition(true,t=>tableNameForm(t))},
+    {label:"Entrar numa mesa",action:()=>fetchTables(false)},
+    {label:"Partida rápida contra qualquer pessoa",action:quickMatch},
+    {label:"Jogadores conectados",action:fetchPlayers},
+    {label:"Mesas abertas e ocupadas",action:()=>fetchTables(true)},
+    {label:"Mesas de bots",action:botCategoriesMenu},
+    {label:"Sair do online",action:leaveOnline},
+  ],"Menu do online, conta "+fb.user+", categoria "+category+". Criar mesa. Deslize para passar e toque duas vezes para escolher.");
+}
+function leaveOnline(){
+  if(fb.uid)http("DELETE",dbUrl("/presence/"+fb.uid)).catch(()=>{});
+  clearInterval(presenceTimer);clearInterval(inviteTimer);clearInterval(pollTimer);
+  speak("Você saiu do online. Sua conta "+fb.user+" fica salva neste aparelho.");
+  setTimeout(mainMenu,800);
+}
+function tableNameForm(team,inviteUid="",inviteUser=""){
+  menu=null;optsEl.innerHTML="";
+  const f=document.createElement("form");
+  f.innerHTML='<label for="tn">Nome da mesa</label><input id="tn" value="">'+
+   '<button class="opt" type="submit">Criar mesa</button><button class="opt" type="button" id="back">Voltar</button>';
+  optsEl.appendChild(f);f.querySelector("#tn").value="Mesa de "+fb.user;
+  speak("Escolha o nome da mesa no teclado normal e confirme. Seu time: "+team.name+".");
+  f.querySelector("#back").onclick=onlineMenu;
+  f.onsubmit=e=>{e.preventDefault();const name=f.querySelector("#tn").value.trim();
+    if(name.length<3||!cleanName(name)){speak("Nome da mesa muito curto ou não pode ser usado.");return}
+    createTable(name,team,inviteUid,inviteUser)};
+}
+async function createTable(name,team,inviteUid="",inviteUser=""){
+  const id=fb.uid.slice(0,8)+"-"+Date.now();
+  const table={name,category,competition:DATA[compIdx].name,competitionIndex:compIdx,
+    hostUid:fb.uid,hostUser:fb.user,hostTeam:team.name,hostPerson:mode===1?person:"",hostMode:mode,
+    guestUid:"",guestUser:"",guestTeam:"",guestPerson:"",status:"waiting",
+    scoreHost:0,scoreGuest:0,turn:0,half:1,eventSeq:0,created:Date.now(),updated:Date.now()};
+  const r=await http("PUT",dbUrl("/tables/"+id),table).catch(()=>({code:0}));
+  if(r.code<200||r.code>=300){speak("Não consegui criar a mesa. Confira a internet e tente de novo.");setTimeout(onlineMenu,900);return}
+  onlineMatch={id,table,host:true,spectator:false,phase:"wait",lastEvent:-1,lastGuest:-1,actionSeq:0,deadline:0};
+  publishPresence();
+  menu=null;optsEl.innerHTML='<button class="opt" id="cancel">Cancelar mesa</button>';
+  $("#cancel").onclick=cancelTable;
+  speak("Mesa criada: "+name+", "+table.competition+", categoria "+category+", seu time "+team.name+". Esperando outro jogador entrar.");
+  if(inviteUid){
+    await http("PUT",dbUrl("/invites/"+inviteUid),{fromUid:fb.uid,fromUser:fb.user,tableId:id,tableName:name,
+      competition:table.competition,category,ts:Date.now()}).catch(()=>{});
+    queueSpeak("Convite enviado para "+inviteUser+". Esperando ele aceitar na sua mesa.");
+  }
+  startPolling();
+}
+function tableSpoken(t){
+  return "Mesa "+t.name+", "+t.competition+", categoria "+t.category+". "+
+    (t.status==="waiting"?t.hostUser+" esperando com o time "+t.hostTeam+".":
+     t.hostUser+" com "+t.hostTeam+" contra "+t.guestUser+" com "+t.guestTeam+". Placar: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+".");
+}
+async function fetchTables(all){
+  speak(all?"Buscando mesas abertas e ocupadas, categoria "+category+".":"Buscando mesas abertas, categoria "+category+".");
+  const r=await http("GET",dbUrl("/tables")).catch(()=>({data:null}));
+  const now=Date.now();
+  const tables=Object.entries(r.data||{}).map(([id,t])=>({...t,id}))
+    .filter(t=>t.category===category&&now-t.updated<1800000&&(all?(t.status==="waiting"||t.status==="playing"):t.status==="waiting"))
+    .sort((a,b)=>(a.status==="waiting"?0:1)-(b.status==="waiting"?0:1)||b.updated-a.updated);
+  if(!tables.length){speak("Nenhuma mesa "+(all?"aberta ou ocupada":"aberta")+" na categoria "+category+" agora. Crie uma mesa ou jogue partida rápida.");
+    setTimeout(onlineMenu,1200);return}
+  showMenu("Mesas",tables.map(t=>({label:t.name,detail:tableSpoken(t),
+    action:()=>t.status==="waiting"?joinFlow(t):spectate(t)}))
+    .concat([{label:"Voltar",action:onlineMenu}]),
+    tables.length+" mesas encontradas. "+tableSpoken(tables[0])+" Deslize para passar e toque duas vezes para escolher.");
+}
+function joinFlow(t){
+  compIdx=Math.max(0,Math.min(DATA.length-1,t.competitionIndex||0));savePrefs();
+  speak("Mesa "+t.name+". Escolha seu time para entrar contra "+t.hostTeam+".");
+  chooseTeam(true,team=>joinTable(t,team));
+}
+async function joinTable(t,team){
+  const r=await http("PATCH",dbUrl("/tables/"+t.id),{guestUid:fb.uid,guestUser:fb.user,guestTeam:team.name,
+    guestPerson:mode===1?person:"",guestMode:mode,status:"playing",updated:Date.now()}).catch(()=>({code:0}));
+  if(r.code<200||r.code>=300){speak("Não consegui entrar nessa mesa. Ela pode ter enchido ou fechado.");setTimeout(onlineMenu,900);return}
+  onlineMatch={id:t.id,table:t,host:false,spectator:false,phase:"wait",lastEvent:-1,lastGuest:-1,actionSeq:0,deadline:0};
+  publishPresence();
+  menu=null;optsEl.innerHTML='<button class="opt" id="quit">Sair da mesa</button>';$("#quit").onclick=()=>leaveTable("Você saiu da mesa.");
+  speak("Você entrou na mesa com o time "+team.name+". A partida já vai começar, sem parar entre os lances.");
+  startPolling();pollTable();
+}
+function spectate(t){
+  onlineMatch={id:t.id,table:t,host:false,spectator:true,phase:"spectate",lastEvent:-1,lastGuest:-1,actionSeq:0,deadline:0};
+  publishPresence();
+  menu=null;optsEl.innerHTML='<button class="opt" id="quit">Sair da mesa</button>';$("#quit").onclick=()=>leaveTable("Você saiu da mesa como espectador.");
+  speak("Você entrou como espectador. "+tableSpoken(t));
+  startPolling();pollTable();
+}
+async function fetchPlayers(){
+  speak("Buscando jogadores conectados.");
+  const r=await http("GET",dbUrl("/presence")).catch(()=>({data:null}));
+  const now=Date.now();
+  const players=Object.entries(r.data||{}).map(([uid,p])=>({...p,uid}))
+    .filter(p=>p.uid!==fb.uid&&now-p.ts<40000);
+  const spoken=p=>p.username+", "+p.state+", categoria "+p.category+(p.team?", time "+p.team:"")+". Toque duas vezes para convidar.";
+  showMenu("Jogadores conectados",players.map(p=>({label:p.username,detail:spoken(p),
+    action:()=>{speak("Convidar "+p.username+". Escolha a competição e seu time.");
+      chooseCompetition(true,t=>tableNameForm(t,p.uid,p.username))}}))
+    .concat([{label:"Voltar",action:onlineMenu}]),
+    (players.length+1)+" jogadores conectados agora, contando você. "+(players.length?spoken(players[0]):"Nenhum outro jogador no momento."));
+}
+async function quickMatch(){
+  speak("Partida rápida, categoria "+category+". Procurando mesa aberta para você entrar.");
+  const r=await http("GET",dbUrl("/tables")).catch(()=>({data:null}));
+  const now=Date.now();
+  const open=Object.entries(r.data||{}).map(([id,t])=>({...t,id}))
+    .filter(t=>t.status==="waiting"&&t.category===category&&t.hostUid!==fb.uid&&now-t.updated<1800000);
+  const best=open.find(t=>t.competitionIndex===compIdx)||open[0];
+  if(best){speak("Achei uma mesa: "+best.name+", "+best.hostUser+" esperando com o time "+best.hostTeam+".");
+    setTimeout(()=>joinFlow(best),900);}
+  else{speak("Ninguém esperando agora. Vou criar sua mesa de partida rápida: escolha a competição.");
+    setTimeout(()=>chooseCompetition(true,t=>createTable("Partida rápida de "+fb.user,t)),900);}
+}
+async function checkInvite(){
+  if(!fb.uid||onlineMatch)return;
+  const r=await http("GET",dbUrl("/invites/"+fb.uid)).catch(()=>({data:null}));
+  const inv=r.data;if(!inv||onlineMatch)return;
+  if(Date.now()-inv.ts>90000){http("DELETE",dbUrl("/invites/"+fb.uid)).catch(()=>{});return}
+  clearInterval(inviteTimer);
+  showMenu("Convite",[
+    {label:"Aceitar convite",action:async()=>{
+      await http("DELETE",dbUrl("/invites/"+fb.uid)).catch(()=>{});
+      const tr=await http("GET",dbUrl("/tables/"+inv.tableId)).catch(()=>({data:null}));
+      if(tr.data)joinFlow({...tr.data,id:inv.tableId});
+      else{speak("A mesa do convite já fechou.");onlineMenu()}
+      inviteTimer=setInterval(checkInvite,6000);
+    }},
+    {label:"Recusar convite",action:async()=>{
+      await http("DELETE",dbUrl("/invites/"+fb.uid)).catch(()=>{});
+      speak("Convite recusado.");inviteTimer=setInterval(checkInvite,6000);onlineMenu();
+    }},
+  ],inv.fromUser+" convidou você para a mesa "+inv.tableName+", "+inv.competition+", categoria "+inv.category+". Aceitar convite. Deslize e toque duas vezes para escolher.");
+}
+function cancelTable(){
+  if(onlineMatch)http("PATCH",dbUrl("/tables/"+onlineMatch.id),{status:"finished",updated:Date.now()}).catch(()=>{});
+  leaveTable("Mesa cancelada.");
+}
+function leaveTable(msg){onlineMatch=null;clearInterval(pollTimer);publishPresence();speak(msg);setTimeout(onlineMenu,700)}
+function startPolling(){clearInterval(pollTimer);pollTimer=setInterval(pollTable,2500)}
+async function pollTable(){
+  if(!onlineMatch)return;
+  const r=await http("GET",dbUrl("/tables/"+onlineMatch.id)).catch(()=>({data:null}));
+  if(!onlineMatch)return;
+  if(!r.data){leaveTable("A mesa foi fechada.");return}
+  const t={...r.data,id:onlineMatch.id};
+  const wasWaiting=onlineMatch.table&&onlineMatch.table.status==="waiting";
+  onlineMatch.table=t;
+  if(wasWaiting&&t.status==="playing"){
+    publishPresence();
+    speak(t.guestUser+" entrou na sua mesa com o time "+t.guestTeam+". Começa a partida, jogo rolando sem parar entre os lances!");
+    menu=null;optsEl.innerHTML='<button class="opt" id="quit">Sair da mesa</button>';$("#quit").onclick=()=>leaveTable("Você saiu da mesa.");
+    if(onlineMatch.host)hostStart();
+    return;
+  }
+  if(onlineMatch.host&&!onlineMatch.spectator){
+    const ga=t.guestAction;
+    if(ga&&ga.seq>onlineMatch.lastGuest){onlineMatch.lastGuest=ga.seq;hostGuestAction(ga);return}
+    if(onlineMatch.phase==="defend"&&t.defender==="guest"&&onlineMatch.deadline&&Date.now()>onlineMatch.deadline){
+      onlineMatch.deadline=0;hostResolve(-1);return}
+  }
+  const ev=t.event;
+  if(ev&&ev.seq>onlineMatch.lastEvent){onlineMatch.lastEvent=ev.seq;onEvent(t,ev)}
+}
+function hostStart(){
+  const t=onlineMatch.table;t.scoreHost=0;t.scoreGuest=0;t.turn=0;t.half=1;
+  hostEvent("attack","host","Começa a partida online. "+t.hostTeam+", de "+t.hostUser+", contra "+t.guestTeam+", de "+t.guestUser+". Jogo rolando: arremessa, defende e já continua.");
+}
+async function hostEvent(phase,attacker,text,goalFor=""){
+  const t=onlineMatch.table,seq=(t.eventSeq||0)+1;
+  t.eventSeq=seq;t.phase=phase;t.attacker=attacker;t.defender=attacker==="host"?"guest":"host";t.updated=Date.now();
+  const ev={seq,phase,attacker,text,scoreHost:t.scoreHost,scoreGuest:t.scoreGuest,turn:t.turn,half:t.half,
+    defenseZone:t.defenseZone??1,defensePos:t.defensePos??4,attackForce:t.attackForce??1,goalFor};
+  t.event=ev;
+  await http("PATCH",dbUrl("/tables/"+onlineMatch.id),{eventSeq:seq,phase,attacker,defender:t.defender,
+    scoreHost:t.scoreHost,scoreGuest:t.scoreGuest,turn:t.turn,half:t.half,defenseZone:ev.defenseZone,
+    defensePos:ev.defensePos,status:t.status||"playing",updated:Date.now(),event:ev}).catch(()=>{});
+  onlineMatch.lastEvent=seq;onEvent(t,ev);
+}
+function onEvent(t,ev){
+  if(!onlineMatch)return;
+  onlineMatch.defenseZone=ev.defenseZone;onlineMatch.defensePos=ev.defensePos;onlineMatch.attackForce=ev.attackForce;
+  let text=ev.text;
+  if(ev.goalFor){
+    const mine=onlineMatch.spectator?ev.goalFor==="host":((onlineMatch.host&&ev.goalFor==="host")||(!onlineMatch.host&&ev.goalFor==="guest"));
+    goalSound(mine);
+    const scoring=ev.goalFor==="host"?t.hostTeam:t.guestTeam;
+    text=(onlineMatch.spectator?"Gol do "+scoring+"! ":mine?"Gol seu! Gol do "+scoring+"! É gol do seu time! ":"Gol do adversário. Gol do "+scoring+". Não foi gol seu. ")+
+      text+" Placar: "+t.hostTeam+" "+ev.scoreHost+", "+t.guestTeam+" "+ev.scoreGuest+". Repito o placar: "+t.hostTeam+" "+ev.scoreHost+", "+t.guestTeam+" "+ev.scoreGuest+".";
+  }else if(text.includes("Defesa"))tone(120,.25,0,.4);
+  speak(text);
+  if(ev.phase==="finished"||t.status==="finished"){
+    onlineMatch.phase="finished";whistle(3);
+    queueSpeak("Fim da partida online. Placar final: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+".");
+    setTimeout(()=>leaveTable("Voltando ao menu do online."),3500);return;
+  }
+  if(onlineMatch.spectator){onlineMatch.phase="spectate";return}
+  const myAttack=(onlineMatch.host&&ev.attacker==="host")||(!onlineMatch.host&&ev.attacker==="guest");
+  if(ev.phase==="attack"&&myAttack){
+    onlineMatch.phase="wait";
+    setTimeout(()=>{if(!onlineMatch)return;noise(.5,.05);
+      setTimeout(()=>{if(!onlineMatch)return;whistle(1);queueSpeak("Quiet please. Play!");
+        setTimeout(()=>{if(!onlineMatch)return;onlineMatch.phase="attack";
+          speak("Sua vez de atacar. Toque na esquerda, no centro ou na direita. Deslize para cima para força forte, para baixo para força fraca.",false)},650);
+      },700);
+    },600);
+  }else if(ev.phase==="defend"&&!myAttack){
+    onlineMatch.phase="wait";
+    setTimeout(()=>{if(!onlineMatch)return;defenseCue(ev.defenseZone,ev.attackForce);onlineMatch.phase="defend";
+      speak("Defenda! Bola "+posPhrase(ev.defenseZone,ev.defensePos)+". Toque na "+sides[ev.defenseZone]+"!",false)},700);
+  }else{onlineMatch.phase="wait";queueSpeak("Esperando o lance do adversário.")}
+}
+function onlineTouch(x,dy,ady){
+  if(!onlineMatch||onlineMatch.spectator)return;
+  const zone=x<innerWidth/3?0:x>innerWidth*2/3?2:1;
+  if(onlineMatch.phase==="attack"){
+    const force=ady>60?(dy<0?2:0):1;
+    onlineMatch.phase="wait";bells(zone,force);
+    if(onlineMatch.host)hostAttack(zone,force);
+    else{onlineMatch.actionSeq++;
+      http("PATCH",dbUrl("/tables/"+onlineMatch.id),{guestAction:{seq:onlineMatch.actionSeq,type:"attack",zone,force,ts:Date.now()}}).catch(()=>{});
+      speak("Você arremessou para a "+sides[zone]+" com "+forces[force]+". Esperando a defesa do adversário.");}
+  }else if(onlineMatch.phase==="defend"){
+    onlineMatch.phase="wait";
+    if(onlineMatch.host)hostResolve(zone);
+    else{onlineMatch.actionSeq++;
+      http("PATCH",dbUrl("/tables/"+onlineMatch.id),{guestAction:{seq:onlineMatch.actionSeq,type:"defend",zone,ts:Date.now()}}).catch(()=>{});
+      speak("Você defendeu na "+sides[zone]+".");}
+  }else speak("Esperando o lance do adversário.");
+}
+function hostAttack(zone,force){
+  const t=onlineMatch.table;t.defenseZone=zone;t.defensePos=posFor(zone);t.attackForce=force;
+  onlineMatch.deadline=Date.now()+(force===2?10000:force===0?14000:12000);
+  hostEvent("defend","host","Você arremessa com "+forces[force]+" para a "+sides[zone]+", onde defende "+t.guestUser+".");
+}
+function hostGuestAction(ga){
+  const t=onlineMatch.table;
+  if(ga.type==="attack"&&t.phase==="attack"&&t.attacker==="guest"){
+    t.defenseZone=ga.zone;t.defensePos=posFor(ga.zone);t.attackForce=ga.force;
+    onlineMatch.deadline=Date.now()+(ga.force===2?10000:ga.force===0?14000:12000);
+    hostEvent("defend","guest",t.guestUser+", do "+t.guestTeam+", arremessa com "+forces[ga.force]+" para a "+sides[ga.zone]+"! Bola "+posPhrase(ga.zone,t.defensePos)+".");
+  }else if(ga.type==="defend"&&t.phase==="defend"){onlineMatch.deadline=0;hostResolve(ga.zone)}
+}
+function hostResolve(defZone){
+  const t=onlineMatch.table,attacker=t.attacker,zone=t.defenseZone??1,force=t.attackForce??1;
+  const hostAtk=attacker==="host";
+  const atkUser=hostAtk?t.hostUser:t.guestUser, atkTeam=hostAtk?t.hostTeam:t.guestTeam, defUser=hostAtk?t.guestUser:t.hostUser;
+  t.turn=(t.turn||0)+1;
+  const roll=Math.random(), breakthrough=defZone===zone&&force===2&&roll<0.16;
+  const foulP=force===2?0.075:force===0?0.03:0.05, goalP=force===2?0.86:force===0?0.62:0.78;
+  let result,goalFor="",defense=false;
+  if(defZone===zone&&!breakthrough){defense=true;result="Defesa de "+defUser+" na "+sides[zone]+"! Parou o arremesso com "+forces[force]+" de "+atkUser+" com o corpo, bola dominada!";}
+  else if(!breakthrough&&roll<foulP){result="Falta no arremesso com "+forces[force]+" de "+atkUser+". O árbitro marca e o jogo já continua.";}
+  else if(breakthrough||roll<goalP){goalFor=hostAtk?"host":"guest";
+    if(hostAtk)t.scoreHost++;else t.scoreGuest++;
+    result="Gol do "+atkTeam+"! É gol de "+atkUser+" com "+forces[force]+"! A bola foi na "+sides[zone]+
+      (breakthrough?" e a bola forte furou a defesa.":defZone<0?" e "+defUser+" não chegou a tempo.":" e "+defUser+" defendeu para outro lado.");}
+  else if(roll<goalP+0.12)result="Na trave! O arremesso com "+forces[force]+" de "+atkUser+" bate na trave e sai.";
+  else result="Bola fora. O arremesso com "+forces[force]+" de "+atkUser+" passou raspando o gol.";
+  const score=" Placar: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+".";
+  if(t.turn>=24||Math.abs(t.scoreHost-t.scoreGuest)>=10){t.status="finished";
+    hostEvent("finished",attacker,result+score,goalFor);return}
+  if(t.turn===12&&t.half===1){t.half=2;
+    hostEvent("attack",hostAtk?"guest":"host",result+score+" Fim do primeiro tempo. Intervalo rápido, troca de lado e já continua o segundo tempo.",goalFor);return}
+  hostEvent("attack",hostAtk?"guest":"host",result+score+(defense&&Math.random()<0.55?" Contra-ataque de "+defUser+", defesa desarrumada! Vai rápido!":""),goalFor);
+}
+$("#start").onclick=()=>{audio();menuOk();mainMenu()};
+window.addEventListener("beforeunload",()=>{if(fb.uid&&fb.token){
+  fetch(dbUrl("/presence/"+fb.uid),{method:"DELETE",keepalive:true}).catch(()=>{})}});
+</script>
+</body>
+</html>
