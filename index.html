@@ -194,33 +194,42 @@ function moveSel(d){
 }
 function confirmSel(){ if(!menu)return; const o=menu.options[sel]; menuOk(); o.action(); }
 /* VoiceOver nos menus; só na partida, aviso escrito para suspender (igual Game Lounge). */
-let readerGate=false, directMatchActive=false;
+let readerGate=false, directMatchActive=false, readerGateAction=null, lastReaderGateTap=0;
 function showReaderNotice(start,cancel,label="partida"){
   readerGate=true; menu=null; optsEl.innerHTML="";
-  const text="Hora de jogar: "+label+". Suspenda o VoiceOver para jogar, igual Game Lounge. Nos menus você usou o VoiceOver normalmente. Só na partida o toque é direto e o narrador do jogo fala tudo. A página não consegue suspender o VoiceOver sozinha automaticamente. Use o atalho de acessibilidade do iPhone, o botão de acessibilidade, ou o gesto configurado para ligar e desligar o VoiceOver. Depois toque em Já suspendi o VoiceOver, começar a partida.";
+  const text="Hora de jogar: "+label+". Suspenda o VoiceOver para jogar, igual Game Lounge. Nos menus você usou o VoiceOver normalmente. Só na partida o toque é direto e o narrador do jogo fala tudo. A página não consegue suspender o VoiceOver sozinha automaticamente. Use o atalho de acessibilidade do iPhone, o botão de acessibilidade, ou o gesto configurado para ligar e desligar o VoiceOver. Depois de suspender, toque duas vezes em qualquer lugar da tela para começar: o narrador do jogo fala que está pronto e a partida começa. Também dá para tocar no botão Já suspendi o VoiceOver, começar a partida.";
   statusEl.textContent=text; speak(text);
   const b=document.createElement("button");b.className="opt";b.textContent="Já suspendi o VoiceOver, começar a partida";
-  b.onclick=()=>{readerGate=false;directMatchActive=true;menuOk();start()};
+  readerGateAction=()=>{readerGate=false;readerGateAction=null;directMatchActive=true;menuOk();speak("Narrador do jogo ativado. Pronto para jogar.");start()};
+  b.onclick=readerGateAction;
   const c=document.createElement("button");c.className="opt";c.textContent="Voltar";
-  c.onclick=()=>{readerGate=false;cancel()};
+  c.onclick=()=>{readerGate=false;readerGateAction=null;cancel()};
   optsEl.append(b,c); b.focus();
 }
 function showResumeNotice(next){
   if(!directMatchActive){next();return}
   readerGate=true; menu=null; optsEl.innerHTML="";
-  const text="Partida encerrada. Reative o VoiceOver para voltar aos menus. A página não consegue reativar o VoiceOver sozinha automaticamente. Use o mesmo atalho de acessibilidade, o botão de acessibilidade, ou o gesto configurado para ligar e desligar o VoiceOver. Depois toque em Já reativei o VoiceOver, voltar aos menus. Se preferir, continue sem reativar agora e use os botões tocando direto.";
+  const text="Partida encerrada. Reative o VoiceOver para voltar aos menus. A página não consegue reativar o VoiceOver sozinha automaticamente. Use o mesmo atalho de acessibilidade, o botão de acessibilidade, ou o gesto configurado para ligar e desligar o VoiceOver. Depois toque duas vezes em qualquer lugar da tela ou no botão Já reativei o VoiceOver, voltar aos menus. Se preferir, continue sem reativar agora e use os botões tocando direto.";
   statusEl.textContent=text; speak(text);
   const b=document.createElement("button");b.className="opt";b.textContent="Já reativei o VoiceOver, voltar aos menus";
-  b.onclick=()=>{readerGate=false;directMatchActive=false;next()};
+  readerGateAction=()=>{readerGate=false;readerGateAction=null;directMatchActive=false;next()};
+  b.onclick=readerGateAction;
   const c=document.createElement("button");c.className="opt";c.textContent="Continuar sem reativar agora";
-  c.onclick=()=>{readerGate=false;directMatchActive=false;next()};
+  c.onclick=()=>{readerGate=false;readerGateAction=null;directMatchActive=false;next()};
   optsEl.append(b,c); b.focus();
 }
 document.addEventListener("touchstart",e=>{
   const t=e.changedTouches[0]; touchStart={x:t.clientX,y:t.clientY,t:Date.now()};
 },{passive:true});
 document.addEventListener("touchend",e=>{
-  if(readerGate){touchStart=null;return}
+  if(readerGate){
+    // v25: depois de suspender o VoiceOver, tocar duas vezes em qualquer
+    // lugar da tela ativa o narradorzinho e começa, sem achar botão.
+    const now=Date.now();
+    if(readerGateAction&&now-lastReaderGateTap<=650){lastReaderGateTap=0;const a=readerGateAction;a();}
+    else{lastReaderGateTap=now;if(readerGateAction)speak("Toque mais uma vez em qualquer lugar da tela para começar.");}
+    touchStart=null;return;
+  }
   if(e.target.closest("input,form button"))return;
   const t=e.changedTouches[0]; if(!touchStart)return;
   const dx=t.clientX-touchStart.x, dy=t.clientY-touchStart.y, adx=Math.abs(dx), ady=Math.abs(dy);
