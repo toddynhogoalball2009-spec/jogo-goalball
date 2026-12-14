@@ -24,6 +24,7 @@ form{display:flex;flex-direction:column;gap:12px}
 label{font-size:19px}
 input{font-size:22px;padding:16px;border-radius:14px;border:2px solid #fff;width:100%}
 .hint{font-size:16px;opacity:.9;text-align:center}
+figure.photo{margin:0 0 12px;text-align:center}figure.photo img{max-width:100%;max-height:300px;border-radius:16px}figure.photo figcaption{font-size:15px;margin-top:6px}.photo-empty{font-size:52px;padding:26px;background:#14532d;border-radius:16px}
 </style>
 </head>
 <body>
@@ -44,6 +45,22 @@ let compIdx=store.get("comp",0);
 const bots=[["Futebol",["Capitão da Várzea","Camisa Dez do Bairro","Artilheiro da Final"]],["Música",["Cantor de Churrasco","DJ da Festa","Estrela do Palco"]],["Novela",["Mocinha Corajosa","Galã da Fazenda","Vilã da Mansão"]],["Desenho animado e comédia",["Menino da Vila","Gato Aventureiro","Robô Maluquinho"]],["Engraçado",["Palhaço do Recreio","Tio da Piada Ruim","Rei da Zoação"]]];
 const levels=["fácil","médio","difícil"];
 const sides=["esquerda","centro","direita"], forces=["força fraca","força média","força forte"];
+const throwTypes=["bola lisa","bola quicada"];
+const attackHowTo="Deslize para a esquerda para bola lisa na esquerda, deslize para a direita para bola lisa na direita. Toque na esquerda, no centro ou na direita para bola quicada nesse lado. Deslizar para cima junto deixa a força forte, para baixo força fraca, toque simples força média.";
+/* Foto por jogador: só foto real identificada em fonte oficial (CBDV/CPB) com crédito,
+   ou foto enviada por Kauã/Goalball BR. Sem foto autorizada, imagem padrão sem pessoa. */
+function identifiedPhoto(name){
+  const n=(name||"").toLowerCase();
+  if(n.includes("bryan robert rosa")||n.includes("victor hugo da costa"))
+    return {url:"https://www.cbdv.org.br/goalball-mas_braxcol_cc_66-1-1.jpg/@@images/e87b5c92-3736-4945-ab8f-f946f5f17fcb.jpeg",
+      credit:"Foto de ação com Bryan e Vitinho identificados na legenda. Fonte: CBDV.",
+      source:"https://www.cbdv.org.br/cbdv-convoca-atletas-para-o-mundial-de-jovens-da-ibsa"};
+  if(n.includes("kemilly")||n.includes("carolina senna")||n.includes("amanda beatriz saturnino"))
+    return {url:"https://www.cbdv.org.br/177a0057.jpg/@@images/2ccecaef-dd2a-4568-9c32-7b49697ae1d7.jpeg",
+      credit:"Foto de ação com Kemilly, Carolina Senna e Amanda Beatriz identificadas na legenda. Crédito: Sofia Brito/CBDV.",
+      source:"https://www.cbdv.org.br/brasil-abre-mundial-de-jovens-com-duas-vitorias"};
+  return null;
+}
 const posPhrase=(z,p)=> (z===0?"na esquerda, na posição "+p:z===2?"na direita, na posição "+p:"no centro, na posição "+p);
 const posFor=z=> z===0?1+Math.floor(Math.random()*2):z===2?5+Math.floor(Math.random()*2):3+Math.floor(Math.random()*2);
 /* Voz */
@@ -79,9 +96,22 @@ const panOf=z=>z===0?-1:z===2?1:0;
 function whistle(n=1){for(let i=0;i<n;i++){tone(2350,.28,0,.22,"square",i*.38);tone(2450,.28,0,.16,"square",i*.38)}}
 function bells(zone,force=1){const pan=panOf(zone),base=zone===0?880:zone===2?1320:1046,step=force===2?.11:force===0?.2:.15;
   for(let i=0;i<7;i++)tone(base+(i%2?180:0),.12,pan,.28,"triangle",i*step)}
-function defenseCue(zone,force=1){ // passarinho alto no lado da bola
+/* Bola lisa x quicada bem diferentes: lisa desliza/rola sem parar; quicada bate quique por quique.
+   Defender continua do mesmo jeito para as duas. */
+function ballSound(zone,force=1,type=1){
+  const pan=panOf(zone),base=zone===0?880:zone===2?1320:1046;
+  if(type===0){ // lisa: rolamento contínuo + guizo contínuo
+    noise(1.15,.30,pan); noise(1.15,.16,pan,.05);
+    for(let i=0;i<14;i++)tone(base+(i%3)*90,.16,pan,.20,"triangle",i*.075);
+  }else{ // quicada: batidas separadas na quadra + guizo em rajadas
+    const step=force===2?.20:force===0?.34:.27;
+    for(let i=0;i<5;i++){tone(105-i*6,.16,pan,.55,"sine",i*step);noise(.10,.22,pan,i*step);
+      tone(base,.10,pan,.30,"triangle",i*step+.04);tone(base*1.34,.09,pan,.22,"triangle",i*step+.11)}
+  }
+}
+function defenseCue(zone,force=1,type=1){ // passarinho alto no lado da bola
   const pan=panOf(zone),base=zone===0?1560:zone===2?2090:1760;
-  bells(zone,force);
+  ballSound(zone,force,type);
   for(let i=0;i<3;i++){tone(base,.16,pan,.5,"sine",.55+i*.22);tone(base*1.25,.14,pan,.5,"sine",.66+i*.22)}
   if(navigator.vibrate)navigator.vibrate(zone===1?[60,40,60]:90);
 }
@@ -101,6 +131,16 @@ function showMenu(title,options,prompt){
 }
 function renderOpts(){
   optsEl.innerHTML="";
+  const cur=menu.options[sel];
+  if(cur&&cur.personName){
+    const ph=identifiedPhoto(cur.personName), fig=document.createElement("figure");fig.className="photo";
+    if(ph){const img=document.createElement("img");img.src=ph.url;img.alt="Foto de "+cur.personName+" em ação com companheiros. "+ph.credit;fig.appendChild(img);
+      const cap=document.createElement("figcaption");cap.textContent=cur.personName+" — "+ph.credit;fig.appendChild(cap);}
+    else{const d=document.createElement("div");d.className="photo-empty";d.textContent="⚽";d.setAttribute("role","img");
+      d.setAttribute("aria-label","Sem foto autorizada de "+cur.personName+" ainda. Imagem padrão do time, sem pessoa.");fig.appendChild(d);
+      const cap=document.createElement("figcaption");cap.textContent=cur.personName+" — sem foto autorizada ainda. Imagem padrão sem pessoa.";fig.appendChild(cap);}
+    optsEl.appendChild(fig);
+  }
   menu.options.forEach((o,i)=>{
     const b=document.createElement("button");b.className="opt"+(i===sel?" sel":"");b.textContent=o.label;b.setAttribute("aria-label",o.label+(o.detail?". "+o.detail:"")+(i===sel?". Selecionado.":""));if(i===sel)b.setAttribute("aria-current","true");
     b.onclick=()=>{sel=i;confirmSel()};
@@ -145,15 +185,17 @@ document.addEventListener("touchend",e=>{
   const t=e.changedTouches[0]; if(!touchStart)return;
   const dx=t.clientX-touchStart.x, dy=t.clientY-touchStart.y, adx=Math.abs(dx), ady=Math.abs(dy);
   if(match && match.phase==="attack"){
-    const zone=t.clientX<innerWidth/3?0:t.clientX>innerWidth*2/3?2:1;
     const force=ady>60?(dy<0?2:0):1;
-    matchAttack(zone,force); touchStart=null; return;
+    let zone,type;
+    if(adx>=60&&adx>=ady*.65){type=0;zone=dx<0?0:2} // deslizar p/ lado = bola lisa
+    else{type=1;zone=touchStart.x<innerWidth/3?0:touchStart.x>innerWidth*2/3?2:1} // tocar = quicada
+    matchAttack(zone,force,type); touchStart=null; return;
   }
   if(match && match.phase==="defend"){
     const zone=t.clientX<innerWidth/3?0:t.clientX>innerWidth*2/3?2:1;
     matchDefend(zone); touchStart=null; return;
   }
-  if(onlineMatch){ onlineTouch(t.clientX,dy,ady); touchStart=null; return; }
+  if(onlineMatch){ onlineTouch(touchStart.x,dx,dy,adx,ady); touchStart=null; return; }
   if(!menu){touchStart=null;return}
   if(Math.max(adx,ady)>45){ moveSel((adx>ady?dx:dy)>0?1:-1); }
   else{
@@ -218,7 +260,7 @@ function chooseTeam(online,after){
     "Escolha seu time em "+DATA[compIdx].name+", categoria "+category+". "+teams[0].name+". Deslize para passar e toque duas vezes para escolher.");
 }
 function choosePerson(team,after){
-  showMenu("Jogador",team.players.map(p=>({label:p,action:()=>{person=p;savePrefs();speak("Você joga como "+p+", do "+team.name+".");setTimeout(()=>after(),800)}})),
+  showMenu("Jogador",team.players.map(p=>({label:p,personName:p,detail:identifiedPhoto(p)?"Tem foto de ação identificada da CBDV, com crédito na tela.":"Sem foto autorizada ainda; imagem padrão sem pessoa.",action:()=>{person=p;savePrefs();speak("Você joga como "+p+", do "+team.name+".");setTimeout(()=>after(),800)}})),
     "Escolha a pessoa real do "+team.name+" para jogar como ela. "+team.players[0]+".");
 }
 /* Partida sem online e contra bot */
@@ -252,17 +294,17 @@ function nextTurn(myAttack){
       queueSpeak("Quiet please. Play!");
       setTimeout(()=>{ if(!match)return;
         if(myAttack){match.phase="attack";
-          speak((match.counter?"Contra-ataque! ":"")+"Sua vez de atacar. Toque na esquerda, no centro ou na direita. Deslize para cima para força forte, para baixo para força fraca. Toque simples, força média.",false);
+          speak((match.counter?"Contra-ataque! Rápido: ":"")+"Sua vez de atacar. "+attackHowTo,false);
         }else aiAttack();
       },650);
     },700);
   },500);
 }
-function matchAttack(zone,force){
+function matchAttack(zone,force,type=1){
   if(!match||match.phase!=="attack")return;
   match.phase="wait";match.counter=false;
-  bells(zone,force);
-  speak("Você arremessou para a "+sides[zone]+" com "+forces[force]+".");
+  ballSound(zone,force,type);
+  speak("Você arremessou "+throwTypes[type]+" para a "+sides[zone]+" com "+forces[force]+".");
   setTimeout(()=>resolveShot(true,zone,force,aiDefendZone(zone)),900);
 }
 function aiDefendZone(zone){
@@ -272,11 +314,11 @@ function aiDefendZone(zone){
 }
 function aiAttack(){
   if(!match)return;
-  const zone=Math.floor(Math.random()*3), force=Math.floor(Math.random()*3);
-  match.defenseZone=zone;match.defensePos=posFor(zone);match.oppForce=force;
+  const zone=Math.floor(Math.random()*3), force=Math.floor(Math.random()*3), type=Math.floor(Math.random()*2);
+  match.defenseZone=zone;match.defensePos=posFor(zone);match.oppForce=force;match.oppType=type;
   match.phase="defend";
-  defenseCue(zone,force);
-  speak("Defenda! Bola "+posPhrase(zone,match.defensePos)+". Toque na "+sides[zone]+"! Arremesso com "+forces[force]+".",false);
+  defenseCue(zone,force,type);
+  speak("Defenda! "+throwTypes[type]+" "+posPhrase(zone,match.defensePos)+". Toque na "+sides[zone]+"! Defender é do mesmo jeito. Arremesso com "+forces[force]+".",false);
   match.defendTimer=setTimeout(()=>{if(match&&match.phase==="defend")resolveShot(false,zone,force,-1)},force===2?5200:force===0?7500:6400);
 }
 function matchDefend(zone){
@@ -604,7 +646,7 @@ async function hostEvent(phase,attacker,text,goalFor=""){
   const t=onlineMatch.table,seq=(t.eventSeq||0)+1;
   t.eventSeq=seq;t.phase=phase;t.attacker=attacker;t.defender=attacker==="host"?"guest":"host";t.updated=Date.now();
   const ev={seq,phase,attacker,text,scoreHost:t.scoreHost,scoreGuest:t.scoreGuest,turn:t.turn,half:t.half,
-    defenseZone:t.defenseZone??1,defensePos:t.defensePos??4,attackForce:t.attackForce??1,goalFor};
+    defenseZone:t.defenseZone??1,defensePos:t.defensePos??4,attackForce:t.attackForce??1,throwType:t.throwType??1,goalFor};
   t.event=ev;
   await http("PATCH",dbUrl("/tables/"+onlineMatch.id),{eventSeq:seq,phase,attacker,defender:t.defender,
     scoreHost:t.scoreHost,scoreGuest:t.scoreGuest,turn:t.turn,half:t.half,defenseZone:ev.defenseZone,
@@ -613,7 +655,7 @@ async function hostEvent(phase,attacker,text,goalFor=""){
 }
 function onEvent(t,ev){
   if(!onlineMatch)return;
-  onlineMatch.defenseZone=ev.defenseZone;onlineMatch.defensePos=ev.defensePos;onlineMatch.attackForce=ev.attackForce;
+  onlineMatch.defenseZone=ev.defenseZone;onlineMatch.defensePos=ev.defensePos;onlineMatch.attackForce=ev.attackForce;onlineMatch.throwType=ev.throwType??1;
   let text=ev.text;
   if(ev.goalFor){
     const mine=onlineMatch.spectator?ev.goalFor==="host":((onlineMatch.host&&ev.goalFor==="host")||(!onlineMatch.host&&ev.goalFor==="guest"));
@@ -635,44 +677,46 @@ function onEvent(t,ev){
     setTimeout(()=>{if(!onlineMatch)return;noise(.5,.05);
       setTimeout(()=>{if(!onlineMatch)return;whistle(1);queueSpeak("Quiet please. Play!");
         setTimeout(()=>{if(!onlineMatch)return;onlineMatch.phase="attack";
-          speak("Sua vez de atacar. Toque na esquerda, no centro ou na direita. Deslize para cima para força forte, para baixo para força fraca.",false)},650);
+          speak("Sua vez de atacar. "+attackHowTo,false)},650);
       },700);
     },600);
   }else if(ev.phase==="defend"&&!myAttack){
     onlineMatch.phase="wait";
-    setTimeout(()=>{if(!onlineMatch)return;defenseCue(ev.defenseZone,ev.attackForce);onlineMatch.phase="defend";
+    setTimeout(()=>{if(!onlineMatch)return;defenseCue(ev.defenseZone,ev.attackForce,ev.throwType??1);onlineMatch.phase="defend";
       speak("Defenda! Bola "+posPhrase(ev.defenseZone,ev.defensePos)+". Toque na "+sides[ev.defenseZone]+"!",false)},700);
   }else{onlineMatch.phase="wait";queueSpeak("Esperando o lance do adversário.")}
 }
-function onlineTouch(x,dy,ady){
+function onlineTouch(x,dx,dy,adx,ady){
   if(!onlineMatch||onlineMatch.spectator)return;
-  const zone=x<innerWidth/3?0:x>innerWidth*2/3?2:1;
+  const tapZone=x<innerWidth/3?0:x>innerWidth*2/3?2:1;
   if(onlineMatch.phase==="attack"){
     const force=ady>60?(dy<0?2:0):1;
-    onlineMatch.phase="wait";bells(zone,force);
-    if(onlineMatch.host)hostAttack(zone,force);
+    let zone,type;
+    if(adx>=60&&adx>=ady*.65){type=0;zone=dx<0?0:2}else{type=1;zone=tapZone}
+    onlineMatch.phase="wait";ballSound(zone,force,type);
+    if(onlineMatch.host)hostAttack(zone,force,type);
     else{onlineMatch.actionSeq++;
-      http("PATCH",dbUrl("/tables/"+onlineMatch.id),{guestAction:{seq:onlineMatch.actionSeq,type:"attack",zone,force,ts:Date.now()}}).catch(()=>{});
-      speak("Você arremessou para a "+sides[zone]+" com "+forces[force]+". Esperando a defesa do adversário.");}
+      http("PATCH",dbUrl("/tables/"+onlineMatch.id),{guestAction:{seq:onlineMatch.actionSeq,type:"attack",zone,force,throwType:type,ts:Date.now()}}).catch(()=>{});
+      speak("Você arremessou "+throwTypes[type]+" para a "+sides[zone]+" com "+forces[force]+". Esperando a defesa do adversário.");}
   }else if(onlineMatch.phase==="defend"){
-    onlineMatch.phase="wait";
+    const zone=tapZone;onlineMatch.phase="wait";
     if(onlineMatch.host)hostResolve(zone);
     else{onlineMatch.actionSeq++;
       http("PATCH",dbUrl("/tables/"+onlineMatch.id),{guestAction:{seq:onlineMatch.actionSeq,type:"defend",zone,ts:Date.now()}}).catch(()=>{});
       speak("Você defendeu na "+sides[zone]+".");}
   }else speak("Esperando o lance do adversário.");
 }
-function hostAttack(zone,force){
-  const t=onlineMatch.table;t.defenseZone=zone;t.defensePos=posFor(zone);t.attackForce=force;
+function hostAttack(zone,force,type=1){
+  const t=onlineMatch.table;t.defenseZone=zone;t.defensePos=posFor(zone);t.attackForce=force;t.throwType=type;
   onlineMatch.deadline=Date.now()+(force===2?10000:force===0?14000:12000);
-  hostEvent("defend","host","Você arremessa com "+forces[force]+" para a "+sides[zone]+", onde defende "+t.guestUser+".");
+  hostEvent("defend","host","Você arremessa "+throwTypes[type]+" com "+forces[force]+" para a "+sides[zone]+", onde defende "+t.guestUser+".");
 }
 function hostGuestAction(ga){
   const t=onlineMatch.table;
   if(ga.type==="attack"&&t.phase==="attack"&&t.attacker==="guest"){
-    t.defenseZone=ga.zone;t.defensePos=posFor(ga.zone);t.attackForce=ga.force;
+    t.defenseZone=ga.zone;t.defensePos=posFor(ga.zone);t.attackForce=ga.force;t.throwType=ga.throwType??1;
     onlineMatch.deadline=Date.now()+(ga.force===2?10000:ga.force===0?14000:12000);
-    hostEvent("defend","guest",t.guestUser+", do "+t.guestTeam+", arremessa com "+forces[ga.force]+" para a "+sides[ga.zone]+"! Bola "+posPhrase(ga.zone,t.defensePos)+".");
+    hostEvent("defend","guest",t.guestUser+", do "+t.guestTeam+", arremessa "+throwTypes[ga.throwType??1]+" com "+forces[ga.force]+" para a "+sides[ga.zone]+"! Bola "+posPhrase(ga.zone,t.defensePos)+".");
   }else if(ga.type==="defend"&&t.phase==="defend"){onlineMatch.deadline=0;hostResolve(ga.zone)}
 }
 function hostResolve(defZone){
