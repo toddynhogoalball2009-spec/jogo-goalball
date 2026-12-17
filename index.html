@@ -794,6 +794,16 @@ function seatAt(t,seat){
 }
 const seatCount=t=>{if(!t)return 0;let n=0;for(let i=0;i<6;i++)if(seatAt(t,i))n++;return n};
 const isTableOpen=t=>!!t&&t.status==="waiting"&&seatCount(t)<6;
+/* Mesa aberta para todo mundo aparece na lista; mesa privada só entra por
+   convite. Mesa antiga, sem o campo, é aberta para todo mundo. */
+const isTablePrivate=t=>!!t&&(t.visibility==="private"||t.privateTable===true);
+const canSeeTableInList=t=>!isTablePrivate(t)||t.hostUid===fb.uid;
+/* A categoria era gravada diferente no APK ("masculina") e na web
+   ("Masculino") e a lista filtrava pelo texto exato: a mesa do amigo sumia.
+   Agora a lista mostra todas e a categoria é só falada, normalizada. */
+const tableCategorySpoken=t=>String((t&&t.category)||"").toLowerCase().startsWith("fem")?"feminina":"masculina";
+const tableCategoryPool=t=>tableCategorySpoken(t)==="feminina"?"Feminino":"Masculino";
+let joiningViaInvite=false, tablesTimer=null, currentTableList=[];
 function seatSpoken(seat){
   if(!seat)return "lugar vazio";
   const name=seat.companion?(seat.displayName+", titular companheiro"):seat.bot?("Bot "+seat.displayName+", nível "+levels[seat.level??1]):spokenPerson(seat.displayName,seat.username);
@@ -807,7 +817,8 @@ function tablePlayersSpoken(t){
 function tableSpoken(t){
   if(!t)return "Nenhuma mesa selecionada.";
   const mesaOpts=t.matchSolo!==undefined?(" Opções da mesa: "+(t.matchSolo?"jogar só com um de cada lado":"jogar com os três titulares de cada lado")+", tempo "+matchDurationLabel(t.matchDurationIndex??1)+"."):"";
-  const base=(isTableOpen(t)?"Mesa aberta. ":"Mesa ocupada. ")+t.name+". "+t.competition+", categoria "+t.category+". "+seatCount(t)+" de 6 jogadores. Quem está: "+tablePlayersSpoken(t)+"."+mesaOpts+" ";
+  const vis=isTablePrivate(t)?"Mesa privada, não aparece na lista, só entra quem foi convidado. ":"Mesa aberta para todo mundo, aparece na lista. ";
+  const base=(isTableOpen(t)?"Mesa aberta esperando. ":"Mesa ocupada. ")+vis+t.name+". "+t.competition+", categoria "+tableCategorySpoken(t)+". "+seatCount(t)+" de 6 jogadores. Quem está: "+tablePlayersSpoken(t)+"."+mesaOpts+" ";
   if(isTableOpen(t))return base+"Toque duas vezes para entrar e escolher seu time.";
   if(t.status==="playing")return base+"Jogando agora. Placar: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+", "+(t.half||1)+"º tempo. Toque duas vezes para assistir como espectador.";
   return base+"Mesa cheia ou fechada.";
@@ -844,7 +855,7 @@ async function lobbyCounts(){
     const p=await http("GET",dbUrl("/presence")), t=await http("GET",dbUrl("/tables"));
     const now=Date.now();
     const n=Object.values(p.data||{}).filter(v=>v&&now-v.ts<40000).length;
-    const tables=Object.values(t.data||{}).filter(v=>v&&now-v.updated<1800000);
+    const tables=Object.values(t.data||{}).filter(v=>v&&now-Math.max(v.updated||0,v.created||0)<1800000&&canSeeTableInList(v));
     const open=tables.filter(isTableOpen).length, playing=tables.filter(v=>v.status==="playing").length;
     queueSpeak("Você entrou no online como "+spokenPerson(displayName(),fb.user)+". "+Math.max(n,1)+" jogadores conectados agora. "+open+" mesas abertas esperando, "+playing+" mesas ocupadas jogando.");
   }catch(e){}
@@ -862,7 +873,7 @@ function onlineMenu(){
   chatScopeActive="";onlineMatch=null;clearInterval(pollTimer);
   const opts=[
     {label:"Criar mesa",action:()=>chooseOnlineCategory("create")},
-    {label:"Entrar em uma mesa",detail:"Mostra se a mesa está aberta ou ocupada.",action:()=>chooseOnlineCategory("list")},
+    {label:"Entrar em uma mesa",detail:"Todas as mesas abertas, masculinas e femininas, falando aberta ou ocupada, quantos de seis e quem está. Mesa privada de outra pessoa não aparece.",action:()=>fetchTables()},
     {label:"Jogadores conectados",action:fetchPlayers},
     {label:"Ranking dos jogadores",detail:"Vitórias, gols e defesas de quem joga online.",action:fetchRanking},
     {label:"Meus amigos",action:fetchFriends},
@@ -1340,20 +1351,31 @@ function tableNameForm(team,inviteUid="",inviteUser=""){
   f.querySelector("#back").onclick=onlineMenu;
   f.onsubmit=e=>{e.preventDefault();const name=f.querySelector("#tn").value.trim();
     if(name.length<3||!cleanName(name)){speak("Nome da mesa muito curto ou não pode ser usado.");return}
-    createTable(name,team,inviteUid,inviteUser)};
+    tableVisibilityMenu(name,team,inviteUid,inviteUser)};
 }
-async function createTable(name,team,inviteUid="",inviteUser=""){
+function tableVisibilityMenu(name,team,inviteUid="",inviteUser=""){
+  showMenu("Mesa aberta ou mesa privada?",[
+    {label:"Mesa aberta para todo mundo",detail:"Aparece na lista Entrar em uma mesa, para qualquer pessoa entrar.",
+      action:()=>createTable(name,team,inviteUid,inviteUser,false)},
+    {label:"Mesa privada, só entra quem você convidar",detail:"Não aparece na lista. Só entra quem você convidar.",
+      action:()=>createTable(name,team,inviteUid,inviteUser,true)},
+    {label:"Voltar",action:()=>tableNameForm(team,inviteUid,inviteUser)},
+  ],"Mesa aberta ou mesa privada? Mesa aberta para todo mundo aparece na lista Entrar em uma mesa, para qualquer pessoa entrar. Mesa privada não aparece na lista: só entra quem você convidar. O padrão é mesa aberta para todo mundo. Deslize para passar e toque duas vezes para escolher.",
+  ()=>tableNameForm(team,inviteUid,inviteUser));
+}
+async function createTable(name,team,inviteUid="",inviteUser="",privateTable=false){
   const id=fb.uid.slice(0,8)+"-"+Date.now();
   const table={name,category,competition:DATA[compIdx].name,competitionIndex:compIdx,
     hostUid:fb.uid,hostUser:fb.user,hostDisplayName:displayName(),hostTeam:team.name,hostPerson:mode===1?person:"",hostMode:mode,
     guestUid:"",guestUser:"",guestDisplayName:"",guestTeam:"",guestPerson:"",status:"waiting",matchSolo:false,matchDurationIndex,
+    visibility:privateTable?"private":"public",privateTable:!!privateTable,
     scoreHost:0,scoreGuest:0,turn:0,half:1,eventSeq:0,maxPlayers:6,playerCount:1,created:Date.now(),updated:Date.now(),
     seats:{"0":makeSeat(0,0,fb.uid,fb.user,displayName(),team.name,mode===1?person:"")}};
   const r=await http("PUT",dbUrl("/tables/"+id),table).catch(()=>({code:0}));
   if(r.code<200||r.code>=300){speak("Não consegui criar a mesa. Confira a internet e tente de novo.");setTimeout(onlineMenu,900);return}
   onlineMatch={id,table:{...table,id},host:true,spectator:false,waiting:true,seat:0,side:0,phase:"wait",lastEvent:-1,lastActions:{},actionSeq:0,deadline:0,attackDeadline:0};
   publishPresence();
-  speak("Mesa aberta criada: "+name+", "+table.competition+", categoria "+category+", seu time "+team.name+". Na sua mesa, as opções ficam aqui: jogar com os três titulares do seu time ou só com um, e o tempo da partida. Agora está escolhido jogar com os três titulares, tempo "+matchDurationLabel()+". Você pode esperar pessoas, convidar, usar o chat da mesa por voz ao vivo ou texto, ou adicionar bot à sua mesa. Quando tiver alguém ou bot do outro lado, escolha Começar partida.");
+  speak((privateTable?"Mesa privada criada: ":"Mesa aberta criada: ")+name+", "+table.competition+", categoria "+category+", seu time "+team.name+". "+(privateTable?"Ela não aparece na lista Entrar em uma mesa: só entra quem você convidar. Na tela da mesa você pode deixar aberta para todo mundo quando quiser.":"Ela aparece na lista Entrar em uma mesa para todo mundo. Na tela da mesa você pode deixar privada quando quiser.")+" Na sua mesa, as opções ficam aqui: jogar com os três titulares do seu time ou só com um, o tempo da partida e mesa aberta ou privada. Agora está escolhido jogar com os três titulares, tempo "+matchDurationLabel()+". Você pode esperar pessoas, convidar, usar o chat da mesa por voz ao vivo ou texto, ou adicionar bot à sua mesa. Quando tiver alguém ou bot do outro lado, escolha Começar partida.");
   if(inviteUid)sendInvite(inviteUid,inviteUser);
   waitMenu();startPolling();
 }
@@ -1384,6 +1406,13 @@ function waitMenu(){
         matchDurationIndex=t.matchDurationIndex;savePrefs();
         await http("PATCH",dbUrl("/tables/"+onlineMatch.id),{matchDurationIndex:t.matchDurationIndex,updated:Date.now()}).catch(()=>{});
         speak("Tempo da mesa: "+matchDurationLabel(t.matchDurationIndex)+". O relógio é de verdade, começa com a partida e o dono da mesa anuncia o intervalo e o tempo esgotado para todo mundo.");
+        setTimeout(waitMenu,700)}});
+    opts.push({label:isTablePrivate(t)?"Mesa privada, só entra quem você convidar. Toque para deixar aberta para todo mundo":"Mesa aberta para todo mundo. Toque para deixar privada",
+      detail:isTablePrivate(t)?"Mesa privada não aparece na lista. Toque para aparecer na lista para todo mundo.":"Mesa aberta aparece na lista para todo mundo. Toque para sair da lista e só entrar quem você convidar.",
+      action:async()=>{const makePrivate=!isTablePrivate(t);
+        t.visibility=makePrivate?"private":"public";t.privateTable=makePrivate;
+        await http("PATCH",dbUrl("/tables/"+onlineMatch.id),{visibility:t.visibility,privateTable:makePrivate,updated:Date.now()}).catch(()=>{});
+        speak(makePrivate?"Agora sua mesa é privada. Ela saiu da lista Entrar em uma mesa: só entra quem você convidar. Quem já está sentado continua na mesa.":"Agora sua mesa é aberta para todo mundo. Ela aparece na lista Entrar em uma mesa, masculina ou feminina, para qualquer pessoa entrar.");
         setTimeout(waitMenu,700)}});
     opts.push({label:"Adicionar bot à minha mesa",action:botCategoryMenu});
     opts.push({label:"Convidar jogador conectado",action:fetchPlayers});
@@ -1518,35 +1547,62 @@ async function advanceBotRotation(){
   speak("Rodada "+(next+1)+" de "+r.names.length+", "+botThemeLabel(r.category,r.theme)+". Agora o bot é "+name+".");
   hostEvent("attack",nextAttackSeat(0),"Rodada "+(next+1)+" de "+r.names.length+". Agora joga o bot "+name+". "+t.hostTeam+" contra "+t.guestTeam+". Jogadores: "+tablePlayersSpoken(t)+".");
 }
-async function fetchTables(){
-  speak("Buscando mesas, categoria "+category+". Vou falar se cada mesa está aberta ou ocupada.");
-  const r=await http("GET",dbUrl("/tables")).catch(()=>({data:null}));
-  const now=Date.now();
-  const tables=Object.entries(r.data||{}).map(([id,t])=>({...t,id}))
-    .filter(t=>t.category===category&&now-t.updated<1800000&&(t.status==="waiting"||t.status==="playing"))
-    .sort((a,b)=>(isTableOpen(a)?0:1)-(isTableOpen(b)?0:1)||b.updated-a.updated);
-  if(!tables.length){speak("Nenhuma mesa na categoria "+category+" agora. Crie uma mesa.");
-    setTimeout(onlineMenu,1200);return}
-  showMenu("Entrar em uma mesa",tables.map(t=>({label:(isTableOpen(t)?"Aberta: ":"Ocupada: ")+t.name,detail:tableSpoken(t),
+function tableListOptions(tables){
+  if(!tables.length)return[
+    {label:"Nenhuma mesa agora. Toque para buscar de novo",detail:"Todas as mesas abertas, masculinas e femininas, aparecem aqui sozinhas quando alguém cria. Mesa privada de outra pessoa não aparece: só entra por convite.",action:()=>fetchTables()},
+    {label:"Criar mesa",action:()=>chooseOnlineCategory("create")},
+    {label:"Voltar",action:onlineMenu}];
+  return tables.map(t=>({label:(isTableOpen(t)?"Aberta: ":"Ocupada: ")+t.name,detail:tableSpoken(t),
     action:()=>{
       if(isTableOpen(t)){
         if(t.hostUid===fb.uid){onlineMatch={id:t.id,table:t,host:true,spectator:false,waiting:true,seat:0,side:0,phase:"wait",lastEvent:-1,lastActions:{},actionSeq:0,deadline:0,attackDeadline:0};waitMenu();startPolling()}
         else joinFlow(t);
       }else spectate(t);
     }}))
-    .concat([{label:"Voltar",action:onlineMenu}]),
-    tables.length+" mesas encontradas. "+tableSpoken(tables[0])+" Deslize para passar e toque duas vezes para escolher.",onlineMenu);
+    .concat([{label:"Voltar",action:onlineMenu}]);
 }
-function joinFlow(t){
-  category=t.category;compIdx=Math.max(0,Math.min(DATA.length-1,t.competitionIndex||0));savePrefs();
-  speak("Mesa aberta "+t.name+", categoria "+t.category+". Escolha seu time. Se escolher o time de quem criou, você joga no mesmo lado; outro time joga contra.");
+async function fetchTables(silent=false){
+  if(!silent)speak("Buscando todas as mesas. Todas as mesas abertas, masculinas e femininas, aparecem na lista, falando aberta ou ocupada, quantos de seis e quem está. Mesa privada de outra pessoa não aparece: só entra por convite.");
+  const r=await http("GET",dbUrl("/tables")).catch(()=>({data:null}));
+  const now=Date.now();
+  const tables=Object.entries(r.data||{}).map(([id,t])=>({...t,id}))
+    .filter(t=>now-Math.max(t.updated||0,t.created||0)<1800000&&(t.status==="waiting"||t.status==="playing")&&canSeeTableInList(t))
+    .sort((a,b)=>(isTableOpen(a)?0:1)-(isTableOpen(b)?0:1)||(b.updated||0)-(a.updated||0));
+  if(silent){
+    if(!menu||menu.title!=="Entrar em uma mesa")return;
+    const oldIds=new Set(currentTableList.map(t=>t.id));
+    const selectedId=currentTableList[Math.max(0,Math.min(sel,currentTableList.length-1))]?.id;
+    const newOpen=tables.filter(t=>isTableOpen(t)&&!oldIds.has(t.id));
+    const oldSig=currentTableList.map(tableSpoken).join("|"), newSig=tables.map(tableSpoken).join("|");
+    currentTableList=tables;
+    if(oldSig!==newSig){
+      menu.options=tableListOptions(tables);
+      const idx=tables.findIndex(t=>t.id===selectedId);
+      sel=idx>=0?idx:0;renderOpts();
+    }
+    if(newOpen.length)speak("Nova mesa aberta na lista: "+tableSpoken(newOpen[0])+(newOpen.length>1?" E mais "+(newOpen.length-1)+" mesa nova na lista.":""));
+    return;
+  }
+  currentTableList=tables;
+  clearInterval(tablesTimer);
+  tablesTimer=setInterval(()=>{if(menu&&menu.title==="Entrar em uma mesa")fetchTables(true);else clearInterval(tablesTimer)},5000);
+  showMenu("Entrar em uma mesa",tableListOptions(tables),
+    tables.length?tables.length+" mesas encontradas. "+tableSpoken(tables[0])+" Deslize para passar e toque duas vezes para escolher."
+      :"Nenhuma mesa agora. Todas as mesas abertas, masculinas e femininas, aparecem aqui sozinhas quando alguém cria, sem precisar sair e entrar. Mesa privada de outra pessoa só entra por convite. Crie uma mesa ou espere aqui.",
+    onlineMenu);
+}
+function joinFlow(t,viaInvite=false){
+  joiningViaInvite=!!viaInvite;
+  category=tableCategoryPool(t);compIdx=Math.max(0,Math.min(DATA.length-1,t.competitionIndex||0));savePrefs();
+  speak("Mesa aberta "+t.name+", categoria "+tableCategorySpoken(t)+". Escolha seu time. Se escolher o time de quem criou, você joga no mesmo lado; outro time joga contra.");
   chooseTeam(true,team=>joinTable(t,team),t);
 }
 async function joinTable(t,team){
   const fresh=await http("GET",dbUrl("/tables/"+t.id)).catch(()=>({data:null}));
   const table=fresh.data?{...fresh.data,id:t.id}:null;
-  if(!table||!isTableOpen(table)){speak("Essa mesa encheu, começou ou fechou. Escolha outra mesa aberta.");setTimeout(onlineMenu,900);return}
-  category=table.category;
+  if(table&&isTablePrivate(table)&&!joiningViaInvite&&table.hostUid!==fb.uid){joiningViaInvite=false;speak("Essa mesa é privada. Ela não aparece na lista e só entra quem foi convidado pelo dono da mesa.");setTimeout(onlineMenu,900);return}
+  if(!table||!isTableOpen(table)){joiningViaInvite=false;speak("Essa mesa encheu, começou ou fechou. Escolha outra mesa aberta.");setTimeout(onlineMenu,900);return}
+  category=tableCategoryPool(table);
   const side=team.name===table.hostTeam?0:1;
   if(side===1&&table.guestTeam&&team.name!==table.guestTeam){
     speak("O time do outro lado já é "+table.guestTeam+". Escolha "+table.hostTeam+" para jogar junto ou "+table.guestTeam+" para jogar contra.");
@@ -1568,7 +1624,8 @@ async function joinTable(t,team){
   waitMenu();startPolling();
 }
 function spectate(t){
-  category=t.category;
+  if(isTablePrivate(t)&&t.hostUid!==fb.uid){speak("Essa mesa é privada. Só entra ou assiste quem foi convidado pelo dono da mesa.");setTimeout(onlineMenu,900);return}
+  category=tableCategoryPool(t);
   onlineMatch={id:t.id,table:t,host:false,spectator:true,waiting:false,seat:-1,side:-1,phase:"spectate",lastEvent:-1,lastActions:{},actionSeq:0,deadline:0,attackDeadline:0};
   publishPresence();
   showReaderNotice(()=>{
@@ -1641,7 +1698,7 @@ async function checkInvite(){
           clearInterval(presenceTimer);presenceTimer=setInterval(()=>{publishPresence();publishProfile()},10000);
           clearInterval(voiceTimer);voiceTimer=setInterval(syncLiveVoice,2000);
           clearInterval(chatTimer);chatTimer=setInterval(pollTextChat,4000);
-          joinFlow({...tr.data,id:inv.tableId});
+          joinFlow({...tr.data,id:inv.tableId},true);
         }
         else{speak("A mesa do convite já encheu, começou ou fechou.");onlineMenu()}
       }},
@@ -1654,7 +1711,7 @@ async function checkInvite(){
         pendingTableInvite=null; snoozedInviteKey=key; snoozedInviteUntil=Date.now()+45000;
         returnFromInvitePrompt("Convite guardado. Ele aparece de novo daqui a pouco, enquanto a mesa estiver esperando.");
       }},
-    ],"Convite recebido. "+spokenPerson(inv.fromDisplayName,inv.fromUser)+" convidou você para entrar na mesa "+inv.tableName+", "+inv.competition+", categoria "+inv.category+". Aceitar convite. Deslize e toque duas vezes para escolher.",()=>{});
+    ],"Convite recebido. "+spokenPerson(inv.fromDisplayName,inv.fromUser)+" convidou você para entrar na mesa "+inv.tableName+", "+inv.competition+", categoria "+tableCategorySpoken(inv)+". Aceitar convite. Deslize e toque duas vezes para escolher.",()=>{});
   }catch(e){}
   inviteInFlight=false;
 }
