@@ -53,7 +53,7 @@ const refereeVolumeFactor=()=>refereeVolumePercent/100;
 const crowdVolumeFactor=()=>crowdVolumePercent/100;
 const ballVolumeFactor=()=>ballVolumePercent/100;
 const nextVolumePercent=v=>v<=0?100:v-25;
-const aboutGameText="Sobre o jogo. Jogo de Goalball, versão dois mil e vinte e sete. Foi criado pelo Kauã Mendes. Feito para jogar ouvindo, com menus acessíveis, competições, times e atletas reais, jogo sem online e mesas online. Créditos: bola que cai, gol, torcida e árbitro da CBDV; bola lisa de luminadii no Freesound; apito real de SpliceSound; fotos públicas dos atletas com crédito na tela.";
+const aboutGameText="Sobre o jogo. Jogo de Goalball, versão dois mil e vinte e sete. Foi criado pelo Kauã Mendes. Feito para jogar ouvindo, com menus acessíveis, competições, times e atletas reais, jogo sem online e mesas online. Créditos: bola que cai, gol, torcida e árbitro; bola lisa de luminadii no Freesound; apito real de SpliceSound; fotos públicas dos atletas com crédito na tela.";
 function buzz(p){if(vibrationEnabled&&navigator.vibrate)navigator.vibrate(p)}
 // Só Música e Novela são por tema: tipo musical ou novela escolhida.
 const bots=[
@@ -447,16 +447,16 @@ function chooseTeam(online,after,joinTableData=null){
 }
 let soloScenario=false;
 function choosePerson(team,after,offline=false){
-  showMenu("Jogador",team.players.map(p=>({label:p,personName:p,detail:identifiedPhoto(p)?"Tem foto identificada em fonte oficial/pública, com crédito na tela.":"Sem foto autorizada ainda; imagem padrão sem pessoa.",action:()=>{person=p;savePrefs();speak("Você joga como "+p+", do "+team.name+(offline?". Agora escolha o cenário: com três do time, ou só com "+p+" em quadra, sem companheiros.":"."));setTimeout(()=>after(),800)}})),
+  showMenu("Jogador",team.players.map(p=>({label:p,personName:p,detail:identifiedPhoto(p)?"Tem foto identificada em fonte oficial/pública, com crédito na tela.":"Sem foto autorizada ainda; imagem padrão sem pessoa.",action:()=>{person=p;savePrefs();speak("Você joga como "+p+", do "+team.name+(offline?". Agora escolha: jogar com os três titulares do seu time, ou jogar só com um, "+p+" em quadra, sem companheiros.":"."));setTimeout(()=>after(),800)}})),
     "Escolha a pessoa real do "+team.name+" para jogar como ela. "+team.players[0]+".");
 }
 /* Cenário (pedido de Kauã): com três do time ou só com a pessoa escolhida. */
 function chooseScenario(team){
   showMenu("Cenário da partida",[
-    {label:"Cenário com três do time, você e dois companheiros em quadra",detail:"Três em quadra de cada lado, igual partida de verdade.",action:()=>{soloScenario=false;speak("Cenário com três do time: "+person+" e dois companheiros em quadra.");setTimeout(()=>startOffline(team),800)}},
-    {label:"Cenário só com "+person+", sem companheiros",detail:"Só a pessoa escolhida em quadra, atacando e defendendo tudo; do outro lado também só uma pessoa.",action:()=>{soloScenario=true;speak("Cenário só com "+person+" em quadra, sem companheiros. Do outro lado também fica só uma pessoa.");setTimeout(()=>startOffline(team),800)}},
+    {label:"Jogar com os três titulares do meu time, você e dois companheiros em quadra",detail:"Três titulares em quadra de cada lado, igual partida de verdade.",action:()=>{soloScenario=false;speak("Jogar com os três titulares do seu time: "+person+" e dois companheiros em quadra.");setTimeout(()=>startOffline(team),800)}},
+    {label:"Jogar só com um: "+person+", sem companheiros",detail:"Só a pessoa escolhida em quadra, atacando e defendendo tudo; do outro lado também só uma pessoa.",action:()=>{soloScenario=true;speak("Jogar só com um: "+person+" em quadra, sem companheiros. Do outro lado também fica só uma pessoa.");setTimeout(()=>startOffline(team),800)}},
     {label:"Voltar e trocar a pessoa",action:()=>choosePerson(team,()=>chooseScenario(team),true)},
-  ],"Cenário da partida. Cenário com três do time, você e dois companheiros em quadra. Deslize para passar e toque duas vezes para escolher.",()=>choosePerson(team,()=>chooseScenario(team),true));
+  ],"Cenário da partida. Jogar com os três titulares do meu time, você e dois companheiros em quadra. Deslize para passar e toque duas vezes para escolher.",()=>choosePerson(team,()=>chooseScenario(team),true));
 }
 /* Partida sem online e contra bot */
 let match=null;
@@ -474,7 +474,7 @@ function startOfflineNow(myTeam,bot=null){
   menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>';
   $("#pause").onclick=pauseMenu;
   const who=mode===1&&person?(" Você joga como "+person+"."):"";
-  const scenarioText=match.solo?(" Cenário só com a pessoa escolhida: "+person+", do "+myTeam.name+", em quadra sem companheiros, atacando e defendendo tudo. Do outro lado, só "+match.oppPlayers[0]+", do "+opp.name+", também sem companheiros."):(" Cenário com três do time. Em quadra pelo seu time: "+match.myPlayers.join(", ")+". Pelo adversário: "+match.oppPlayers.join(", ")+".");
+  const scenarioText=match.solo?(" Jogar só com um: "+person+", do "+myTeam.name+", em quadra sem companheiros, atacando e defendendo tudo. Do outro lado, só "+match.oppPlayers[0]+", do "+opp.name+", também sem companheiros."):(" Jogar com os três titulares do meu time. Em quadra pelo seu time: "+match.myPlayers.join(", ")+". Pelo adversário: "+match.oppPlayers.join(", ")+".");
   speak((bot?("Bot "+bot.name+" na sua mesa"+", categoria "+bot.category+", nível "+levels[bot.level]+". "):"")+
     "Começa a partida. "+myTeam.name+" contra "+opp.name+", "+DATA[compIdx].name+", categoria "+category+"."+who+scenarioText+
     " Técnico do seu time: "+myTeam.coach+". Jogo rolando. Toque com dois dedos para pausar e voltar aos menus.");
@@ -730,7 +730,6 @@ function chooseOnlineCategory(purpose,inviteUid="",inviteUser=""){
   showMenu("Categoria das mesas online",["Masculino","Feminino"].map(c=>({label:c,detail:"Mesas "+c.toLowerCase()+"s.",action:()=>{
     category=c;savePrefs();
     if(purpose==="list")fetchTables();
-    else if(purpose==="quick")quickMatch();
     else chooseCompetition(true,t=>tableNameForm(t,inviteUid,inviteUser));
   }})).concat([{label:"Voltar",action:onlineMenu}]),
   "Categoria das mesas online. Escolha masculino ou feminino só para as mesas online.",onlineMenu);
@@ -741,7 +740,6 @@ function onlineMenu(){
   const opts=[
     {label:"Criar mesa",action:()=>chooseOnlineCategory("create")},
     {label:"Entrar em uma mesa",detail:"Mostra se a mesa está aberta ou ocupada.",action:()=>chooseOnlineCategory("list")},
-    {label:"Partida rápida contra qualquer pessoa",action:()=>chooseOnlineCategory("quick")},
     {label:"Jogadores conectados",action:fetchPlayers},
     {label:"Ranking dos jogadores",detail:"Vitórias, gols e defesas de quem joga online.",action:fetchRanking},
     {label:"Meus amigos",action:fetchFriends},
@@ -1365,7 +1363,7 @@ async function fetchTables(){
   const tables=Object.entries(r.data||{}).map(([id,t])=>({...t,id}))
     .filter(t=>t.category===category&&now-t.updated<1800000&&(t.status==="waiting"||t.status==="playing"))
     .sort((a,b)=>(isTableOpen(a)?0:1)-(isTableOpen(b)?0:1)||b.updated-a.updated);
-  if(!tables.length){speak("Nenhuma mesa na categoria "+category+" agora. Crie uma mesa ou jogue partida rápida.");
+  if(!tables.length){speak("Nenhuma mesa na categoria "+category+" agora. Crie uma mesa.");
     setTimeout(onlineMenu,1200);return}
   showMenu("Entrar em uma mesa",tables.map(t=>({label:(isTableOpen(t)?"Aberta: ":"Ocupada: ")+t.name,detail:tableSpoken(t),
     action:()=>{
@@ -1429,18 +1427,6 @@ async function fetchPlayers(){
     .concat([{label:"Voltar",action:onlineMatch&&onlineMatch.waiting?waitMenu:onlineMenu}]),
     (players.length+1)+" jogadores conectados agora, contando você. "+(players.length?spoken(players[0]):"Nenhum outro jogador no momento."),
     onlineMatch&&onlineMatch.waiting?waitMenu:onlineMenu);
-}
-async function quickMatch(){
-  speak("Partida rápida, categoria "+category+". Procurando mesa aberta para você entrar.");
-  const r=await http("GET",dbUrl("/tables")).catch(()=>({data:null}));
-  const now=Date.now();
-  const open=Object.entries(r.data||{}).map(([id,t])=>({...t,id}))
-    .filter(t=>isTableOpen(t)&&t.category===category&&t.hostUid!==fb.uid&&now-t.updated<1800000)
-    .sort((a,b)=>seatCount(b)-seatCount(a));
-  const best=open[0];
-  if(best){speak("Achei uma mesa aberta: "+best.name+", "+seatCount(best)+" de 6 jogadores.");setTimeout(()=>joinFlow(best),900)}
-  else{speak("Ninguém esperando agora. Vou criar sua mesa de partida rápida: escolha a competição.");
-    setTimeout(()=>chooseCompetition(true,t=>createTable("Partida rápida de "+fb.user,t)),900)}
 }
 async function checkInvite(){
   if(!fb.uid||inviteInFlight||(onlineMatch&&!onlineMatch.waiting))return;
