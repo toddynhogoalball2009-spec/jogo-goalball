@@ -1,0 +1,128 @@
+{
+  "rules": {
+    "presence": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "profiles": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "friends": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$friendUid": {
+          ".write": "auth != null && (auth.uid === $uid || auth.uid === $friendUid)"
+        }
+      }
+    },
+    "friendRequests": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$fromUid": {
+          ".write": "auth != null && (auth.uid === $uid || auth.uid === $fromUid)"
+        }
+      }
+    },
+    "messages": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$mid": {
+          ".write": "auth != null && (!data.exists() && newData.child('fromUid').val() === auth.uid || auth.uid === $uid)"
+        }
+      }
+    },
+    "tables": {
+      ".read": "auth != null",
+      "$tid": {
+        ".write": "auth != null && (!data.exists() && newData.child('hostUid').val() === auth.uid || data.child('hostUid').val() === auth.uid)",
+        "actions": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+        "seats": {
+          "$seat": {
+            ".write": "auth != null && (root.child('tables').child($tid).child('hostUid').val() === auth.uid || !data.exists() && newData.child('uid').val() === auth.uid || data.child('uid').val() === auth.uid)"
+          }
+        },
+        "playerCount": {
+          ".write": "auth != null && root.child('tables').child($tid).child('status').val() === 'waiting'"
+        },
+        "updated": {
+          ".write": "auth != null"
+        },
+        "guestUid": {
+          ".write": "auth != null && root.child('tables').child($tid).child('status').val() === 'waiting'"
+        },
+        "guestUser": {
+          ".write": "auth != null && root.child('tables').child($tid).child('status').val() === 'waiting'"
+        },
+        "guestDisplayName": {
+          ".write": "auth != null && root.child('tables').child($tid).child('status').val() === 'waiting'"
+        },
+        "guestTeam": {
+          ".write": "auth != null && root.child('tables').child($tid).child('status').val() === 'waiting'"
+        },
+        "guestPerson": {
+          ".write": "auth != null && root.child('tables').child($tid).child('status').val() === 'waiting'"
+        },
+        "guestMode": {
+          ".write": "auth != null && root.child('tables').child($tid).child('status').val() === 'waiting'"
+        }
+      }
+    },
+    "invites": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null"
+      }
+    },
+    "voiceLobby": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "tableVoice": {
+      "$tid": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
+    },
+    "voiceRooms": {
+      "$room": {
+        "peers": {
+          ".read": "auth != null",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+        "signals": {
+          "$to": {
+            ".read": "auth != null && auth.uid === $to",
+            "$from": {
+              ".write": "auth != null && (auth.uid === $from || auth.uid === $to)"
+            }
+          }
+        }
+      }
+    },
+    "chatLobby": {
+      ".read": "auth != null",
+      "$mid": {
+        ".write": "auth != null && !data.exists() && newData.child('fromUid').val() === auth.uid"
+      }
+    },
+    "chatTable": {
+      "$tid": {
+        ".read": "auth != null",
+        "$mid": {
+          ".write": "auth != null && !data.exists() && newData.child('fromUid').val() === auth.uid"
+        }
+      }
+    }
+  }
+}
