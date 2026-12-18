@@ -181,7 +181,7 @@ function speak(text,interrupt=true,volume=1){
   // ao interromper, espera um instante antes de falar de novo.
   const sayNow=()=>{
     try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
-    const u=new SpeechSynthesisUtterance(text);u.lang="pt-BR";if(voice)u.voice=voice;u.rate=1.08;u.volume=Math.max(0,Math.min(1,volume));
+    const u=new SpeechSynthesisUtterance(text);u.lang="pt-BR";if(voice)u.voice=voice;u.rate=0.98; /* ritmo normalzinho */u.volume=Math.max(0,Math.min(1,volume));
     lastUtterance=u; // segurar a referência: sem isso o iPhone descarta a fala
     u.onerror=()=>{if(lastUtterance===u)setTimeout(()=>{try{speechSynthesis.resume();speechSynthesis.speak(u)}catch(e){}},250)};
     speechSynthesis.speak(u);
@@ -256,6 +256,7 @@ function primeBall(){
 }
 function playBryanBall(zone,force){
   primeBall();
+  ballPool.forEach(x=>{try{x.pause()}catch(e){}}); /* uma bola só */
   const a=ballPool[ballPoolIdx++%ballPool.length];
   a.volume=Math.max(0,Math.min(1,(force===2?1:force===0?.88:1)*ballVolumeFactor()));
   try{a.pause();a.currentTime=0}catch(e){}
@@ -293,14 +294,13 @@ function ballSound(zone,force=1,type=1){
     else{const step=force===2?.20:force===0?.34:.27;for(let i=0;i<5;i++){tone(105-i*6,.16,pan,.55*ballVolumeFactor(),"sine",i*step);noise(.10,.22*ballVolumeFactor(),pan,i*step);tone(base,.10,pan,.30*ballVolumeFactor(),"triangle",i*step+.04)}}
   }
 }
-function defenseCue(zone,force=1,type=1){ // passarinho alto no lado da bola
-  const pan=panOf(zone),base=zone===0?1560:zone===2?2090:1760;
+function defenseCue(zone,force=1,type=1){ /* uma bola só, a do Bryan, sozinha: sem piado por cima */
   ballSound(zone,force,type);
-  for(let i=0;i<3;i++){tone(base,.16,pan,.5,"sine",.55+i*.22);tone(base*1.25,.14,pan,.5,"sine",.66+i*.22)}
   buzz(zone===1?[60,40,60]:90);
 }
 function goalSound(mine){
-  playGoalClip(goalClips.bola,.92*ballVolumeFactor());
+  /* uma bola só por lance: não repete a bola do arremesso no gol */
+  if(Date.now()-lastLocalBallAt>2600)playGoalClip(goalClips.bola,.92*ballVolumeFactor());
   setTimeout(()=>playGoalClip(goalClips.torcida,(mine?.95:.45)*crowdVolumeFactor()),380);
   if(mine){tone(392,.5,0,.35,"sawtooth");tone(392,.7,0,.35,"sawtooth",.55);noise(1.6,.32*crowdVolumeFactor());
     [523,659,784,1046].forEach((f,i)=>tone(f,.35,0,.3,"triangle",i*.16));
@@ -718,15 +718,18 @@ function nextTurn(myAttack){
   noise(.5,.05*crowdVolumeFactor()); refereeCbdv();
   if(myAttack){match.phase="attack";
     const thrower=match.myPlayers[match.myRot%match.myPlayers.length];match.myRot++;
-    speak((match.counter?"Contra-ataque! Rápido: ":"")+"Sua vez de atacar com "+thrower+". Toque ou deslize para arremessar.",false);
-  }else aiAttack();
+    speak((match.counter?"Contra-ataque! ":"")+"Sua vez de atacar com "+thrower+". Toque ou deslize para arremessar.",false);
+  }else{match.phase="wait";
+    speak("Vez do "+match.opp.name+" atacar. Prepare para defender.",false);
+    setTimeout(()=>{if(match&&!match.paused&&match.phase==="wait")aiAttack()},2900);
+  }
 }
 function matchAttack(zone,force,type=1){
   if(!match||match.phase!=="attack")return;
   match.phase="wait";match.counter=false;
   ballSound(zone,force,type);
-  setTimeout(()=>speak("Arremessou "+throwTypes[type]+" para a "+sides[zone]+"."),450);
-  setTimeout(()=>resolveShot(true,zone,force,aiDefendZone(zone)),force===2?1000:force===0?1450:1200);
+  setTimeout(()=>speak("Arremessou "+throwTypes[type]+" para a "+sides[zone]+"."),1950);
+  setTimeout(()=>resolveShot(true,zone,force,aiDefendZone(zone)),force===2?2050:force===0?2350:2200);
 }
 function aiDefendZone(zone){
   const skill=match.ai+(match.opp.strength-match.my.strength)/200;
@@ -741,14 +744,15 @@ function aiAttack(){
   const thrower=match.oppPlayers[match.oppRot%match.oppPlayers.length];match.oppRot++;
   const defender=match.solo?match.myPlayers[0]:match.myPlayers[zone];
   defenseCue(zone,force,type);
-  if(match&&match.phase==="defend")speak("Defenda! "+thrower+" arremessa "+throwTypes[type]+" "+posPhrase(zone,match.defensePos)+", onde está "+defender+". Toque na "+sides[zone]+"! Defender é do mesmo jeito. Arremesso com "+forces[force]+".",false);
-  match.defendTimer=setTimeout(()=>{if(match&&!match.paused&&match.phase==="defend")resolveShot(false,zone,force,-1)},force===2?5200:force===0?7500:6400);
+  /* uma bola sozinha primeiro; anúncio depois dela */
+  setTimeout(()=>{if(match&&match.phase==="defend")speak("Defenda! "+thrower+" arremessa "+throwTypes[type]+" "+posPhrase(zone,match.defensePos)+", onde está "+defender+". Toque na "+sides[zone]+"!",false)},1550);
+  match.defendTimer=setTimeout(()=>{if(match&&!match.paused&&match.phase==="defend")resolveShot(false,zone,force,-1)},force===2?7800:force===0?10200:9000);
 }
 function matchDefend(zone){
   if(!match||match.phase!=="defend")return;
   clearTimeout(match.defendTimer);match.phase="wait";
   speak("Você defendeu na "+sides[zone]+".");
-  setTimeout(()=>resolveShot(false,match.defenseZone,match.oppForce,zone),500);
+  setTimeout(()=>resolveShot(false,match.defenseZone,match.oppForce,zone),2100);
 }
 function resolveShot(mine,zone,force,defZone){
   if(!match||match.phase==="finished")return;
@@ -775,7 +779,7 @@ function resolveShot(mine,zone,force,defZone){
   speak(text,false);
   match.counter=defense&&Math.random()<0.55;
   const nextMine=!mine;match.nextMyAttack=nextMine;
-  const goNext=()=>{if(!match)return;if(match.paused){setTimeout(goNext,600);return}nextTurn(nextMine)};setTimeout(goNext,goal?2600:1500);
+  const goNext=()=>{if(!match)return;if(match.paused){setTimeout(goNext,600);return}nextTurn(nextMine)};setTimeout(goNext,goal?3900:2900);
 }
 function botPhrase(botScored){
   const c=match.bot.category;
@@ -2149,14 +2153,14 @@ function maybeBotTurn(phase,attackerSeat,defenderSeat,seq){
   if(phase==="attack"){
     const atk=seatAt(t,attackerSeat);
     if(atk&&atk.bot&&seatPlaysAlone(t,attackerSeat)){m.attackDeadline=0;
-      setTimeout(()=>{if(onlineMatch&&t.eventSeq===seq&&t.phase==="attack")hostBotAttack(attackerSeat,false)},2300);
+      setTimeout(()=>{if(onlineMatch&&t.eventSeq===seq&&t.phase==="attack")hostBotAttack(attackerSeat,false)},4200);
       setTimeout(()=>{if(onlineMatch&&onlineMatch.host&&t.eventSeq===seq&&t.phase==="attack")hostBotAttack(attackerSeat,true)},15000);}
     else{m.attackDeadline=Date.now()+45000;
       setTimeout(()=>{if(onlineMatch&&onlineMatch.host&&t.eventSeq===seq&&t.phase==="attack"){m.attackDeadline=0;hostBotAttack(attackerSeat,true)}},45500);}
   }else if(phase==="defend"){
     const def=seatAt(t,defenderSeat);
     if(def&&def.bot&&seatPlaysAlone(t,defenderSeat)){m.deadline=0;
-      setTimeout(()=>{if(onlineMatch&&t.eventSeq===seq&&t.phase==="defend")hostBotDefend(defenderSeat)},900);
+      setTimeout(()=>{if(onlineMatch&&t.eventSeq===seq&&t.phase==="defend")hostBotDefend(defenderSeat)},2400);
       setTimeout(()=>{if(onlineMatch&&onlineMatch.host&&t.eventSeq===seq&&t.phase==="defend")hostBotDefend(defenderSeat)},7000);}
     else if(m.deadline){
       const wait=Math.max(500,m.deadline-Date.now()+300);
@@ -2197,7 +2201,7 @@ function onEvent(t,ev){
       else ballSound(ev.defenseZone,ev.attackForce,ev.throwType??1);
     }
     const seq0=ev.seq;
-    setTimeout(()=>{if(onlineMatch&&onlineMatch.lastEvent===seq0)speak(text)},500);
+    setTimeout(()=>{if(onlineMatch&&onlineMatch.lastEvent===seq0)speak(text,false)},1600);
   }else speak(text);
   if(ev.phase==="finished"||t.status==="finished"){
     onlineMatch.phase="finished";whistle(3);
@@ -2231,7 +2235,7 @@ function onEvent(t,ev){
   }else if(ev.phase==="defend"&&iControlSeat(t,ev.defenderSeat)){
     onlineMatch.phase="defend";onlineMatch.actionSentForSeq=-1;
     setTimeout(()=>{if(!onlineMatch||onlineMatch.lastEvent!==seq||onlineMatch.phase!=="defend")return;
-      speak("Defenda"+(ev.defenderSeat===onlineMatch.seat?"!":" por "+seatSpoken(seatAt(t,ev.defenderSeat))+", pelos três titulares!")+" Bola "+posPhrase(ev.defenseZone,ev.defensePos)+". Toque na "+sides[ev.defenseZone]+"!",false)},500);
+      speak("Defenda"+(ev.defenderSeat===onlineMatch.seat?"!":" por "+seatSpoken(seatAt(t,ev.defenderSeat))+", pelos três titulares!")+" Bola "+posPhrase(ev.defenseZone,ev.defensePos)+". Toque na "+sides[ev.defenseZone]+"!",false)},1650);
   }else if(ev.phase==="defend"){
     onlineMatch.phase="wait";
   }else{
@@ -2271,7 +2275,7 @@ function onlineTouch(x,dx,dy,adx,ady){
     onlineMatch.phase="wait";ballSound(zone,force,type);
     if(onlineMatch.host)hostAttackFromSeat(onlineMatch.table.attackerSeat??onlineMatch.seat,zone,force,type,false);
     else{sendOnlineAction("attack",zone,force,type);
-      setTimeout(()=>speak("Você arremessou para a "+sides[zone]+". Esperando a defesa."),450);}
+      setTimeout(()=>speak("Você arremessou para a "+sides[zone]+". Esperando a defesa."),1950);}
   }else if(onlineMatch.phase==="defend"){
     const zone=tapZone;onlineMatch.phase="wait";
     if(onlineMatch.host)hostResolve(zone);
