@@ -1,0 +1,56 @@
+plugins { id 'com.android.application' }
+
+// Assinatura de lançamento: crie um arquivo keystore.properties na raiz do projeto
+// (NÃO envie esse arquivo nem a chave para ninguém). Veja o README.md.
+def keystorePropsFile = rootProject.file('keystore.properties')
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystoreProps.load(new FileInputStream(keystorePropsFile))
+}
+
+android {
+    namespace 'br.kaua.goalball'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'br.kaua.goalball'
+        minSdk 24
+        targetSdk 34
+        versionCode 50
+        versionName '2027.1'
+    }
+
+    signingConfigs {
+        if (keystorePropsFile.exists()) {
+            release {
+                storeFile file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystorePropsFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
+        debug {
+            // Apenas para teste interno. Nunca publique o APK de debug:
+            // ele é assinado com chave de teste e não instala por cima do atual.
+            applicationIdSuffix ''
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+        encoding 'UTF-8'
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+}
