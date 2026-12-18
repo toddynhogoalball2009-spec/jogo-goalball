@@ -227,7 +227,7 @@ function playGoalClip(url,volume,retry=true){
   }catch(e){if(retry)setTimeout(()=>playGoalClip(url,volume,false),350)}
 }
 function bells(zone,force=1){const pan=panOf(zone),base=zone===0?880:zone===2?1320:1046,step=force===2?.11:force===0?.2:.15;
-  for(let i=0;i<7;i++)tone(base+(i%2?180:0),.12,pan,.28*ballVolumeFactor(),"triangle",i*step)}
+  for(let i=0;i<7;i++)tone(base+(i%2?180:0),.12,pan,.42*ballVolumeFactor(),"triangle",i*step)}
 /* Bola lisa x quicada bem diferentes: lisa desliza/rola sem parar; quicada bate quique por quique.
    Defender continua do mesmo jeito para as duas. */
 /* Som da bola de verdade (v26): trechos de gravação real de goalball de
@@ -237,13 +237,18 @@ function bells(zone,force=1){const pan=panOf(zone),base=zone===0?880:zone===2?13
 const ballClips={lisaForte:"https://raw.githubusercontent.com/toddynhogoalball2009-spec/jogo-goalball/main/audio/ball-lisa-forte.mp3",lisaDevagar:"https://raw.githubusercontent.com/toddynhogoalball2009-spec/jogo-goalball/main/audio/ball-lisa-devagar.mp3",quicadaForte:"https://raw.githubusercontent.com/toddynhogoalball2009-spec/jogo-goalball/main/audio/ball-quicada-forte.mp3",quicadaDevagar:"https://raw.githubusercontent.com/toddynhogoalball2009-spec/jogo-goalball/main/audio/ball-quicada-devagar.mp3"};
 const ballBuffers={};
 async function loadBallClip(url){if(ballBuffers[url])return ballBuffers[url];const r=await fetch(url);const b=await audio().decodeAudioData(await r.arrayBuffer());ballBuffers[url]=b;return b}
+let lastLocalBallAt=0,lastLocalBallZone=-1;
 function ballSound(zone,force=1,type=1){
+  // Correção de Kauã: bola em todos os arremessos, atacando e defendendo,
+  // não só no gol. Guizo junto no mesmo lado, bem audível.
+  lastLocalBallAt=Date.now();lastLocalBallZone=zone;
+  bells(zone,force);
   const pan=panOf(zone);
   const url=type===0?(force===0?ballClips.lisaDevagar:ballClips.lisaForte):(force===0?ballClips.quicadaDevagar:ballClips.quicadaForte);
   loadBallClip(url).then(buf=>{
     const ac=audio(),src=ac.createBufferSource();src.buffer=buf;
     src.playbackRate.value=force===2?1.25:force===0?.78:.95;
-    const g=ac.createGain();g.gain.value=(force===2?1:force===0?.55:.8)*ballVolumeFactor();
+    const g=ac.createGain();g.gain.value=(force===2?1:force===0?.88:1)*ballVolumeFactor();
     let out=g;if(ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=pan;g.connect(p);out=p}
     src.connect(g);out.connect(ac.destination);src.start();
   }).catch(()=>{ /* reserva sintetizada */
@@ -621,8 +626,8 @@ function matchAttack(zone,force,type=1){
   if(!match||match.phase!=="attack")return;
   match.phase="wait";match.counter=false;
   ballSound(zone,force,type);
-  speak("Você arremessou "+throwTypes[type]+" para a "+sides[zone]+" com "+forces[force]+".");
-  setTimeout(()=>resolveShot(true,zone,force,aiDefendZone(zone)),900);
+  setTimeout(()=>speak("Você arremessou "+throwTypes[type]+" para a "+sides[zone]+" com "+forces[force]+"."),800);
+  setTimeout(()=>resolveShot(true,zone,force,aiDefendZone(zone)),1700);
 }
 function aiDefendZone(zone){
   const skill=match.ai+(match.opp.strength-match.my.strength)/200;
@@ -637,7 +642,7 @@ function aiAttack(){
   const thrower=match.oppPlayers[match.oppRot%match.oppPlayers.length];match.oppRot++;
   const defender=match.solo?match.myPlayers[0]:match.myPlayers[zone];
   defenseCue(zone,force,type);
-  speak("Defenda! "+thrower+" arremessa "+throwTypes[type]+" "+posPhrase(zone,match.defensePos)+", onde está "+defender+". Toque na "+sides[zone]+"! Defender é do mesmo jeito. Arremesso com "+forces[force]+".",false);
+  setTimeout(()=>{if(match&&match.phase==="defend")speak("Defenda! "+thrower+" arremessa "+throwTypes[type]+" "+posPhrase(zone,match.defensePos)+", onde está "+defender+". Toque na "+sides[zone]+"! Defender é do mesmo jeito. Arremesso com "+forces[force]+".",false)},1050);
   match.defendTimer=setTimeout(()=>{if(match&&!match.paused&&match.phase==="defend")resolveShot(false,zone,force,-1)},force===2?5200:force===0?7500:6400);
 }
 function matchDefend(zone){
@@ -744,7 +749,7 @@ async function refreshToken(){
 }
 function enterOnline(){
   const saved=store.get("online",null);
-  speak("Jogar online. Conta com nome de usuário e senha, mesas de até seis jogadores, meus amigos, chat com voz ao vivo ou texto e bot que você adiciona na sua mesa. Masculino ou feminino você escolhe nas mesas online.");
+  speak("Jogar online. Conta com nome de usuário e senha, mesas de até seis jogadores, meus amigos, chat com voz ao vivo ou texto e bot que você adiciona na sua mesa. Masculino ou feminino você escolhe já dentro da mesa, e Meus amigos também fica na área da mesa.");
   if(saved&&saved.refresh){fb={uid:saved.uid,token:"",refresh:saved.refresh,user:saved.user};
     speak("Entrando com sua conta "+spokenPerson(displayName(),fb.user)+". Aguarde um pouco.",false);
     refreshToken().then(ok=>ok?startOnline():authChoice());
@@ -861,12 +866,37 @@ async function lobbyCounts(){
   }catch(e){}
 }
 function chooseOnlineCategory(purpose,inviteUid="",inviteUser=""){
-  showMenu("Categoria das mesas online",["Masculino","Feminino"].map(c=>({label:c,detail:"Mesas "+c.toLowerCase()+"s.",action:()=>{
-    category=c;savePrefs();
-    if(purpose==="list")fetchTables();
-    else chooseCompetition(true,t=>tableNameForm(t,inviteUid,inviteUser));
-  }})).concat([{label:"Voltar",action:onlineMenu}]),
-  "Categoria das mesas online. Escolha masculino ou feminino só para as mesas online.",onlineMenu);
+  // Correção de Kauã: masculino/feminino só já dentro da mesa, não na hora
+  // de entrar/criar a mesa. Entra primeiro, escolhe a categoria na mesa.
+  if(purpose==="list"){fetchTables();return}
+  speak((purpose==="invite"?"Convidar "+inviteUser+". Criar sua mesa. ":"Criar mesa. ")+"Primeiro escolha a competição. Masculino ou feminino você escolhe depois, já dentro da mesa.");
+  chooseCompetition(true,t=>tableNameForm(t,inviteUid,inviteUser));
+}
+async function changeTableCategoryInsideMesa(){
+  if(!onlineMatch||!onlineMatch.waiting){speak("Categoria masculino ou feminino se escolhe dentro da mesa. Crie ou entre numa mesa primeiro.");return}
+  const t=onlineMatch.table;
+  if(!onlineMatch.host){speak("Categoria desta mesa: "+tableCategorySpoken(t)+". Quem troca masculino ou feminino é quem criou a mesa, aqui dentro da mesa.");setTimeout(waitMenu,700);return}
+  if(seatCount(t)>1){speak("Já tem gente ou bot sentado nesta mesa, então a categoria fica "+tableCategorySpoken(t)+". Para trocar masculino ou feminino, escolha a categoria dentro da mesa antes de convidar ou adicionar bot.");setTimeout(waitMenu,700);return}
+  category=tableCategoryPool(t)==="Feminino"?"Masculino":"Feminino";savePrefs();
+  const teams=pool();
+  const finish=async team=>{
+    const seatObj=makeSeat(0,0,fb.uid,fb.user,displayName(),team.name,mode===1?person:"");
+    t.category=category;t.hostTeam=team.name;t.hostPerson=mode===1?person:"";t.hostDisplayName=displayName();
+    t.seats=t.seats||{};t.seats["0"]=seatObj;
+    await http("PATCH",dbUrl("/tables/"+onlineMatch.id),{category,hostTeam:team.name,hostPerson:t.hostPerson,hostDisplayName:t.hostDisplayName,"seats/0":seatObj,updated:Date.now()}).catch(()=>{});
+    publishPresence();
+    speak("Pronto, dentro da mesa: categoria "+category.toLowerCase()+", seu time "+team.name+". Agora dá para convidar, adicionar bot ou esperar gente entrar.");
+    waitMenu();
+  };
+  showMenu("Time "+category.toLowerCase(),teams.map(team=>({label:team.name,detail:"Técnico "+team.coach+".",
+    action:()=>{
+      if(mode===1&&team.players.length){
+        showMenu("Pessoa do "+team.name,team.players.map(name=>({label:name,action:()=>{person=name;savePrefs();finish(team)}}))
+          .concat([{label:"Voltar para a mesa",action:()=>{category=tableCategoryPool(t);savePrefs();waitMenu()}}]),
+          "Dentro da mesa, categoria "+category.toLowerCase()+". Escolha uma pessoa real do "+team.name+".",waitMenu);
+      }else finish(team);
+    }})).concat([{label:"Voltar para a mesa",action:()=>{category=tableCategoryPool(t);savePrefs();speak("Categoria continua "+tableCategorySpoken(t)+". Você voltou para a mesa.");waitMenu()}}]),
+    "Dentro da mesa, categoria "+category.toLowerCase()+" escolhida. Agora escolha seu time "+category.toLowerCase()+" desta competição para a mesa ficar "+category.toLowerCase()+". "+(teams[0]?teams[0].name:"")+". Deslize para passar e toque duas vezes para escolher.",waitMenu);
 }
 let onlineHistoryVisible=false,onlineHistoryMessages=[];
 function onlineMenu(){
@@ -910,7 +940,7 @@ function profileSpoken(p){
   const rel=p.kind==="friend"||friendUids.has(p.uid)?" Vocês já são amigos.":p.kind==="request"?" Essa pessoa mandou solicitação de amizade para você.":p.kind==="sent"?" Você já mandou solicitação de amizade para essa pessoa.":"";
   return "Perfil de "+spokenPerson(p.displayName,p.username)+"."+rel+" Estatísticas: "+(st.matches||0)+" partidas, "+(st.wins||0)+" vitórias, "+(st.losses||0)+" derrotas, "+(st.draws||0)+" empates, "+(st.goals||0)+" gols e "+(st.defenses||0)+" defesas.";
 }
-async function openProfile(base){
+async function openProfile(base,back=onlineMenu,backIsMesa=false){
   profileTarget={...base};
   if(friendUids.has(base.uid))profileTarget.kind="friend";
   const render=()=>{
@@ -919,16 +949,16 @@ async function openProfile(base){
     if(p.kind==="request"){
       opts.push({label:"Aceitar solicitação de amizade",action:async()=>{
         await acceptFriendRequest(p);
-        speak("Agora vocês são amigos: "+spokenPerson(p.displayName,p.username)+".");fetchFriends();
+        speak("Agora vocês são amigos: "+spokenPerson(p.displayName,p.username)+".");fetchFriends(backIsMesa?waitMenu:onlineMenu);
       }});
       opts.push({label:"Recusar solicitação",action:async()=>{
         await http("DELETE",dbUrl("/friendRequests/"+fb.uid+"/"+p.uid)).catch(()=>{});
-        speak("Solicitação recusada.");fetchFriends();
+        speak("Solicitação recusada.");fetchFriends(backIsMesa?waitMenu:onlineMenu);
       }});
     }else if(p.kind==="friend"||friendUids.has(p.uid)||p.kind==="sent"){
       // Já amigo ou solicitação já enviada: não mostra convite de amigo de novo.
       opts.push({label:"Convidar para a minha mesa",action:()=>{
-        if(onlineMatch&&onlineMatch.host&&onlineMatch.waiting){sendInvite(p.uid,p.username);waitMenu()}
+        if(onlineMatch&&onlineMatch.waiting){sendInvite(p.uid,p.username);waitMenu()}
         else{speak("Para convidar, primeiro crie a sua mesa.");chooseOnlineCategory("invite",p.uid,p.username)}
       }});
     }else{
@@ -939,12 +969,12 @@ async function openProfile(base){
         setTimeout(render,900);
       }});
       opts.push({label:"Convidar para a minha mesa",action:()=>{
-        if(onlineMatch&&onlineMatch.host&&onlineMatch.waiting){sendInvite(p.uid,p.username);waitMenu()}
+        if(onlineMatch&&onlineMatch.waiting){sendInvite(p.uid,p.username);waitMenu()}
         else{speak("Para convidar, primeiro crie a sua mesa.");chooseOnlineCategory("invite",p.uid,p.username)}
       }});
     }
-    opts.push({label:"Voltar",action:onlineMenu});
-    showMenu("Perfil",opts,profileSpoken(p)+" Mandar mensagem privada. Deslize para passar e toque duas vezes para escolher.",onlineMenu);
+    opts.push({label:backIsMesa?"Voltar":"Voltar",action:back});
+    showMenu("Perfil",opts,profileSpoken(p)+" Mandar mensagem privada. Deslize para passar e toque duas vezes para escolher.",back);
   };
   render();
   // Confere a relação de verdade, venha de onde vier o perfil.
@@ -1000,7 +1030,7 @@ async function fetchRanking(){
     .concat([{label:"Voltar",action:onlineMenu}]),
     "Ranking dos jogadores online, por vitórias, depois gols e defesas. "+(rows.length?rows.length+" jogadores no ranking. "+(myPos>=0?"Você está em "+(myPos+1)+"º lugar. ":"")+rankingSpoken(rows[0],0)+" Deslize para passar e toque duas vezes para abrir o perfil.":"Ninguém no ranking ainda."),onlineMenu);
 }
-async function fetchFriends(){
+async function fetchFriends(back=onlineMenu){
   speak("Buscando meus amigos e solicitações.");
   const [fr,req,pres]=await Promise.all([
     http("GET",dbUrl("/friends/"+fb.uid)).catch(()=>({data:null})),
@@ -1018,9 +1048,9 @@ async function fetchFriends(){
   const spoken=f=>f.kind==="request"
     ?"Solicitação de amizade de "+spokenPerson(f.displayName,f.username)+". Toque duas vezes para abrir o perfil e aceitar ou recusar."
     :"Amigo "+spokenPerson(f.displayName,f.username)+", "+f.state+". Toque duas vezes para abrir o perfil.";
-  showMenu("Meus amigos",out.map(f=>({label:spoken(f),action:()=>openProfile(f)}))
-    .concat([{label:"Voltar",action:onlineMenu}]),
-    out.length?out.length+" amigos ou solicitações. "+spoken(out[0]):"Meus amigos. Nenhum amigo ou solicitação agora.",onlineMenu);
+  showMenu("Meus amigos",out.map(f=>({label:spoken(f),action:()=>openProfile(f,()=>fetchFriends(back),back===waitMenu)}))
+    .concat([{label:back===waitMenu?"Voltar para a mesa":"Voltar",action:back}]),
+    (out.length?out.length+" amigos ou solicitações. "+spoken(out[0]):"Meus amigos. Nenhum amigo ou solicitação agora.")+(back===waitMenu?" Você continua na mesa; voltar retorna para a mesa.":""),back);
 }
 /* Chat ÚNICO da sala principal e da mesa (correção de Kauã): é o
    mesmo chat; a pessoa escolhe falar na voz ao vivo ou escrever em
@@ -1375,7 +1405,7 @@ async function createTable(name,team,inviteUid="",inviteUser="",privateTable=fal
   if(r.code<200||r.code>=300){speak("Não consegui criar a mesa. Confira a internet e tente de novo.");setTimeout(onlineMenu,900);return}
   onlineMatch={id,table:{...table,id},host:true,spectator:false,waiting:true,seat:0,side:0,phase:"wait",lastEvent:-1,lastActions:{},actionSeq:0,deadline:0,attackDeadline:0};
   publishPresence();
-  speak((privateTable?"Mesa privada criada: ":"Mesa aberta criada: ")+name+", "+table.competition+", categoria "+category+", seu time "+team.name+". "+(privateTable?"Ela não aparece na lista Entrar em uma mesa: só entra quem você convidar. Na tela da mesa você pode deixar aberta para todo mundo quando quiser.":"Ela aparece na lista Entrar em uma mesa para todo mundo. Na tela da mesa você pode deixar privada quando quiser.")+" Na sua mesa, as opções ficam aqui: jogar com os três titulares do seu time ou só com um, o tempo da partida e mesa aberta ou privada. Agora está escolhido jogar com os três titulares, tempo "+matchDurationLabel()+". Você pode esperar pessoas, convidar, usar o chat da mesa por voz ao vivo ou texto, ou adicionar bot à sua mesa. Quando tiver alguém ou bot do outro lado, escolha Começar partida.");
+  speak((privateTable?"Mesa privada criada: ":"Mesa aberta criada: ")+name+", "+table.competition+", categoria "+category+", seu time "+team.name+". "+(privateTable?"Ela não aparece na lista Entrar em uma mesa: só entra quem você convidar. Na tela da mesa você pode deixar aberta para todo mundo quando quiser.":"Ela aparece na lista Entrar em uma mesa para todo mundo. Na tela da mesa você pode deixar privada quando quiser.")+" Na sua mesa, as opções ficam aqui: categoria masculino ou feminino, Meus amigos, jogar com os três titulares do seu time ou só com um, o tempo da partida e mesa aberta ou privada. Agora está escolhido jogar com os três titulares, tempo "+matchDurationLabel()+". Você pode esperar pessoas, convidar, usar o chat da mesa por voz ao vivo ou texto, ou adicionar bot à sua mesa. Quando tiver alguém ou bot do outro lado, escolha Começar partida.");
   if(inviteUid)sendInvite(inviteUid,inviteUser);
   waitMenu();startPolling();
 }
@@ -1417,6 +1447,10 @@ function waitMenu(){
     opts.push({label:"Adicionar bot à minha mesa",action:botCategoryMenu});
     opts.push({label:"Convidar jogador conectado",action:fetchPlayers});
   }
+  opts.push({label:"Categoria da mesa: "+tableCategorySpoken(onlineMatch.table)+(onlineMatch.host?". Toque para trocar masculino ou feminino aqui dentro da mesa":". Quem troca é quem criou a mesa"),
+    detail:"Masculino ou feminino se escolhe já dentro da mesa, não na hora de entrar.",
+    action:changeTableCategoryInsideMesa});
+  opts.push({label:"Meus amigos",detail:"Amigos e solicitações, sem sair da mesa. Voltar retorna para a mesa.",action:()=>fetchFriends(waitMenu)});
   opts.push({label:chatLabel("mesa"),action:()=>openTextChat(onlineMatch.id)});
   opts.push({label:"Ouvir quem está na mesa",action:()=>{speak(tableSpoken(onlineMatch.table));setTimeout(waitMenu,900)}});
   opts.push({label:onlineMatch.host?"Cancelar mesa e voltar aos menus":"Sair da mesa e voltar aos menus",action:()=>leaveTable("Você voltou aos menus do online.")});
@@ -1620,7 +1654,7 @@ async function joinTable(t,team){
   if(side===1&&!table.guestTeam){table.guestUid=fb.uid;table.guestUser=fb.user;table.guestDisplayName=displayName();table.guestTeam=team.name}
   onlineMatch={id:table.id,table,host:false,spectator:false,waiting:true,seat,side,phase:"wait",lastEvent:-1,lastActions:{},actionSeq:0,deadline:0,attackDeadline:0};
   publishPresence();
-  speak("Você entrou na mesa aberta com o time "+team.name+", lado "+(side===0?"um":"dois")+", lugar "+(seat%3+1)+" de três. Esperando o dono da mesa começar. Dá para entrar na voz ao vivo da mesa.");
+  speak("Você entrou na mesa aberta com o time "+team.name+", lado "+(side===0?"um":"dois")+", lugar "+(seat%3+1)+" de três. Esperando o dono da mesa começar. Aqui dentro da mesa tem Meus amigos, categoria da mesa e a voz ao vivo da mesa.");
   waitMenu();startPolling();
 }
 function spectate(t){
@@ -1998,7 +2032,17 @@ function onEvent(t,ev){
     text=(onlineMatch.spectator?"Gol do "+scoring+"! ":mine?"Gol do seu time! Gol do "+scoring+"! ":"Gol do adversário. Gol do "+scoring+". Não foi gol seu. ")+
       text+" Placar: "+t.hostTeam+" "+ev.scoreHost+", "+t.guestTeam+" "+ev.scoreGuest+".";
   }else if(text.includes("Defesa"))tone(120,.25,0,.4);
-  speak(text);
+  if(ev.phase==="defend"){
+    // Bola em todo arremesso online, para todo mundo na mesa. Quem
+    // arremessou neste aparelho já ouviu no toque.
+    const iThrewHere=ev.attackerSeat===onlineMatch.seat&&lastLocalBallZone===ev.defenseZone&&Date.now()-lastLocalBallAt<3500;
+    if(!iThrewHere){
+      if(ev.defenderSeat===onlineMatch.seat&&!onlineMatch.spectator)defenseCue(ev.defenseZone,ev.attackForce,ev.throwType??1);
+      else ballSound(ev.defenseZone,ev.attackForce,ev.throwType??1);
+    }
+    const seq0=ev.seq;
+    setTimeout(()=>{if(onlineMatch&&onlineMatch.lastEvent===seq0)speak(text)},1050);
+  }else speak(text);
   if(ev.phase==="finished"||t.status==="finished"){
     onlineMatch.phase="finished";whistle(3);
     if(botRotationHasNext())queueSpeak("Fim da rodada. Placar final: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+". O próximo bot é "+botRotationNextName()+". A próxima rodada começa sozinha em alguns segundos, ou toque no centro para começar já. Toque na esquerda ou na direita para voltar aos menus.");
@@ -2036,10 +2080,11 @@ function onEvent(t,ev){
       queueSpeak("Esperando "+(who?seatSpoken(who):"o lance")+".");
     }
   }else if(ev.phase==="defend"&&ev.defenderSeat===onlineMatch.seat){
-    onlineMatch.phase="wait";onlineMatch.actionSentForSeq=-1;
-    setTimeout(()=>{if(!onlineMatch||onlineMatch.lastEvent!==seq)return;
-      defenseCue(ev.defenseZone,ev.attackForce,ev.throwType??1);onlineMatch.phase="defend";
-      speak("Defenda! Bola "+posPhrase(ev.defenseZone,ev.defensePos)+". Toque na "+sides[ev.defenseZone]+"!",false)},700);
+    onlineMatch.phase="defend";onlineMatch.actionSentForSeq=-1;
+    setTimeout(()=>{if(!onlineMatch||onlineMatch.lastEvent!==seq||onlineMatch.phase!=="defend")return;
+      speak("Defenda! Bola "+posPhrase(ev.defenseZone,ev.defensePos)+". Toque na "+sides[ev.defenseZone]+"!",false)},1150);
+  }else if(ev.phase==="defend"){
+    onlineMatch.phase="wait";
   }else{
     onlineMatch.phase="wait";
     const who=seatAt(t,ev.phase==="attack"?ev.attackerSeat:ev.defenderSeat);
@@ -2070,7 +2115,7 @@ function onlineTouch(x,dx,dy,adx,ady){
     onlineMatch.phase="wait";ballSound(zone,force,type);
     if(onlineMatch.host)hostAttackFromSeat(onlineMatch.seat,zone,force,type,false);
     else{sendOnlineAction("attack",zone,force,type);
-      speak("Você arremessou "+throwTypes[type]+" para a "+sides[zone]+" com "+forces[force]+". Esperando a defesa.");}
+      setTimeout(()=>speak("Você arremessou "+throwTypes[type]+" para a "+sides[zone]+" com "+forces[force]+". Esperando a defesa."),850);}
   }else if(onlineMatch.phase==="defend"){
     const zone=tapZone;onlineMatch.phase="wait";
     if(onlineMatch.host)hostResolve(zone);
