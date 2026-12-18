@@ -7,6 +7,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Goalball">
 <meta name="theme-color" content="#0b3d2e">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.svg">
 <title>Jogo de Goalball</title>
@@ -294,6 +297,10 @@ function showMenu(title,options,prompt,back){
   if(back&&back!==currentBack)pushNav(currentBack);
   currentBack=back||currentBack;
   menu={title,options};sel=0;renderOpts();
+  // iPhone/VoiceOver: ao trocar de tela, o botão removido levava o cursor
+  // junto e a próxima opção parecia não existir. Focar a primeira opção da
+  // tela nova deixa o próximo passo alcançável deslizando/toque duplo.
+  try{const first=optsEl.querySelector("button.opt");if(first)first.focus({preventScroll:true})}catch(e){}
   speak(prompt||(title+". "+options[0].label+". Deslize para passar as opções e toque duas vezes para escolher."));
 }
 function renderOpts(){
@@ -489,8 +496,13 @@ function chooseTeam(online,after,joinTableData=null){
   showMenu("Time",choices.map(c=>({label:c.label,detail:"Técnico "+c.team.coach+". "+(c.team.players[0]||"")+(c.team.players[1]?", "+c.team.players[1]:"")+".",
     action:()=>{
       category=c.cat;savePrefs();
-      if(mode===1&&c.team.players.length)choosePerson(c.team,()=>after?after(c.team):openTableOptions(c.team,()=>chooseTeam(online,after)),()=>chooseTeam(online,after));
-      else after?after(c.team):openTableOptions(c.team,()=>chooseTeam(online,after));
+      const advance=()=>{try{if(after)after(c.team);else openTableOptions(c.team,()=>chooseTeam(online,after))}
+        catch(e){speak("Time escolhido: "+c.team.name+". Não deu para abrir a próxima opção. Voltando ao menu do online, tente criar a mesa de novo.");setTimeout(online?onlineMenu:mainMenu,900)}};
+      // Avanço garantido depois do time (criar mesa no iPhone ficava parado
+      // na tela do time): pessoa só quando esse modo está ligado; qualquer
+      // falha nessa tela cai direto na próxima opção, nunca fica preso.
+      if(mode===1&&c.team.players.length){try{choosePerson(c.team,advance,()=>chooseTeam(online,after))}catch(e){advance()}}
+      else advance();
     }})).concat([{label:"Voltar",action:()=>chooseCompetition(online,after)}]),
     "Escolha seu time em "+DATA[compIdx].name+". "+choices[0].label+". Deslize para passar e toque duas vezes para escolher.",()=>chooseCompetition(online,after));
 }
@@ -502,7 +514,7 @@ function choosePerson(team,after,back){
   if(!people.length){ if(after)after(); return; }
   showMenu("Pessoa do "+team.name,people.map(name=>({label:name,personName:name,
     detail:"Jogar como "+name+", do "+team.name+".",
-    action:()=>{person=name;savePrefs();speak("Você joga como "+name+", do "+team.name+".");setTimeout(()=>after&&after(),500)}}))
+    action:()=>{person=name;savePrefs();if(after)after()}}))
     .concat([{label:"Voltar e trocar de time",action:back||mainMenu}]),
     "Escolha uma pessoa real do "+team.name+". "+people[0]+". Deslize para passar e toque duas vezes para jogar como essa pessoa.",back||mainMenu);
 }
@@ -1405,17 +1417,37 @@ async function leaveLiveVoice(){
 function makeSeat(seat,side,uid,username,display,team,personName,bot=false,level=1){
   return {seat,side,uid,username,displayName:display,team,person:personName||"",bot,level,joined:Date.now()};
 }
+/* Depois do time, a próxima opção é MENU normal, não formulário: no iPhone
+   pelo site, cair direto no formulário do nome da mesa travava o avanço
+   (escolhia o time e não ia para a próxima opção). Nome pronto avança com
+   toque duplo igual aos outros menus; renomear continua opcional. */
 function tableNameForm(team,inviteUid="",inviteUser=""){
+  const defaultName="Mesa de "+(fb.user||profile||"jogador");
+  showMenu("Nome da mesa",[
+    {label:"Continuar com o nome "+defaultName,detail:"Avança para mesa aberta ou mesa privada. Seu time: "+team.name+", categoria "+category+".",
+      action:()=>tableVisibilityMenu(defaultName,team,inviteUid,inviteUser)},
+    {label:"Escolher outro nome da mesa",detail:"Abre o teclado para escrever outro nome.",
+      action:()=>tableNameEditForm(team,inviteUid,inviteUser,defaultName)},
+    {label:"Voltar e trocar de time",action:()=>chooseTeam(true,t=>tableNameForm(t,inviteUid,inviteUser))},
+    {label:"Voltar ao menu do online",action:onlineMenu},
+  ],"Time escolhido: "+team.name+", categoria "+category+". Próxima opção: nome da mesa. Continuar com o nome "+defaultName+". Deslize para passar e toque duas vezes para avançar para mesa aberta ou mesa privada. Também dá para escolher outro nome da mesa.",
+  ()=>chooseTeam(true,t=>tableNameForm(t,inviteUid,inviteUser)));
+}
+function tableNameEditForm(team,inviteUid="",inviteUser="",defaultName=""){
   menu=null;optsEl.innerHTML="";
   const f=document.createElement("form");
-  f.innerHTML='<label for="tn">Nome da mesa</label><input id="tn" value="">'+
-   '<button class="opt" type="submit">Criar mesa</button><button class="opt" type="button" id="back">Voltar</button>';
-  optsEl.appendChild(f);f.querySelector("#tn").value="Mesa de "+fb.user;
-  speak("Escolha o nome da mesa no teclado normal e confirme. Seu time: "+team.name+", categoria "+category+".");
-  f.querySelector("#back").onclick=onlineMenu;
-  f.onsubmit=e=>{e.preventDefault();const name=f.querySelector("#tn").value.trim();
+  f.innerHTML='<label for="tn">Nome da mesa</label><input id="tn" type="text" enterkeyhint="done" autocomplete="off" value="">'+
+   '<button class="opt" type="submit">Continuar com esse nome</button><button class="opt" type="button" id="back">Voltar</button>';
+  optsEl.appendChild(f);const inp=f.querySelector("#tn");inp.value=defaultName||("Mesa de "+fb.user);
+  speak("Escreva o nome da mesa no teclado normal e confirme em Continuar com esse nome. Seu time: "+team.name+", categoria "+category+".");
+  try{inp.focus({preventScroll:true});inp.select()}catch(e){}
+  let advanced=false;
+  const advance=()=>{if(advanced)return;const name=inp.value.trim();
     if(name.length<3||!cleanName(name)){speak("Nome da mesa muito curto ou não pode ser usado.");return}
-    tableVisibilityMenu(name,team,inviteUid,inviteUser)};
+    advanced=true;tableVisibilityMenu(name,team,inviteUid,inviteUser)};
+  f.querySelector("#back").onclick=()=>tableNameForm(team,inviteUid,inviteUser);
+  f.onsubmit=e=>{e.preventDefault();advance()};
+  f.querySelector('button[type="submit"]').onclick=e=>{e.preventDefault();advance()};
 }
 function tableVisibilityMenu(name,team,inviteUid="",inviteUser=""){
   showMenu("Mesa aberta ou mesa privada?",[
