@@ -608,18 +608,12 @@ function nextTurn(myAttack){
     match.clockDeadlineAt=Date.now()+4500+match.clockRemainingMs;
     scheduleClockTimeout(4500+match.clockRemainingMs);
   }
-  match.phase="wait";
-  const step1=()=>{ if(!match)return; if(match.paused){setTimeout(step1,600);return}
-    noise(.5,.05*crowdVolumeFactor()); // galeria abaixa
-    const step2=()=>{ if(!match)return; if(match.paused){setTimeout(step2,600);return} refereeCbdv();
-      const step3=()=>{ if(!match)return; if(match.paused){setTimeout(step3,600);return}
-        if(myAttack){match.phase="attack";
-          const thrower=match.myPlayers[match.myRot%match.myPlayers.length];match.myRot++;
-          speak((match.counter?"Contra-ataque! Rápido: ":"")+"Sua vez de atacar com "+thrower+(match.solo?", sem companheiros neste cenário":"")+". "+attackHowTo,false);
-        }else aiAttack();
-      };setTimeout(step3,650);
-    };setTimeout(step2,700);
-  };setTimeout(step1,500);
+  // Anti-travamento: ataque/defesa valem na hora, sem esperar árbitro.
+  noise(.5,.05*crowdVolumeFactor()); refereeCbdv();
+  if(myAttack){match.phase="attack";
+    const thrower=match.myPlayers[match.myRot%match.myPlayers.length];match.myRot++;
+    speak((match.counter?"Contra-ataque! Rápido: ":"")+"Sua vez de atacar com "+thrower+". Toque ou deslize para arremessar.",false);
+  }else aiAttack();
 }
 function matchAttack(zone,force,type=1){
   if(!match||match.phase!=="attack")return;
@@ -641,7 +635,7 @@ function aiAttack(){
   const thrower=match.oppPlayers[match.oppRot%match.oppPlayers.length];match.oppRot++;
   const defender=match.solo?match.myPlayers[0]:match.myPlayers[zone];
   defenseCue(zone,force,type);
-  setTimeout(()=>{if(match&&match.phase==="defend")speak("Defenda! "+thrower+" arremessa "+throwTypes[type]+" "+posPhrase(zone,match.defensePos)+", onde está "+defender+". Toque na "+sides[zone]+"! Defender é do mesmo jeito. Arremesso com "+forces[force]+".",false)},1050);
+  if(match&&match.phase==="defend")speak("Defenda! "+thrower+" arremessa "+throwTypes[type]+" "+posPhrase(zone,match.defensePos)+", onde está "+defender+". Toque na "+sides[zone]+"! Defender é do mesmo jeito. Arremesso com "+forces[force]+".",false);
   match.defendTimer=setTimeout(()=>{if(match&&!match.paused&&match.phase==="defend")resolveShot(false,zone,force,-1)},force===2?5200:force===0?7500:6400);
 }
 function matchDefend(zone){
