@@ -1889,7 +1889,7 @@ async function startTableMatch(){
     await http("PATCH",dbUrl("/tables/"+m.id),{status:"playing",scoreHost:0,scoreGuest:0,turn:0,half:1,eventSeq:0,matchSolo:!!t.matchSolo,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,playerCount:seatCount(t),updated:Date.now()}).catch(()=>{});
     scheduleOnlineClock();
     renderOnlineMatchButtons();publishPresence();
-    const mesaText=t.matchSolo?"Jogar só com um: uma pessoa de cada lado, sem companheiros e sem substituição.":"Jogar com os três titulares de cada lado: você e dois companheiros em quadra, e três do outro lado, com substituição no intervalo. Se só você estiver com bots no seu lado, você ataca e defende pelos três titulares: os bots não jogam sozinhos.";
+    const mesaText=t.matchSolo?"Jogar só com um: uma pessoa de cada lado, sem companheiros e sem substituição.":"Jogar com os três titulares de cada lado: você e dois companheiros em quadra, e três do outro lado, com substituição no intervalo. Se só você estiver com bots no seu lado, você ataca e defende pelos três titulares. Com duas pessoas no mesmo time, o bot ataca e defende por ele mesmo.";
     speak("Começa a partida na sua mesa, "+seatCount(t)+" jogadores. "+mesaText+" Tempo: "+matchDurationLabel(t.matchDurationIndex??matchDurationIndex)+". Relógio ligado. Toque com dois dedos para pausar e voltar aos menus. Toque com três dedos para entrar na voz ao vivo ou silenciar o microfone.");
     hostEvent("attack",nextAttackSeat(0),"Começa a partida online. "+t.hostTeam+" contra "+t.guestTeam+". "+mesaText+" Tempo: "+matchDurationLabel(t.matchDurationIndex??matchDurationIndex)+". Jogadores: "+tablePlayersSpoken(t)+".");
   },waitMenu,"partida online");
@@ -1925,7 +1925,7 @@ async function pollTable(){
     if(wasWaiting&&t.status==="playing"&&!onlineMatch.host){
       showReaderNotice(()=>{
         onlineMatch.waiting=false;onlineMatch.lastEvent=-1;renderOnlineMatchButtons();publishPresence();
-        speak("A partida começou na mesa "+t.name+". "+(t.matchSolo?"Jogar só com um de cada lado.":"Jogar com os três titulares de cada lado. Se só você estiver com bots no seu lado, você ataca e defende pelos três titulares: os bots não jogam sozinhos.")+" Tempo: "+matchDurationLabel(t.matchDurationIndex??1)+". Jogadores: "+tablePlayersSpoken(t)+". Toque com dois dedos para pausar e voltar aos menus. Toque com três dedos para entrar na voz ao vivo ou silenciar o microfone.");
+        speak("A partida começou na mesa "+t.name+". "+(t.matchSolo?"Jogar só com um de cada lado.":"Jogar com os três titulares de cada lado. Se só você estiver com bots no seu lado, você ataca e defende pelos três titulares. Com duas pessoas no mesmo time, o bot ataca e defende por ele mesmo.")+" Tempo: "+matchDurationLabel(t.matchDurationIndex??1)+". Jogadores: "+tablePlayersSpoken(t)+". Toque com dois dedos para pausar e voltar aos menus. Toque com três dedos para entrar na voz ao vivo ou silenciar o microfone.");
         pollTable();
       },()=>leaveTable("Você saiu da mesa antes de começar."),"partida online");
       return;
@@ -1978,16 +1978,16 @@ function defenderSeatForZone(side,zone){
   return seat;
 }
 /* Correção de Kauã (17/12/2026 à noite): jogando com os três, se só uma
-   pessoa está com bots/companheiros no lado dela, ela ataca e defende
-   pelos três titulares — os bots não jogam sozinhos. Lugar de
-   bot/companheiro é controlado pela pessoa do mesmo lado (se houver mais
-   de uma, pela primeira). Bot só joga sozinho se o lado inteiro é de bots. */
+   pessoa está com bots no lado dela, ela ataca e defende pelos três
+   titulares. Com duas pessoas no mesmo time, cada pessoa joga por si e
+   o bot ataca e defende por ele mesmo. Bot também joga sozinho se o
+   lado inteiro é de bots. */
 function controllerSeatFor(t,seat){
   const st=seatAt(t,seat);
   if(!st||!st.bot)return seat;
-  const start=seat<3?0:3;
-  for(let i=start;i<start+3;i++){const o=seatAt(t,i);if(o&&!o.bot)return i}
-  return seat;
+  const start=seat<3?0:3;let humanSeat=-1,humans=0;
+  for(let i=start;i<start+3;i++){const o=seatAt(t,i);if(o&&!o.bot){humans++;humanSeat=i}}
+  return humans===1?humanSeat:seat;
 }
 function seatPlaysAlone(t,seat){return controllerSeatFor(t,seat)===seat}
 function iControlSeat(t,seat){return !!onlineMatch&&!onlineMatch.spectator&&onlineMatch.seat>=0&&controllerSeatFor(t,seat)===onlineMatch.seat}
