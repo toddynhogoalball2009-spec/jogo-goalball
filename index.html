@@ -50,12 +50,12 @@ let vibrationEnabled=store.get("vibration",true);
 const normalizeVolume=v=>Math.max(0,Math.min(100,Math.round((Number(v)||0)/25)*25));
 let refereeVolumePercent=normalizeVolume(store.get("refereeVolume",100));
 let crowdVolumePercent=normalizeVolume(store.get("crowdVolume",100));
-let ballVolumePercent=normalizeVolume(store.get("ballVolume",100));
+let ballVolumePercent=normalizeVolume(store.get("ballVolume",100)); if(ballVolumePercent<=0)ballVolumePercent=100; // bola nunca muda: zero salvo apagava o barulho no arremesso
 const refereeVolumeFactor=()=>refereeVolumePercent/100;
 const crowdVolumeFactor=()=>crowdVolumePercent/100;
 const ballVolumeFactor=()=>ballVolumePercent/100;
 const nextVolumePercent=v=>v<=0?100:v-25;
-const aboutGameText="Sobre o jogo. Jogo de Goalball, versão dois mil e vinte e sete. Foi criado pelo Kauã Mendes. Feito para jogar ouvindo, com menus acessíveis, competições, times e atletas reais, jogo offline e mesas online. Créditos: bola que cai, gol, torcida e árbitro; bola lisa de luminadii no Freesound; apito real de SpliceSound; fotos públicas dos atletas com crédito na tela.";
+const aboutGameText="Sobre o jogo. Jogo de Goalball, versão dois mil e vinte e sete. Foi criado pelo Kauã Mendes. Feito para jogar ouvindo, com menus acessíveis, competições, times e atletas reais, jogo offline e mesas online. Créditos: bola do Bryan, gol, torcida e árbitro; apito real de SpliceSound; fotos públicas dos atletas com crédito na tela.";
 function buzz(p){if(vibrationEnabled&&navigator.vibrate)navigator.vibrate(p)}
 // Só Música e Novela são por tema: tipo musical ou novela escolhida.
 const bots=[
@@ -181,7 +181,7 @@ function queueSpeak(text){speak(text,false)}
 function speakReferee(text){speak(text,false,.84*refereeVolumeFactor())}
 /* Sons */
 let AC=null;
-function audio(){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();return AC}
+function audio(){if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();try{loadBallClip(goalClips.bola).catch(()=>{})}catch(e){}}if(AC.state==="suspended")AC.resume();return AC}
 function tone(freq,dur=.15,pan=0,gain=.25,type="sine",when=0){
   try{const ac=audio(),t=ac.currentTime+when,o=ac.createOscillator(),g=ac.createGain();
   let out=g; if(ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=pan;g.connect(p);out=p}
@@ -230,11 +230,6 @@ function bells(zone,force=1){const pan=panOf(zone),base=zone===0?880:zone===2?13
   for(let i=0;i<7;i++)tone(base+(i%2?180:0),.12,pan,.42*ballVolumeFactor(),"triangle",i*step)}
 /* Bola lisa x quicada bem diferentes: lisa desliza/rola sem parar; quicada bate quique por quique.
    Defender continua do mesmo jeito para as duas. */
-/* Som da bola de verdade (v26): trechos de gravação real de goalball de
-   luminadii no Freesound, CC BY 4.0 (freesound.org/people/luminadii/packs/19474).
-   Forte = rápido e alto; devagar = lento e mais baixo. Goalball BR autorizou
-   (relatado por Kauã) usar áudio de vídeo deles; trocar quando o arquivo chegar. */
-const ballClips={lisaForte:"https://raw.githubusercontent.com/toddynhogoalball2009-spec/jogo-goalball/main/audio/ball-lisa-forte.mp3",lisaDevagar:"https://raw.githubusercontent.com/toddynhogoalball2009-spec/jogo-goalball/main/audio/ball-lisa-devagar.mp3",quicadaForte:"https://raw.githubusercontent.com/toddynhogoalball2009-spec/jogo-goalball/main/audio/ball-quicada-forte.mp3",quicadaDevagar:"https://raw.githubusercontent.com/toddynhogoalball2009-spec/jogo-goalball/main/audio/ball-quicada-devagar.mp3"};
 const ballBuffers={};
 async function loadBallClip(url){if(ballBuffers[url])return ballBuffers[url];const r=await fetch(url);const b=await audio().decodeAudioData(await r.arrayBuffer());ballBuffers[url]=b;return b}
 let lastLocalBallAt=0,lastLocalBallZone=-1;
@@ -242,16 +237,20 @@ function ballSound(zone,force=1,type=1){
   // Correção de Kauã: bola em todos os arremessos, atacando e defendendo,
   // não só no gol. Guizo junto no mesmo lado, bem audível.
   lastLocalBallAt=Date.now();lastLocalBallZone=zone;
-  bells(zone,force);
   const pan=panOf(zone);
-  const url=type===0?(force===0?ballClips.lisaDevagar:ballClips.lisaForte):(force===0?ballClips.quicadaDevagar:ballClips.quicadaForte);
+  // Correção de Kauã (18/12/2026): a bola é a do Bryan, do gol nos Jogos
+  // Juvenis, em TODO arremesso e defesa — lisa ou quicada, forte ou
+  // devagar, igual ao aplicativo. Nada de outra gravação de bola, e sem
+  // guizo sintetizado por cima (só entra de reserva se a gravação falhar).
+  const url=goalClips.bola;
   loadBallClip(url).then(buf=>{
     const ac=audio(),src=ac.createBufferSource();src.buffer=buf;
-    src.playbackRate.value=force===2?1.25:force===0?.78:.95;
+    src.playbackRate.value=1; // bola do Bryan em velocidade e tom naturais; força muda só o volume
     const g=ac.createGain();g.gain.value=(force===2?1:force===0?.88:1)*ballVolumeFactor();
     let out=g;if(ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=pan;g.connect(p);out=p}
     src.connect(g);out.connect(ac.destination);src.start();
-  }).catch(()=>{ /* reserva sintetizada */
+  }).catch(()=>{ /* reserva sintetizada, só se a bola do Bryan não carregar */
+    bells(zone,force);
     const base=zone===0?880:zone===2?1320:1046;
     if(type===0){noise(1.15,.30*ballVolumeFactor(),pan);for(let i=0;i<14;i++)tone(base+(i%3)*90,.16,pan,.20*ballVolumeFactor(),"triangle",i*.075)}
     else{const step=force===2?.20:force===0?.34:.27;for(let i=0;i<5;i++){tone(105-i*6,.16,pan,.55*ballVolumeFactor(),"sine",i*step);noise(.10,.22*ballVolumeFactor(),pan,i*step);tone(base,.10,pan,.30*ballVolumeFactor(),"triangle",i*step+.04)}}
@@ -320,7 +319,7 @@ function moveSel(d){
   if(!menu)return; sel=(sel+d+menu.options.length)%menu.options.length; menuMove(); renderOpts();
   speak(menu.options[sel].label+(menu.options[sel].detail?". "+menu.options[sel].detail:""));
 }
-function confirmSel(){ if(!menu)return; const o=menu.options[sel]; menuOk(); o.action(); }
+function confirmSel(){ if(!menu)return; const o=menu.options[sel]; menuOk(); try{o.action()}catch(e){speak("Não deu para abrir essa opção. Voltando ao menu principal, tente de novo.");setTimeout(mainMenu,900)} }
 /* VoiceOver nos menus; só na partida, aviso escrito para suspender (igual Game Lounge). */
 let readerGate=false, directMatchActive=false, readerGateAction=null, lastReaderGateTap=0;
 function showReaderNotice(start,cancel,label="partida"){
@@ -443,7 +442,7 @@ function settingsMenu(){
     {label:"Vibração "+(vibrationEnabled?"ligada":"desligada"),action:()=>{vibrationEnabled=!vibrationEnabled;savePrefs();speak("Vibração "+(vibrationEnabled?"ligada":"desligada")+".");if(vibrationEnabled)buzz(80);setTimeout(settingsMenu,700)}},
     volumeOption("Volume do árbitro",()=>refereeVolumePercent,v=>refereeVolumePercent=v,()=>whistle(1)),
     volumeOption("Volume da torcida",()=>crowdVolumePercent,v=>crowdVolumePercent=v,()=>noise(.9,.32*crowdVolumeFactor())),
-    volumeOption("Volume da bola",()=>ballVolumePercent,v=>ballVolumePercent=v,()=>ballSound(1,1,0)),
+    volumeOption("Volume da bola",()=>ballVolumePercent,v=>ballVolumePercent=(v<=0?100:v),()=>ballSound(1,1,0)),
     {label:"Sobre o jogo",detail:"Quem criou o jogo e créditos.",action:aboutMenu},
     {label:"Voltar ao menu principal",action:mainMenu},
   ],"Configurações. Vibração, volumes, sobre o jogo e voltar. Jogar com um ou com os três e o tempo da partida ficam na mesa, na hora de jogar.");
@@ -490,10 +489,22 @@ function chooseTeam(online,after,joinTableData=null){
   showMenu("Time",choices.map(c=>({label:c.label,detail:"Técnico "+c.team.coach+". "+(c.team.players[0]||"")+(c.team.players[1]?", "+c.team.players[1]:"")+".",
     action:()=>{
       category=c.cat;savePrefs();
-      if(mode===1&&c.team.players.length)choosePerson(c.team,()=>after?after(c.team):openTableOptions(c.team,()=>chooseTeam(online,after)),!after);
+      if(mode===1&&c.team.players.length)choosePerson(c.team,()=>after?after(c.team):openTableOptions(c.team,()=>chooseTeam(online,after)),()=>chooseTeam(online,after));
       else after?after(c.team):openTableOptions(c.team,()=>chooseTeam(online,after));
     }})).concat([{label:"Voltar",action:()=>chooseCompetition(online,after)}]),
     "Escolha seu time em "+DATA[compIdx].name+". "+choices[0].label+". Deslize para passar e toque duas vezes para escolher.",()=>chooseCompetition(online,after));
+}
+/* Escolher jogador do time (correção 18/12/2026): esta função era chamada
+   ao apertar no time no modo "escolher jogador", mas não existia na web;
+   o toque quebrava em silêncio e a escolha de time não avançava no iPhone. */
+function choosePerson(team,after,back){
+  const people=(team.players||[]).filter(Boolean);
+  if(!people.length){ if(after)after(); return; }
+  showMenu("Pessoa do "+team.name,people.map(name=>({label:name,personName:name,
+    detail:"Jogar como "+name+", do "+team.name+".",
+    action:()=>{person=name;savePrefs();speak("Você joga como "+name+", do "+team.name+".");setTimeout(()=>after&&after(),500)}}))
+    .concat([{label:"Voltar e trocar de time",action:back||mainMenu}]),
+    "Escolha uma pessoa real do "+team.name+". "+people[0]+". Deslize para passar e toque duas vezes para jogar como essa pessoa.",back||mainMenu);
 }
 /* Mesa da partida (pedido de Kauã 17/12/2026 ~18:35): jogar com os três
    titulares ou só com um e o tempo ficam NA MESA, na hora de jogar, nunca nas
@@ -2280,5 +2291,5 @@ $("#start").onclick=()=>{audio();menuOk();mainMenu()};
 window.addEventListener("beforeunload",()=>{if(fb.uid&&fb.token){
   fetch(dbUrl("/presence/"+fb.uid),{method:"DELETE",keepalive:true}).catch(()=>{})}});
 </script>
-<footer style="font-size:12px;opacity:.75;text-align:center;padding:8px">Som da bola: luminadii (Freesound), CC BY 4.0</footer></body>
+<footer style="font-size:12px;opacity:.75;text-align:center;padding:8px">Bola do Bryan, gol, torcida e árbitro</footer></body>
 </html>
