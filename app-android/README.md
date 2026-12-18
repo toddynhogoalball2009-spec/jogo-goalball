@@ -1,4 +1,4 @@
-# Jogo de Goalball — aplicativo Android (versão 50 / 2027.1)
+# Jogo de Goalball — aplicativo Android (versão 50 / 2027)
 
 Oi! Este é o projeto novo do aplicativo do Jogo de Goalball, pronto para você
 assinar com a sua chave e publicar. **Não envie a sua chave para ninguém** —
@@ -26,7 +26,7 @@ Dados do projeto (iguais ao aplicativo atual, para instalar por cima):
 
 - Pacote: `br.kaua.goalball`
 - versionCode: `50`
-- versionName: `2027.1`
+- versionName: `2027`
 
 ## Como abrir o projeto
 
@@ -89,7 +89,7 @@ site (a correção aparece no aplicativo sozinha) ou ajusta o projeto.
    `update.json` da branch `main` para a versão 50:
 
    ```json
-   {"apkUrl": "https://github.com/toddynhogoalball2009-spec/jogo-goalball/releases/latest/download/jogo-de-goalball.apk", "versionCode": 50, "versionName": "2027.1"}
+   {"apkUrl": "https://github.com/toddynhogoalball2009-spec/jogo-goalball/releases/latest/download/jogo-de-goalball.apk", "versionCode": 50, "versionName": "2027"}
    ```
 
    Hoje o `update.json` está na versão 49 de propósito, só para o aplicativo
@@ -103,7 +103,7 @@ site (a correção aparece no aplicativo sozinha) ou ajusta o projeto.
 
 - `app/src/main/java/br/kaua/goalball/MainActivity.java` — tela do jogo
   (WebView), tela de erro de rede acessível e atualização do aplicativo.
-- `app/src/main/AndroidManifest.xml` — permissões: internet, vibração e
+- `app/src/main/AndroidManifest.xml` — permissões: internet, vibração, microfone (chat de voz) e
   instalar atualizações (`REQUEST_INSTALL_PACKAGES`).
 - Ícone gerado a partir do `icon.svg` do jogo.
 
