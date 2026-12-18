@@ -1,0 +1,221 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body>
+<script>
+function createLiveVoice(cfg){
+  const STUN=[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}];
+  let enabled=false, muted=false, room="", stream=null, timer=null, heartbeat=0, generation=0;
+  const peers=new Map(); // uid -> {pc,audio,name,state,retries,announced,createdAt}
+  const seenSignals=new Set();
+  const db=path=>cfg.dbBase+path+".json?auth="+encodeURIComponent(cfg.token());
+  async function req(method,path,body){
+    let r=await fetch(db(path),{method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+    if(r.status===401&&cfg.refreshToken&&await cfg.refreshToken()){
+      r=await fetch(db(path),{method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+    }
+    let data=null; try{data=await r.json()}catch(e){}
+    return {code:r.status,data};
+  }
+  const roomPath=()=>"/voiceRooms/"+encodeURIComponent(room);
+  const spoken=p=>{const d=(p.displayName||"").trim(),u=(p.username||"").trim();return !d?u:(!u||d.toLowerCase()===u.toLowerCase()?d:d+", usuário "+u)};
+  function emit(type,msg,extra){try{cfg.onEvent&&cfg.onEvent(Object.assign({type,message:msg||""},extra||{}))}catch(e){}}
+  async function publishPeer(){
+    if(!enabled||!room)return;
+    await req("PUT",roomPath()+"/peers/"+cfg.uid(),{username:cfg.username(),displayName:cfg.displayName(),muted,ts:Date.now()}).catch(()=>{});
+  }
+  function waitIce(pc){
+    return new Promise(resolve=>{
+      if(pc.iceGatheringState==="complete")return resolve();
+      const done=()=>{clearTimeout(t);pc.removeEventListener("icegatheringstatechange",check);resolve()};
+      const check=()=>{if(pc.iceGatheringState==="complete")done()};
+      const t=setTimeout(done,3000);
+      pc.addEventListener("icegatheringstatechange",check);
+    });
+  }
+  async function sendSignal(to,data){
+    data.fromUid=cfg.uid();data.username=cfg.username();data.displayName=cfg.displayName();data.ts=Date.now();
+    const r=await req("POST",roomPath()+"/signals/"+to+"/"+cfg.uid(),data).catch(()=>({code:0}));
+    if(r.code<200||r.code>=300)emit("signal-error","Não consegui chamar "+to+" na voz ao vivo agora.");
+  }
+  function closePeer(uid,quiet){
+    const p=peers.get(uid); if(!p)return;
+    peers.delete(uid);
+    try{p.pc.close()}catch(e){}
+    try{p.audio.pause();p.audio.srcObject=null;p.audio.remove()}catch(e){}
+    if(!quiet&&p.announced)emit("peer-left",p.name+" saiu da voz ao vivo.");
+  }
+  function makePeer(uid,info){
+    let p=peers.get(uid); if(p){p.info=info;p.name=spoken(info);return p}
+    const pc=new RTCPeerConnection({iceServers:STUN});
+    const audio=document.createElement("audio");
+    audio.autoplay=true;audio.playsInline=true;audio.style.display="none";
+    document.body.appendChild(audio);
+    p={pc,audio,info,name:spoken(info),retries:0,announced:false,createdAt:Date.now(),makingOffer:false,ignoreOffer:false};
+    peers.set(uid,p);
+    if(stream)stream.getTracks().forEach(t=>pc.addTrack(t,stream));
+    pc.ontrack=e=>{audio.srcObject=e.streams[0];audio.play().catch(()=>emit("audio-blocked","Toque em Chat de voz ao vivo para liberar o som das pessoas."))};
+    pc.onconnectionstatechange=()=>{
+      const st=pc.connectionState;
+      if(st==="connected"&&!p.announced){p.announced=true;p.retries=0;emit("peer-connected","Voz ao vivo conectada com "+p.name+". Fale normalmente, sem gravar mensagem.");}
+      if(st==="failed"||st==="disconnected")scheduleRetry(uid,p);
+    };
+    pc.oniceconnectionstatechange=()=>{
+      if(pc.iceConnectionState==="failed")scheduleRetry(uid,p);
+    };
+    return p;
+  }
+  function scheduleRetry(uid,p){
+    if(!enabled||peers.get(uid)!==p||p.retryTimer)return;
+    p.retries++;
+    if(p.retries===1)emit("peer-failed","A rede não deixou a voz ao vivo conectar com "+p.name+" agora. Vou tentar de novo. Em algumas redes de celular, sem servidor pago, a ligação direta pode ser bloqueada.");
+    p.retryTimer=setTimeout(async()=>{
+      p.retryTimer=null;
+      if(!enabled||peers.get(uid)!==p)return;
+      const info=p.info; closePeer(uid,true);
+      const np=makePeer(uid,info);
+      if(cfg.uid()<uid)await offer(uid,np,true);
+    },Math.min(15000,3000*p.retries));
+  }
+  async function offer(uid,p,restart){
+    if(p.makingOffer)return; p.makingOffer=true;
+    try{
+      const desc=await p.pc.createOffer(restart?{iceRestart:true}:undefined);
+      await p.pc.setLocalDescription(desc);
+      await waitIce(p.pc);
+      await sendSignal(uid,{type:"offer",sdp:p.pc.localDescription.sdp});
+    }catch(e){scheduleRetry(uid,p)}
+    p.makingOffer=false;
+  }
+  async function handleSignal(from,sig){
+    if(!enabled||from===cfg.uid())return;
+    const info={username:sig.username,displayName:sig.displayName};
+    const p=makePeer(from,info);
+    try{
+      if(sig.type==="offer"){
+        const polite=cfg.uid()>from;
+        const collision=p.makingOffer||p.pc.signalingState!=="stable";
+        p.ignoreOffer=!polite&&collision;
+        if(p.ignoreOffer)return;
+        if(collision)await p.pc.setLocalDescription({type:"rollback"});
+        await p.pc.setRemoteDescription({type:"offer",sdp:sig.sdp});
+        const ans=await p.pc.createAnswer();
+        await p.pc.setLocalDescription(ans);
+        await waitIce(p.pc);
+        await sendSignal(from,{type:"answer",sdp:p.pc.localDescription.sdp});
+      }else if(sig.type==="answer"){
+        if(p.pc.signalingState==="have-local-offer")
+          await p.pc.setRemoteDescription({type:"answer",sdp:sig.sdp});
+      }
+    }catch(e){scheduleRetry(from,p)}
+  }
+  async function poll(gen){
+    if(!enabled||gen!==generation)return;
+    try{
+      if(Date.now()-heartbeat>5000){heartbeat=Date.now();publishPeer()}
+      const [pr,sr]=await Promise.all([
+        req("GET",roomPath()+"/peers"),
+        req("GET",roomPath()+"/signals/"+cfg.uid())
+      ]);
+      if(!enabled||gen!==generation)return;
+      const now=Date.now();
+      const present=Object.entries(pr.data||{})
+        .filter(([uid,v])=>uid!==cfg.uid()&&v&&now-(v.ts||0)<20000)
+        .sort((a,b)=>a[0]<b[0]?-1:1);
+      const capped=present.slice(0,11);
+      if(present.length>11&&!poll.warnedCap){poll.warnedCap=true;emit("cap","A sala principal tem muita gente na voz. Você ouve as primeiras onze pessoas conectadas.");}
+      const ids=new Set(capped.map(([uid])=>uid));
+      for(const uid of [...peers.keys()])if(!ids.has(uid))closePeer(uid);
+      for(const [uid,info] of capped){
+        const existed=peers.has(uid);
+        const p=makePeer(uid,info);
+        if(!existed&&cfg.uid()<uid)offer(uid,p,false);
+        else if(!existed)p.waitOfferSince=Date.now();
+        else if(p.waitOfferSince&&Date.now()-p.waitOfferSince>10000&&p.pc.signalingState==="stable"&&!p.announced){
+          p.waitOfferSince=0;offer(uid,p,false); // a outra ponta não chamou; tenta daqui
+        }
+      }
+      const signals=[];
+      for(const [from,byId] of Object.entries(sr.data||{}))
+        for(const [id,sig] of Object.entries(byId||{}))
+          if(sig&&!seenSignals.has(from+"/"+id))signals.push({from,id,sig});
+      signals.sort((a,b)=>(a.sig.ts||0)-(b.sig.ts||0));
+      for(const {from,id,sig} of signals){
+        seenSignals.add(from+"/"+id);
+        if(now-(sig.ts||0)<60000)await handleSignal(from,sig);
+        req("DELETE",roomPath()+"/signals/"+cfg.uid()+"/"+from+"/"+id).catch(()=>{});
+      }
+    }catch(e){
+      if(enabled&&gen===generation&&!poll.warnedNet){poll.warnedNet=true;emit("network","A internet falhou na voz ao vivo. Continuo tentando reconectar, sem virar mensagem gravada.");}
+    }
+    if(enabled&&gen===generation)timer=setTimeout(()=>poll(gen),1500);
+  }
+  async function start(newRoom){
+    if(enabled&&room===newRoom)return true;
+    if(enabled)await stop(false);
+    room=newRoom; generation++; const gen=generation;
+    try{
+      if(!navigator.mediaDevices||!window.RTCPeerConnection)throw new Error("unsupported");
+      stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1},video:false});
+    }catch(e){
+      room="";stream=null;
+      emit("mic-denied",e&&e.message==="unsupported"
+        ?"Este aparelho ou navegador não tem voz ao vivo aqui. Use o aplicativo Android atualizado."
+        :"Microfone não autorizado. Sem microfone, você não entra na voz ao vivo. Autorize nas configurações e toque de novo.");
+      return false;
+    }
+    if(gen!==generation){stream.getTracks().forEach(t=>t.stop());stream=null;return false}
+    stream.getAudioTracks().forEach(t=>t.enabled=!muted);
+    enabled=true;heartbeat=0;poll.warnedCap=false;poll.warnedNet=false;
+    await publishPeer();
+    emit("entered",room==="lobby"
+      ?"Você entrou na voz ao vivo da sala principal. Fale normalmente. Toque de novo para silenciar o microfone."
+      :"Você entrou na voz ao vivo da mesa. Fale normalmente, na espera e durante o jogo. Toque de novo para silenciar o microfone.");
+    poll(gen);
+    return true;
+  }
+  async function stop(announce=true){
+    if(!enabled&&!stream)return;
+    const oldRoom=room;
+    enabled=false;generation++;clearTimeout(timer);
+    for(const uid of [...peers.keys()])closePeer(uid,true);
+    if(stream)stream.getTracks().forEach(t=>t.stop());
+    stream=null;
+    if(oldRoom){
+      room=oldRoom;
+      await req("DELETE",roomPath()+"/peers/"+cfg.uid()).catch(()=>{});
+      room="";
+    }
+    if(announce)emit("left","Você saiu da voz ao vivo. O microfone desligou.");
+  }
+  function setMuted(m){
+    muted=!!m;
+    if(stream)stream.getAudioTracks().forEach(t=>t.enabled=!muted);
+    publishPeer();
+    emit(muted?"muted":"unmuted",muted?"Microfone silenciado. Você continua ouvindo a voz ao vivo.":"Microfone ligado. Pode falar na voz ao vivo.");
+  }
+  return {
+    start,stop,setMuted,
+    toggleMute(){setMuted(!muted);return muted},
+    isEnabled:()=>enabled,isMuted:()=>muted,room:()=>room,
+    async sync(wantEnabled,wantRoom,wantMuted){
+      if(!wantEnabled){if(enabled)await stop(false);return}
+      if(!enabled||room!==wantRoom){muted=!!wantMuted;await start(wantRoom)}
+      else if(muted!==!!wantMuted)setMuted(wantMuted);
+    }
+  };
+}
+
+let __cfg={uid:"",token:"",username:"",displayName:""};
+const __voice=createLiveVoice({
+  dbBase:"https://jogo-goalball-default-rtdb.firebaseio.com",
+  uid:()=>__cfg.uid,token:()=>__cfg.token,
+  username:()=>__cfg.username,displayName:()=>__cfg.displayName,
+  refreshToken:async()=>{try{AndroidVoice.requestToken()}catch(e){}
+    await new Promise(r=>setTimeout(r,900));return !!__cfg.token},
+  onEvent:e=>{try{AndroidVoice.onEvent(e.type||"",e.message||"")}catch(err){}}
+});
+window.__voiceSync=json=>{
+  try{const c=JSON.parse(json);__cfg=c;
+    __voice.sync(!!c.wanted,c.room||"lobby",!!c.muted);
+  }catch(e){}
+};
+try{AndroidVoice.onReady()}catch(e){}
+</script></body></html>
