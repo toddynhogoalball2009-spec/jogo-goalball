@@ -12,6 +12,7 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -24,7 +25,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.core.content.FileProvider;
 
 import org.json.JSONObject;
 
@@ -59,6 +59,8 @@ public class MainActivity extends Activity {
     private LinearLayout telaDeErro;
     private boolean paginaCarregou = false;
     private boolean verificouAtualizacao = false;
+    private PermissionRequest pedidoMicrofone = null;
+    private static final int PEDIDO_MICROFONE = 41;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -102,7 +104,30 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
 
-        webView.setWebChromeClient(new WebChromeClient());
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                // Chat de voz do jogo: libera só o microfone, só para o site do jogo.
+                String origem = request.getOrigin() == null ? "" : request.getOrigin().toString();
+                boolean audio = false;
+                for (String r : request.getResources()) {
+                    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) audio = true;
+                }
+                if (!audio || !origem.contains("toddynhogoalball2009-spec.github.io")) {
+                    request.deny();
+                    return;
+                }
+                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                        == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                } else {
+                    pedidoMicrofone = request;
+                    requestPermissions(
+                            new String[]{android.Manifest.permission.RECORD_AUDIO},
+                            PEDIDO_MICROFONE);
+                }
+            }
+        });
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -194,6 +219,22 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int codigo, String[] permissoes,
+                                           int[] resultados) {
+        super.onRequestPermissionsResult(codigo, permissoes, resultados);
+        if (codigo == PEDIDO_MICROFONE && pedidoMicrofone != null) {
+            if (resultados.length > 0
+                    && resultados[0] == PackageManager.PERMISSION_GRANTED) {
+                pedidoMicrofone.grant(
+                        new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            } else {
+                pedidoMicrofone.deny();
+            }
+            pedidoMicrofone = null;
+        }
+    }
+
+    @Override
     public void onBackPressed() {
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
@@ -261,12 +302,11 @@ public class MainActivity extends Activity {
     private void oferecerAtualizacao(String nomeNovo, String apkUrl) {
         String rotulo = nomeNovo.isEmpty() ? "nova" : nomeNovo;
         new AlertDialog.Builder(this)
-                .setTitle("Atualização do aplicativo")
-                .setMessage("Tem uma versão " + rotulo + " do aplicativo. "
-                        + "Quer baixar e instalar agora?")
-                .setPositiveButton("Atualizar agora",
+                .setTitle("Atualização disponível")
+                .setMessage("Tem uma atualização do jogo. Quer atualizar agora?")
+                .setPositiveButton("Atualizar",
                         (d, w) -> baixarEInstalar(apkUrl))
-                .setNegativeButton("Depois", null)
+                .setNegativeButton("Cancelar", null)
                 .show();
     }
 
@@ -344,8 +384,8 @@ public class MainActivity extends Activity {
                     .show();
             return;
         }
-        Uri uri = FileProvider.getUriForFile(
-                this, "br.kaua.goalball.fileprovider", arquivo);
+        Uri uri = Uri.parse(
+                "content://br.kaua.goalball.fileprovider/jogo-de-goalball.apk");
         Intent intent = new Intent(Intent.ACTION_VIEW);
         intent.setDataAndType(uri, "application/vnd.android.package-archive");
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
