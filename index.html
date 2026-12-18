@@ -384,6 +384,34 @@ document.addEventListener("touchend",e=>{
   }
   touchStart=null;
 },{passive:true});
+document.addEventListener("touchcancel",e=>{
+  // Toque cancelado pelo sistema não pode engolir arremesso/defesa.
+  if(!touchStart)return;
+  const x=touchStart.x; touchStart=null;
+  const zone=x<innerWidth/3?0:x>innerWidth*2/3?2:1;
+  if(match&&match.phase==="attack"){matchAttack(zone,1,1);return}
+  if(match&&match.phase==="defend"){matchDefend(zone);return}
+  if(onlineMatch)onlineTouch(x,0,0,0,0);
+},{passive:true});
+/* Anti-travamento 3: vigia de 1s destrava lance preso e fala parada. */
+let watchdogPhase="",watchdogSince=Date.now();
+setInterval(()=>{
+  try{
+    if("speechSynthesis" in window&&speechSynthesis.paused)speechSynthesis.resume();
+    const phase=match?("off:"+match.phase+":"+match.turn):onlineMatch?("on:"+onlineMatch.phase+":"+(onlineMatch.table?onlineMatch.table.eventSeq:0)):"";
+    if(phase!==watchdogPhase){watchdogPhase=phase;watchdogSince=Date.now();return}
+    if(!phase||Date.now()-watchdogSince<10000)return;
+    watchdogSince=Date.now();
+    if(match&&match.phase==="wait"&&!match.paused){speak("O lance travou e eu destravei. O jogo continua. "+scoreText(),false);nextTurn(match.nextMyAttack!==false)}
+    else if(match&&match.phase==="defend"&&!match.paused){resolveShot(false,match.defenseZone,match.oppForce,-1)}
+    else if(onlineMatch&&onlineMatch.host&&onlineMatch.table&&onlineMatch.table.phase==="defend"){onlineMatch.deadline=0;hostResolve(-1)}
+    else if(onlineMatch&&onlineMatch.host&&onlineMatch.table&&onlineMatch.table.phase==="attack"){
+      const atk=seatAt(onlineMatch.table,onlineMatch.table.attackerSeat??0);
+      if(atk&&(!atk.bot||!seatPlaysAlone(onlineMatch.table,onlineMatch.table.attackerSeat??0))){onlineMatch.attackDeadline=0;hostBotAttack(onlineMatch.table.attackerSeat??0,true)}
+    }
+    else if(onlineMatch&&onlineMatch.phase==="wait"&&typeof pollTable==="function"){pollInFlight=false;pollTable()}
+  }catch(e){}
+},1000);
 document.addEventListener("keydown",e=>{
   if(e.target.tagName==="INPUT")return;
   if(e.key==="ArrowDown"||e.key==="ArrowRight")moveSel(1);
