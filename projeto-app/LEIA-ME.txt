@@ -1,0 +1,20 @@
+Codigo do jogo de goalball do Kaua - versao dois mil e vinte e sete
+Gerado em 18 de dezembro de 2026.
+
+O que tem neste arquivo:
+- aplicativo/MainActivity.java - codigo principal do aplicativo Android (o jogo inteiro)
+- aplicativo/UpdateFileProvider.java - parte da atualizacao do aplicativo
+- aplicativo/AndroidManifest.xml - configuracao do aplicativo Android
+- aplicativo/ic_launcher.xml - icone do aplicativo
+- aplicativo/voice.html - chat de voz ao vivo dentro do aplicativo
+- site/template.html - codigo do jogo no site (iPhone)
+- site/build.py - monta a pagina do site
+- site/manifest.json - configuracao da pagina do site
+- firebase-rules.json - regras do banco do online
+
+O que foi tirado por seguranca:
+- A chave do Firebase foi apagada do codigo (onde estava a chave, ficou escrito CHAVE_REMOVIDA).
+- Nao vai senha, nao vai chave de assinatura (keystore) e nao vai a pasta de segredos.
+- Fotos dos atletas e sons nao vao neste arquivo, so o codigo.
+
+Foi criado pelo Kaua Mendes.
