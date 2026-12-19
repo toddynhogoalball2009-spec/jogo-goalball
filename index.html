@@ -681,7 +681,7 @@ function mainMenu(){
   match=null;onlineMatch=null;startInviteWatcher();
   const trophyDescription=trophyDescriptionSpoken?"":" Descrição da imagem do começo: um troféu dourado grande e brilhante, de duas alças, sobre uma base marrom. No meio da taça tem uma bola de goalball azul com pontinhos amarelos. Atrás do troféu há um círculo verde-escuro com brilho dourado, folhas verdes dos dois lados e estrelinhas amarelas ao redor.";
   trophyDescriptionSpoken=true;
-  showMenu("Menu principal",[
+  const mainOpts=[
     {label:"Jogar online",detail:"Conta com nome de usuário e senha, mesas de até seis jogadores e bot na sua mesa.",action:enterOnline},
     {label:"Jogar offline",detail:"Partida offline nas competições ou modo carreira offline com um atleta real, tudo sem internet.",action:offlineMenu},
     {label:"Desafio do dia",detail:"Um desafio novo por dia, com medalha e progresso salvo neste aparelho.",action:dailyChallengeMenu},
@@ -691,8 +691,54 @@ function mainMenu(){
     {label:"Escolher jogador ou jogar com meu nome",detail:"Escolher uma pessoa real do elenco para jogar como ela, ou jogar com seu nome.",action:chooseMode},
     {label:"Configurações",detail:"Vibração, volumes, velocidade da voz, sobre o jogo e voltar. Jogar com um ou com os três e o tempo ficam na mesa, na hora de jogar.",action:settingsMenu},
     {label:"Trocar jogador atual",detail:"Jogador atual: "+profile+".",action:editProfile},
-  ],"Menu principal. Jogar online. Deslize para passar pelas opções e toque duas vezes para escolher.");
+  ];
+  if(updateAvailable)mainOpts.unshift(updateMenuOption());
+  showMenu("Menu principal",mainOpts,"Menu principal. "+(updateAvailable?"Tem atualização nova do jogo. A primeira opção é Atualizar o jogo agora. ":"")+"Jogar online. Deslize para passar pelas opções e toque duas vezes para escolher.");
+  setTimeout(checkSiteUpdate,800);
 }
+/* Atualização do site sem fechar o aplicativo: quem deixa o app aberto
+   recebe aviso do narrador e a opção "Atualizar o jogo agora" no menu.
+   A versão carregada fica embutida aqui; versao-site.json no servidor diz
+   qual é a versão atual. Toda publicação nova sobe os dois números juntos
+   (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
+const SITE_VERSION="2026.12.19-1";
+let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
+function updateMenuOption(){
+  return {label:"Atualizar o jogo agora",detail:"Tem atualização nova do jogo. Toque para atualizar sem fechar o aplicativo. Sua conta, carreira e configurações ficam salvas.",action:applySiteUpdate};
+}
+function applySiteUpdate(){
+  speak("Atualizando o jogo. Um momento.");
+  const v=encodeURIComponent(updateAvailable||Date.now());
+  setTimeout(()=>{try{location.replace(location.pathname+"?v="+v+"&t="+Date.now())}catch(e){location.reload()}},600);
+}
+function announceSiteUpdate(){
+  if(!updateAvailable||updateAnnouncedFor===updateAvailable)return;
+  if(match||onlineMatch)return; // em partida não atrapalha: avisa ao voltar ao menu
+  updateAnnouncedFor=updateAvailable;
+  if(menu&&menu.title==="Menu principal"&&!menu.options.some(o=>o.label==="Atualizar o jogo agora")){
+    menu.options.unshift(updateMenuOption());sel=0;renderOpts();
+    try{const first=optsEl.querySelector("button.opt");if(first)first.focus({preventScroll:true})}catch(e){}
+  }
+  speak("Tem atualização nova do jogo. No menu principal, a primeira opção é Atualizar o jogo agora. Toque nela para atualizar sem fechar o aplicativo.",false);
+}
+async function checkSiteUpdate(){
+  if(updateCheckBusy||updateAvailable)return;
+  updateCheckBusy=true;
+  try{
+    const r=await fetch("versao-site.json?t="+Date.now(),{cache:"no-store"});
+    if(r.ok){
+      const j=await r.json();
+      if(j&&j.versao&&String(j.versao)!==SITE_VERSION){
+        updateAvailable=String(j.versao);
+        announceSiteUpdate();
+      }
+    }
+  }catch(e){/* sem internet ou arquivo ainda não publicado: tenta depois */}
+  updateCheckBusy=false;
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkSiteUpdate()});
+window.addEventListener("focus",checkSiteUpdate);
+setInterval(checkSiteUpdate,5*60*1000);
 function offlineMenu(){
   showMenu("Jogar offline",[
     {label:"Partida offline, competições",detail:"Escolha a competição e o time, masculinos e femininos na mesma lista, e jogue uma partida.",action:()=>chooseCompetition(false)},
