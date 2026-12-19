@@ -701,7 +701,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.19-1";
+const SITE_VERSION="2026.12.19-2";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Tem atualização nova do jogo. Toque para atualizar sem fechar o aplicativo. Sua conta, carreira e configurações ficam salvas.",action:applySiteUpdate};
@@ -3015,7 +3015,7 @@ const realSounds={
  gol:["sons/gol-torcida-limpo.mp3","sons/gol-brasileiro-1.mp3","sons/gol-brasileiro-2.mp3","sons/festa-torcida.mp3"],
  trave:["sons/trave-mais-1.mp3"],
  substituicao:["sons/substituicao-real-1.mp3"],
- timeOut:["sons/time-out-real-1.mp3","sons/time-out-brasileiro-1.mp3","sons/time-out-brasileiro-oficial.mp3","sons/time-out-mais-1.mp3","sons/time-out-mais-brasileiro.mp3","sons/time-out-mais-banco.mp3","sons/time-out-final-gol.mp3"]};
+ timeOut:["sons/time-out-real-1.mp3","sons/time-out-brasileiro-1.mp3","sons/time-out-brasileiro-oficial.mp3","sons/time-out-mais-1.mp3","sons/time-out-mais-brasileiro.mp3","sons/time-out-mais-banco.mp3"]};
 const realSoundIdx={};
 function playRealAt(list,idx,volume,durMs,rate){
   if(!list||!list.length)return null;
