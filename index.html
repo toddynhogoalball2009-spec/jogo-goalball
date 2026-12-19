@@ -1183,9 +1183,9 @@ function resolveShot(mine,zone,force,defZone){
     if((match.turn===6||match.turn===18)&&match.timeoutAt!==match.turn){
       match.timeoutAt=match.turn;
       const team=match.myScore<match.oppScore?match.my:match.oppScore<match.myScore?match.opp:(match.turn===6?match.opp:match.my);
-      try{playReal(realSounds.timeOut,.85*refereeVolumeFactor(),5500)}catch(e){}
+      try{playReal(realSounds.timeOut,.95*refereeVolumeFactor(),2200)}catch(e){}
       setTimeout(()=>speak("Tempo pedido pelo "+team.name+", do técnico "+team.coach+". A equipe se organiza na quadra e o jogo já continua.",false),900);
-      setTimeout(()=>{if(match&&!match.paused)nextTurn(nextMine)},6200);return}
+      setTimeout(()=>{if(match&&!match.paused)nextTurn(nextMine)},5200);return}
     nextTurn(nextMine)};setTimeout(goNext,goal?3900:2900);
 }
 function botPhrase(botScored){
@@ -2958,7 +2958,7 @@ const realSounds={
  arremesso:["sons/arremesso-real-1.mp3","sons/arremesso-real-2.mp3","sons/arremesso-real-3.mp3"],
  defesa:["sons/defesa-corpo-real.mp3"],
  atletas:["sons/atletas-chamando-real.mp3"],
- timeOut:["sons/time-out-real-1.mp3","sons/time-out-real-2.mp3"]};
+ timeOut:["sons/time-out-real-1.mp3"]};
 const realSoundIdx={};
 function playRealAt(list,idx,volume,durMs,rate){
   if(!list||!list.length)return null;
