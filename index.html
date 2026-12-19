@@ -572,16 +572,16 @@ function mainMenu(){
     {label:"Jogar online",detail:"Conta com nome de usuário e senha, mesas de até seis jogadores e bot na sua mesa.",action:enterOnline},
     {label:"Jogar offline",detail:"Partida offline nas competições ou modo carreira offline com um atleta real, tudo sem internet.",action:offlineMenu},
     {label:"Desafio do dia",detail:"Um desafio novo por dia, com medalha e progresso salvo neste aparelho.",action:dailyChallengeMenu},
-    {label:"Modo espectador narrado",detail:"Ativar ou desativar: ouvir uma partida narrada, sem jogar.",action:spectatorMenu},
+    {label:"Espectador online",detail:"Assistir partidas online reais acontecendo agora, com narração lance a lance, sem jogar. Se não houver partida ao vivo, o jogo avisa e dá para atualizar a lista.",action:spectatorMenu},
     {label:"Evento ao vivo",detail:"Na semana de campeonato de verdade, a transmissão aparece aqui dentro do jogo. Por enquanto, jogue o evento com os times da competição.",action:liveEventMenu},
-    {label:"Escolher jogador ou jogar com meu nome",action:chooseMode},
+    {label:"Escolher jogador ou jogar com meu nome",detail:"Na hora da partida, depois do time, você escolhe a pessoa real do elenco, com foto, ou joga com seu nome.",action:chooseMode},
     {label:"Configurações",detail:"Vibração, volumes, velocidade da voz, sobre o jogo e voltar. Jogar com um ou com os três e o tempo ficam na mesa, na hora de jogar.",action:settingsMenu},
     {label:"Trocar jogador atual",detail:"Jogador atual: "+profile+".",action:editProfile},
   ],"Menu principal. Jogar online. Deslize para passar pelas opções e toque duas vezes para escolher.");
 }
 function offlineMenu(){
   showMenu("Jogar offline",[
-    {label:"Partida offline, competições",detail:"Escolha a competição e o time, masculinos e femininos na mesma lista, e jogue uma partida.",action:()=>chooseCompetition(false)},
+    {label:"Partida offline, competições",detail:"Na hora da partida você escolhe competição, time e pessoa, masculinos e femininos na mesma lista.",action:()=>chooseCompetition(false)},
     {label:"Modo carreira offline",detail:"Escolha um atleta real e jogue a temporada offline, com fase de grupos e mata-mata da competição.",action:careerMenu},
     {label:"Voltar ao menu principal",action:mainMenu},
   ],"Jogar offline. Partida offline nas competições, ou modo carreira offline com um atleta real. Deslize para passar pelos botões e toque duas vezes para escolher.",mainMenu);
@@ -610,7 +610,7 @@ function aboutMenu(){
 function chooseMode(){
   showMenu("Modo",[
     {label:"Jogar com meu nome de usuário",action:()=>{mode=0;savePrefs();speak("Você joga com seu nome, "+profile+".");setTimeout(mainMenu,700)}},
-    {label:"Escolher jogador",detail:"Escolher uma pessoa real do elenco para jogar como ela.",action:()=>{mode=1;savePrefs();speak("Modo escolher jogador. Para começar, escolha Jogar offline ou Jogar online.");setTimeout(mainMenu,700)}},
+    {label:"Escolher jogador",detail:"Escolher uma pessoa real do elenco para jogar como ela, com foto. A escolha da pessoa aparece na hora da partida, depois do time, no offline e na mesa online.",action:()=>{mode=1;savePrefs();speak("Modo escolher jogador. Na hora da partida, depois de escolher o time, aparece a lista de pessoas do time, com foto. Escolha Jogar offline ou Jogar online.");setTimeout(mainMenu,700)}},
   ]);
 }
 function editProfile(){
@@ -649,7 +649,7 @@ function chooseTeam(online,after,joinTableData=null){
       // Avanço garantido depois do time (criar mesa no iPhone ficava parado
       // na tela do time): pessoa só quando esse modo está ligado; qualquer
       // falha nessa tela cai direto na próxima opção, nunca fica preso.
-      if(mode===1&&c.team.players.length){try{choosePerson(c.team,advance,()=>chooseTeam(online,after))}catch(e){advance()}}
+      if(c.team.players.length){try{choosePerson(c.team,advance,()=>chooseTeam(online,after))}catch(e){advance()}}
       else advance();
     }})).concat([{label:"Voltar",action:()=>chooseCompetition(online,after)}]),
     "Escolha seu time em "+DATA[compIdx].name+". "+choices[0].label+". Deslize para passar e toque duas vezes para escolher.",()=>chooseCompetition(online,after));
@@ -660,11 +660,14 @@ function chooseTeam(online,after,joinTableData=null){
 function choosePerson(team,after,back){
   const people=(team.players||[]).filter(Boolean);
   if(!people.length){ if(after)after(); return; }
-  showMenu("Pessoa do "+team.name,people.map(name=>({label:name,personName:name,
-    detail:"Jogar como "+name+", do "+team.name+".",
-    action:()=>{person=name;savePrefs();if(after)after()}}))
-    .concat([{label:"Voltar e trocar de time",action:back||mainMenu}]),
-    "Escolha uma pessoa real do "+team.name+". "+people[0]+". Deslize para passar e toque duas vezes para jogar como essa pessoa.",back||mainMenu);
+  const opts=[{label:"Jogar com meu nome: "+profile,detail:"Não jogar como uma pessoa do elenco; jogar com seu nome, no time "+team.name+".",
+    action:()=>{mode=0;person="";savePrefs();speak("Você joga com seu nome, "+profile+", no "+team.name+".");if(after)after()}}]
+    .concat(people.map(name=>({label:name,personName:name,
+    detail:"Jogar como "+name+", do "+team.name+". Foto da pessoa aparece nesta tela.",
+    action:()=>{mode=1;person=name;savePrefs();speak("Você joga como "+name+", do "+team.name+".");if(after)after()}})))
+    .concat([{label:"Voltar e trocar de time",action:back||mainMenu}]);
+  showMenu("Pessoa do "+team.name,opts,
+    "Time escolhido: "+team.name+". Agora escolha a pessoa: jogar com seu nome, "+profile+", ou uma pessoa real do "+team.name+", começando por "+people[0]+", com foto na tela. Deslize para passar e toque duas vezes para escolher.",back||mainMenu);
 }
 /* Mesa da partida (pedido de Kauã 17/12/2026 ~18:35): jogar com os três
    titulares ou só com um e o tempo ficam NA MESA, na hora de jogar, nunca nas
@@ -936,6 +939,7 @@ function renderOnlineMatchButtons(){
 /* Online: mesmo Firebase e mesmo esquema de mesa do Android.
    Mesa até 6 jogadores, 3 de cada lado; bot entra na mesa do jogador. */
 let fb={uid:"",token:"",refresh:"",user:""}, onlineMatch=null, pollTimer=null, presenceTimer=null, inviteTimer=null, voiceTimer=null;
+let pendingOnlinePurpose="";
 let profileTarget=null, pollInFlight=false, inviteInFlight=false;
 let friendUids=new Set(), inviteWatcherStarted=false, friendRequestInFlight=false;
 let pendingTableInvite=null, pendingFriendRequest=null, inviteReturnMenu=null, inviteReturnBack=null;
@@ -961,9 +965,11 @@ async function refreshToken(){
   if(r.code===200&&r.data.id_token){fb.token=r.data.id_token;fb.uid=r.data.user_id||fb.uid;if(r.data.refresh_token)fb.refresh=r.data.refresh_token;saveAccount();return true}
   return false;
 }
-function enterOnline(){
+function enterOnline(purpose=""){
+  pendingOnlinePurpose=purpose;
   const saved=store.get("online",null);
-  speak("Jogar online. Conta com nome de usuário e senha, mesas de até seis jogadores, meus amigos, chat com voz ao vivo ou texto e bot que você adiciona na sua mesa. Masculino ou feminino você escolhe já dentro da mesa, e Meus amigos também fica na área da mesa.");
+  speak(purpose==="spectator"?"Espectador online. Para assistir partidas online reais acontecendo agora, entre com sua conta do online. Depois do login, aparece a lista de partidas ao vivo."
+    :"Jogar online. Conta com nome de usuário e senha, mesas de até seis jogadores, meus amigos, chat com voz ao vivo ou texto e bot que você adiciona na sua mesa. Categoria, mesa aberta ou privada, time e pessoa você escolhe dentro da mesa, na hora da partida.");
   if(saved&&saved.refresh){fb={uid:saved.uid,token:"",refresh:saved.refresh,user:saved.user};
     speak("Entrando com sua conta "+spokenPerson(displayName(),fb.user)+". Aguarde um pouco.",false);
     refreshToken().then(ok=>ok?startOnline():authChoice());
@@ -973,8 +979,8 @@ function authChoice(){
   showMenu("Conta do online",[
     {label:"Criar conta nova",action:()=>authForm(true)},
     {label:"Entrar com minha conta",action:()=>authForm(false)},
-    {label:"Voltar",action:mainMenu},
-  ],"Conta do online. Criar conta nova. Deslize para passar e toque duas vezes para escolher.",mainMenu);
+    {label:"Voltar",action:()=>{pendingOnlinePurpose="";mainMenu()}},
+  ],"Conta do online. Criar conta nova. Deslize para passar e toque duas vezes para escolher.",()=>{pendingOnlinePurpose="";mainMenu()});
 }
 function authForm(create){
   menu=null;optsEl.innerHTML="";
@@ -1026,7 +1032,7 @@ let joiningViaInvite=false, tablesTimer=null, currentTableList=[];
 function seatSpoken(seat){
   if(!seat)return "lugar vazio";
   const name=seat.companion?(seat.displayName+", titular companheiro"):seat.bot?("Bot "+seat.displayName+", nível "+levels[seat.level??1]):spokenPerson(seat.displayName,seat.username);
-  return name+", time "+seat.team;
+  return name+(seat.team?", time "+seat.team:", time ainda não escolhido na mesa");
 }
 function tablePlayersSpoken(t){
   const out=[];
@@ -1038,7 +1044,7 @@ function tableSpoken(t){
   const mesaOpts=t.matchSolo!==undefined?(" Opções da mesa: "+(t.matchSolo?"jogar só com um de cada lado":"jogar com os três titulares de cada lado")+", tempo "+matchDurationLabel(t.matchDurationIndex??1)+"."):"";
   const vis=isTablePrivate(t)?"Mesa privada, não aparece na lista, só entra quem foi convidado. ":"Mesa aberta para todo mundo, aparece na lista. ";
   const base=(isTableOpen(t)?"Mesa aberta esperando. ":"Mesa ocupada. ")+vis+t.name+". "+t.competition+", categoria "+tableCategorySpoken(t)+". "+seatCount(t)+" de 6 jogadores. Quem está: "+tablePlayersSpoken(t)+"."+mesaOpts+" ";
-  if(isTableOpen(t))return base+"Toque duas vezes para entrar e escolher seu time.";
+  if(isTableOpen(t))return base+"Toque duas vezes para entrar. Time e pessoa você escolhe dentro da mesa, na hora da partida.";
   if(t.status==="playing")return base+"Jogando agora. Placar: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+", "+(t.half||1)+"º tempo. Toque duas vezes para assistir como espectador.";
   return base+"Mesa cheia ou fechada.";
 }
@@ -1067,7 +1073,9 @@ function startOnline(){
   startInviteWatcher();
   clearInterval(voiceTimer);voiceTimer=setInterval(syncLiveVoice,2000);
   clearInterval(chatTimer);chatTimer=setInterval(pollTextChat,4000);
-  lobbyCounts();onlineMenu();
+  lobbyCounts();
+  if(pendingOnlinePurpose==="spectator"){pendingOnlinePurpose="";fetchSpectatorTables()}
+  else onlineMenu();
 }
 async function lobbyCounts(){
   try{
@@ -1083,41 +1091,65 @@ function chooseOnlineCategory(purpose,inviteUid="",inviteUser=""){
   // Correção de Kauã: masculino/feminino só já dentro da mesa, não na hora
   // de entrar/criar a mesa. Entra primeiro, escolhe a categoria na mesa.
   if(purpose==="list"){fetchTables();return}
-  speak((purpose==="invite"?"Convidar "+inviteUser+". Criar sua mesa. ":"Criar mesa. ")+"Primeiro escolha a competição. Masculino ou feminino você escolhe depois, já dentro da mesa.");
-  chooseCompetition(true,t=>tableNameForm(t,inviteUid,inviteUser));
+  speak((purpose==="invite"?"Convidar "+inviteUser+". Criar sua mesa. ":"Criar mesa. ")+"Escolha só a competição da mesa. Categoria masculino ou feminino, mesa aberta ou privada, seu time e sua pessoa você escolhe dentro da mesa, na hora da partida, igual para quem criou e para quem entrar depois.");
+  chooseCompetition(true,()=>tableNameForm(null,inviteUid,inviteUser));
 }
 async function changeTableCategoryInsideMesa(){
   if(!onlineMatch||!onlineMatch.waiting){speak("Categoria masculino ou feminino se escolhe dentro da mesa. Crie ou entre numa mesa primeiro.");return}
   const t=onlineMatch.table;
   if(!onlineMatch.host){speak("Categoria desta mesa: "+tableCategorySpoken(t)+". Quem troca masculino ou feminino é quem criou a mesa, aqui dentro da mesa.");setTimeout(waitMenu,700);return}
-  if(seatCount(t)>1){speak("Já tem gente ou bot sentado nesta mesa, então a categoria fica "+tableCategorySpoken(t)+". Para trocar masculino ou feminino, escolha a categoria dentro da mesa antes de convidar ou adicionar bot.");setTimeout(waitMenu,700);return}
   category=tableCategoryPool(t)==="Feminino"?"Masculino":"Feminino";savePrefs();
-  const teams=pool();
-  const finish=async team=>{
-    const seatObj=makeSeat(0,0,fb.uid,fb.user,displayName(),team.name,mode===1?person:"");
-    t.category=category;t.hostTeam=team.name;t.hostPerson=mode===1?person:"";t.hostDisplayName=displayName();
-    t.seats=t.seats||{};t.seats["0"]=seatObj;
-    await http("PATCH",dbUrl("/tables/"+onlineMatch.id),{category,hostTeam:team.name,hostPerson:t.hostPerson,hostDisplayName:t.hostDisplayName,"seats/0":seatObj,updated:Date.now()}).catch(()=>{});
-    publishPresence();
-    speak("Pronto, dentro da mesa: categoria "+category.toLowerCase()+", seu time "+team.name+". Agora dá para convidar, adicionar bot ou esperar gente entrar.");
-    waitMenu();
-  };
-  showMenu("Time "+category.toLowerCase(),teams.map(team=>({label:team.name,detail:"Técnico "+team.coach+".",
-    action:()=>{
-      if(mode===1&&team.players.length){
-        showMenu("Pessoa do "+team.name,team.players.map(name=>({label:name,action:()=>{person=name;savePrefs();finish(team)}}))
-          .concat([{label:"Voltar para a mesa",action:()=>{category=tableCategoryPool(t);savePrefs();waitMenu()}}]),
-          "Dentro da mesa, categoria "+category.toLowerCase()+". Escolha uma pessoa real do "+team.name+".",waitMenu);
-      }else finish(team);
-    }})).concat([{label:"Voltar para a mesa",action:()=>{category=tableCategoryPool(t);savePrefs();speak("Categoria continua "+tableCategorySpoken(t)+". Você voltou para a mesa.");waitMenu()}}]),
-    "Dentro da mesa, categoria "+category.toLowerCase()+" escolhida. Agora escolha seu time "+category.toLowerCase()+" desta competição para a mesa ficar "+category.toLowerCase()+". "+(teams[0]?teams[0].name:"")+". Deslize para passar e toque duas vezes para escolher.",waitMenu);
+  t.category=category;t.hostTeam="";t.hostPerson="";t.guestTeam="";t.guestPerson="";
+  const patch={category,hostTeam:"",hostPerson:"",guestTeam:"",guestPerson:"",updated:Date.now()};
+  for(let i=0;i<6;i++){const st=seatAt(t,i);if(st){st.team="";if(!st.bot){st.person="";st.displayName=st.username===fb.user?profile:st.displayName}patch["seats/"+i]=st}}
+  await http("PATCH",dbUrl("/tables/"+onlineMatch.id),patch).catch(()=>{});
+  publishPresence();
+  speak("Pronto, dentro da mesa: categoria "+category.toLowerCase()+". Como a categoria trocou, todo mundo escolhe time e pessoa de novo aqui dentro da mesa, na hora da partida, sem vantagem para quem criou.");
+  waitMenu();
+}
+/* Time e pessoa dentro da mesa, na hora da partida (pedido de Todynho
+   19/12/2026): quem cria não trava time/pessoa antes; quem entra depois
+   escolhe nas mesmas condições, aqui dentro. */
+function chooseMyTeamInMesa(){
+  if(!onlineMatch||!onlineMatch.waiting||onlineMatch.spectator||onlineMatch.seat<0){speak("Time e pessoa se escolhem dentro da mesa, antes de começar a partida.");return}
+  const t=onlineMatch.table, side=onlineMatch.side;
+  const comp=DATA[Math.max(0,Math.min(DATA.length-1,t.competitionIndex||0))];
+  const teams=tableCategoryPool(t)==="Feminino"?comp.fem:comp.masc;
+  const sideTeam=side===0?t.hostTeam:t.guestTeam;
+  const otherHuman=[0,1,2].some(k=>{const st=seatAt(t,side*3+k);return st&&!st.bot&&st.uid!==fb.uid});
+  const choices=(sideTeam&&otherHuman)?teams.filter(x=>x.name===sideTeam):teams;
+  showMenu("Meu time na mesa",choices.map(team=>({label:team.name,detail:"Técnico "+team.coach+". Depois do time, você escolhe a pessoa, com foto, ou joga com seu nome.",
+    action:()=>choosePerson(team,()=>saveMyTeamPersonInMesa(team),chooseMyTeamInMesa)}))
+    .concat([{label:"Voltar para a mesa",action:waitMenu}]),
+    "Dentro da mesa, categoria "+tableCategorySpoken(t)+", competição "+comp.name+". Que time você quer? "+(choices[0]?choices[0].name:"")+". Depois do time, escolha a pessoa. Quem criou e quem entrou escolhem aqui dentro, na hora da partida.",
+    waitMenu);
+}
+async function saveMyTeamPersonInMesa(team){
+  if(!onlineMatch)return;
+  const t=onlineMatch.table, seat=onlineMatch.seat, side=onlineMatch.side;
+  const myPerson=mode===1?person:"", myDisplay=mode===1&&person?person:profile;
+  t.seats=t.seats||{};
+  const patch={updated:Date.now()};
+  const mine=seatAt(t,seat)||makeSeat(seat,side,fb.uid,fb.user,myDisplay,team.name,myPerson);
+  Object.assign(mine,{team:team.name,person:myPerson,displayName:myDisplay,username:fb.user,uid:fb.uid,bot:false});
+  t.seats[String(seat)]=mine;patch["seats/"+seat]=mine;
+  for(let i=side*3;i<side*3+3;i++){const st=seatAt(t,i);if(st&&st.bot){st.team=team.name;patch["seats/"+i]=st}}
+  if(side===0){t.hostTeam=team.name;patch.hostTeam=team.name;
+    if(seat===0){t.hostPerson=myPerson;t.hostDisplayName=myDisplay;patch.hostPerson=myPerson;patch.hostDisplayName=myDisplay}}
+  else{t.guestTeam=team.name;patch.guestTeam=team.name;
+    if(seat===3||!t.guestUid||t.guestUid===fb.uid){t.guestPerson=myPerson;t.guestDisplayName=myDisplay;patch.guestPerson=myPerson;patch.guestDisplayName=myDisplay}}
+  await http("PATCH",dbUrl("/tables/"+onlineMatch.id),patch).catch(()=>{});
+  publishPresence();publishProfile();
+  speak("Pronto, dentro da mesa: seu time é "+team.name+(myPerson?", e você joga como "+myPerson:", e você joga com seu nome, "+profile)+".");
+  waitMenu();
 }
 let onlineHistoryVisible=false,onlineHistoryMessages=[];
 function onlineMenu(){
   chatScopeActive="";onlineMatch=null;clearInterval(pollTimer);
   const opts=[
     {label:"Criar mesa",action:()=>chooseOnlineCategory("create")},
-    {label:"Entrar em uma mesa",detail:"Todas as mesas abertas, masculinas e femininas, falando aberta ou ocupada, quantos de seis e quem está. Mesa privada de outra pessoa não aparece.",action:()=>fetchTables()},
+    {label:"Entrar em uma mesa",detail:"Todas as mesas abertas, masculinas e femininas, falando aberta ou ocupada, quantos de seis e quem está. Mesa privada de outra pessoa não aparece. Time e pessoa você escolhe dentro da mesa.",action:()=>fetchTables()},
+    {label:"Espectador online: assistir partida ao vivo",detail:"Partidas online reais acontecendo agora, com narração lance a lance e placar falado.",action:()=>fetchSpectatorTables()},
     {label:"Jogadores conectados",action:fetchPlayers},
     {label:"Ranking dos jogadores",detail:"Vitórias, gols e defesas de quem joga online.",action:fetchRanking},
     {label:"Meus amigos",action:fetchFriends},
@@ -1592,14 +1624,14 @@ function makeSeat(seat,side,uid,username,display,team,personName,bot=false,level
 function tableNameForm(team,inviteUid="",inviteUser=""){
   const defaultName="Mesa de "+(fb.user||profile||"jogador");
   showMenu("Nome da mesa",[
-    {label:"Continuar com o nome "+defaultName,detail:"Avança para mesa aberta ou mesa privada. Seu time: "+team.name+", categoria "+category+".",
-      action:()=>tableVisibilityMenu(defaultName,team,inviteUid,inviteUser)},
+    {label:"Criar a mesa com o nome "+defaultName,detail:"A mesa nasce aberta para todo mundo. Dentro da mesa você escolhe categoria, aberta ou privada, seu time e sua pessoa.",
+      action:()=>createTable(defaultName,null,inviteUid,inviteUser,false)},
     {label:"Escolher outro nome da mesa",detail:"Abre o teclado para escrever outro nome.",
-      action:()=>tableNameEditForm(team,inviteUid,inviteUser,defaultName)},
-    {label:"Voltar e trocar de time",action:()=>chooseTeam(true,t=>tableNameForm(t,inviteUid,inviteUser))},
+      action:()=>tableNameEditForm(null,inviteUid,inviteUser,defaultName)},
+    {label:"Voltar e trocar a competição",action:()=>chooseCompetition(true,()=>tableNameForm(null,inviteUid,inviteUser))},
     {label:"Voltar ao menu do online",action:onlineMenu},
-  ],"Time escolhido: "+team.name+", categoria "+category+". Próxima opção: nome da mesa. Continuar com o nome "+defaultName+". Deslize para passar e toque duas vezes para avançar para mesa aberta ou mesa privada. Também dá para escolher outro nome da mesa.",
-  ()=>chooseTeam(true,t=>tableNameForm(t,inviteUid,inviteUser)));
+  ],"Competição da mesa: "+DATA[compIdx].name+". Criar a mesa com o nome "+defaultName+". Categoria, mesa aberta ou privada, time e pessoa ficam para dentro da mesa, na hora da partida. Deslize para passar e toque duas vezes para escolher.",
+  ()=>chooseCompetition(true,()=>tableNameForm(null,inviteUid,inviteUser)));
 }
 function tableNameEditForm(team,inviteUid="",inviteUser="",defaultName=""){
   menu=null;optsEl.innerHTML="";
@@ -1607,39 +1639,29 @@ function tableNameEditForm(team,inviteUid="",inviteUser="",defaultName=""){
   f.innerHTML='<label for="tn">Nome da mesa</label><input id="tn" type="text" enterkeyhint="done" autocomplete="off" value="">'+
    '<button class="opt" type="submit">Continuar com esse nome</button><button class="opt" type="button" id="back">Voltar</button>';
   optsEl.appendChild(f);const inp=f.querySelector("#tn");inp.value=defaultName||("Mesa de "+fb.user);
-  speak("Escreva o nome da mesa no teclado normal e confirme em Continuar com esse nome. Seu time: "+team.name+", categoria "+category+".");
+  speak("Escreva o nome da mesa no teclado normal e confirme em Continuar com esse nome. Categoria, time e pessoa você escolhe dentro da mesa.");
   try{inp.focus({preventScroll:true});inp.select()}catch(e){}
   let advanced=false;
   const advance=()=>{if(advanced)return;const name=inp.value.trim();
     if(name.length<3||!cleanName(name)){speak("Nome da mesa muito curto ou não pode ser usado.");return}
-    advanced=true;tableVisibilityMenu(name,team,inviteUid,inviteUser)};
+    advanced=true;createTable(name,null,inviteUid,inviteUser,false)};
   f.querySelector("#back").onclick=()=>tableNameForm(team,inviteUid,inviteUser);
   f.onsubmit=e=>{e.preventDefault();advance()};
   f.querySelector('button[type="submit"]').onclick=e=>{e.preventDefault();advance()};
 }
-function tableVisibilityMenu(name,team,inviteUid="",inviteUser=""){
-  showMenu("Mesa aberta ou mesa privada?",[
-    {label:"Mesa aberta para todo mundo",detail:"Aparece na lista Entrar em uma mesa, para qualquer pessoa entrar.",
-      action:()=>createTable(name,team,inviteUid,inviteUser,false)},
-    {label:"Mesa privada, só entra quem você convidar",detail:"Não aparece na lista. Só entra quem você convidar.",
-      action:()=>createTable(name,team,inviteUid,inviteUser,true)},
-    {label:"Voltar",action:()=>tableNameForm(team,inviteUid,inviteUser)},
-  ],"Mesa aberta ou mesa privada? Mesa aberta para todo mundo aparece na lista Entrar em uma mesa, para qualquer pessoa entrar. Mesa privada não aparece na lista: só entra quem você convidar. O padrão é mesa aberta para todo mundo. Deslize para passar e toque duas vezes para escolher.",
-  ()=>tableNameForm(team,inviteUid,inviteUser));
-}
 async function createTable(name,team,inviteUid="",inviteUser="",privateTable=false){
   const id=fb.uid.slice(0,8)+"-"+Date.now();
   const table={name,category,competition:DATA[compIdx].name,competitionIndex:compIdx,
-    hostUid:fb.uid,hostUser:fb.user,hostDisplayName:displayName(),hostTeam:team.name,hostPerson:mode===1?person:"",hostMode:mode,
+    hostUid:fb.uid,hostUser:fb.user,hostDisplayName:profile,hostTeam:"",hostPerson:"",hostMode:0,
     guestUid:"",guestUser:"",guestDisplayName:"",guestTeam:"",guestPerson:"",status:"waiting",matchSolo:false,matchDurationIndex,
     visibility:privateTable?"private":"public",privateTable:!!privateTable,
     scoreHost:0,scoreGuest:0,turn:0,half:1,eventSeq:0,maxPlayers:6,playerCount:1,created:Date.now(),updated:Date.now(),
-    seats:{"0":makeSeat(0,0,fb.uid,fb.user,displayName(),team.name,mode===1?person:"")}};
+    seats:{"0":makeSeat(0,0,fb.uid,fb.user,profile,"","")}};
   const r=await http("PUT",dbUrl("/tables/"+id),table).catch(()=>({code:0}));
   if(r.code<200||r.code>=300){speak("Não consegui criar a mesa. Confira a internet e tente de novo.");setTimeout(onlineMenu,900);return}
   onlineMatch={id,table:{...table,id},host:true,spectator:false,waiting:true,seat:0,side:0,phase:"wait",lastEvent:-1,lastActions:{},actionSeq:0,deadline:0,attackDeadline:0};
   publishPresence();
-  speak((privateTable?"Mesa privada criada: ":"Mesa aberta criada: ")+name+", "+table.competition+", categoria "+category+", seu time "+team.name+". "+(privateTable?"Ela não aparece na lista Entrar em uma mesa: só entra quem você convidar. Na tela da mesa você pode deixar aberta para todo mundo quando quiser.":"Ela aparece na lista Entrar em uma mesa para todo mundo. Na tela da mesa você pode deixar privada quando quiser.")+" Na sua mesa, as opções ficam aqui: categoria masculino ou feminino, Meus amigos, jogar com os três titulares do seu time ou só com um, o tempo da partida e mesa aberta ou privada. Agora está escolhido jogar com os três titulares, tempo "+matchDurationLabel()+". Você pode esperar pessoas, convidar, usar o chat da mesa por voz ao vivo ou texto, ou adicionar bot à sua mesa. Quando tiver alguém ou bot do outro lado, escolha Começar partida.");
+  speak("Mesa criada: "+name+", "+table.competition+". Ela nasceu aberta para todo mundo. Agora, dentro da mesa, escolha a categoria masculino ou feminino, se a mesa fica aberta ou privada, seu time e sua pessoa. Quem entrar depois escolhe time e pessoa aqui dentro também, na hora da partida, sem desvantagem. Também ficam na mesa: jogar com os três titulares ou só com um, e o tempo da partida. Quando tiver alguém ou bot do outro lado e os times estiverem escolhidos, escolha Começar partida.");
   if(inviteUid)sendInvite(inviteUid,inviteUser);
   waitMenu();startPolling();
 }
@@ -1681,6 +1703,10 @@ function waitMenu(){
     opts.push({label:"Adicionar bot à minha mesa",action:botCategoryMenu});
     opts.push({label:"Convidar jogador conectado",action:fetchPlayers});
   }
+  const mySeat=seatAt(onlineMatch.table,onlineMatch.seat);
+  opts.push({label:"Escolher meu time e minha pessoa"+(mySeat&&mySeat.team?": agora "+mySeat.team+(mySeat.person?", como "+mySeat.person:", com meu nome"):""),
+    detail:"Time e pessoa se escolhem aqui dentro da mesa, na hora da partida, igual para quem criou e para quem entrou depois. Depois do time, a lista de pessoas com foto, ou jogar com seu nome.",
+    action:chooseMyTeamInMesa});
   opts.push({label:"Categoria da mesa: "+tableCategorySpoken(onlineMatch.table)+(onlineMatch.host?". Toque para trocar masculino ou feminino aqui dentro da mesa":". Quem troca é quem criou a mesa"),
     detail:"Masculino ou feminino se escolhe já dentro da mesa, não na hora de entrar.",
     action:changeTableCategoryInsideMesa});
@@ -1752,7 +1778,8 @@ async function addBotsToTable(cat,theme,names,mode,name,level){
   let guestTeam=t.guestTeam;
   const patch={playerCount:seatCount(t)+toAdd.length,updated:Date.now()};
   if(!guestTeam&&seatsToUse.some(seat=>seat>=3)){
-    const opp=pool().find(x=>x.name!==t.hostTeam);
+    const comp=DATA[Math.max(0,Math.min(DATA.length-1,t.competitionIndex||0))];
+    const opp=(tableCategoryPool(t)==="Feminino"?comp.fem:comp.masc).find(x=>x.name!==t.hostTeam);
     guestTeam=opp?opp.name:"Time do bot";
     patch.guestTeam=guestTeam;patch.guestUser="bot";patch.guestDisplayName=toAdd[0];
   }
@@ -1862,8 +1889,8 @@ async function fetchTables(silent=false){
 function joinFlow(t,viaInvite=false){
   joiningViaInvite=!!viaInvite;
   category=tableCategoryPool(t);compIdx=Math.max(0,Math.min(DATA.length-1,t.competitionIndex||0));savePrefs();
-  speak("Mesa aberta "+t.name+", categoria "+tableCategorySpoken(t)+". Escolha seu time. Se escolher o time de quem criou, você joga no mesmo lado; outro time joga contra.");
-  chooseTeam(true,team=>joinTable(t,team),t);
+  speak("Entrando na mesa aberta "+t.name+", categoria "+tableCategorySpoken(t)+". Time e pessoa você escolhe dentro da mesa, na hora da partida, igual a quem criou.");
+  joinTable(t,null);
 }
 async function joinTable(t,team){
   const fresh=await http("GET",dbUrl("/tables/"+t.id)).catch(()=>({data:null}));
@@ -1871,25 +1898,66 @@ async function joinTable(t,team){
   if(table&&isTablePrivate(table)&&!joiningViaInvite&&table.hostUid!==fb.uid){joiningViaInvite=false;speak("Essa mesa é privada. Ela não aparece na lista e só entra quem foi convidado pelo dono da mesa.");setTimeout(onlineMenu,900);return}
   if(!table||!isTableOpen(table)){joiningViaInvite=false;speak("Essa mesa encheu, começou ou fechou. Escolha outra mesa aberta.");setTimeout(onlineMenu,900);return}
   category=tableCategoryPool(table);
-  const side=team.name===table.hostTeam?0:1;
-  if(side===1&&table.guestTeam&&team.name!==table.guestTeam){
-    speak("O time do outro lado já é "+table.guestTeam+". Escolha "+table.hostTeam+" para jogar junto ou "+table.guestTeam+" para jogar contra.");
-    chooseTeam(true,x=>joinTable(table,x),table);return;
-  }
-  const seat=firstEmptySeat(table,side);
-  if(seat<0){speak("Esse lado da mesa já tem três jogadores. Escolha o outro time ou outra mesa.");chooseTeam(true,x=>joinTable(table,x),table);return}
-  const seatObj=makeSeat(seat,side,fb.uid,fb.user,displayName(),team.name,mode===1?person:"");
+  // Lado com menos gente sentada; time/pessoa só dentro da mesa.
+  let side=sideSeatCount(table,1)<=sideSeatCount(table,0)?1:0;
+  let seat=firstEmptySeat(table,side);
+  if(seat<0){side=1-side;seat=firstEmptySeat(table,side)}
+  if(seat<0){speak("Essa mesa já tem seis jogadores. Escolha outra mesa.");onlineMenu();return}
+  const seatObj=makeSeat(seat,side,fb.uid,fb.user,profile,"","");
   const patch={playerCount:seatCount(table)+1,updated:Date.now()};
   patch["seats/"+seat]=seatObj;
-  if(side===1&&!table.guestTeam)Object.assign(patch,{guestUid:fb.uid,guestUser:fb.user,guestDisplayName:displayName(),guestTeam:team.name,guestPerson:mode===1?person:"",guestMode:mode});
+  if(side===1&&!table.guestUid)Object.assign(patch,{guestUid:fb.uid,guestUser:fb.user,guestDisplayName:profile,guestTeam:"",guestPerson:"",guestMode:0});
   const r=await http("PATCH",dbUrl("/tables/"+table.id),patch).catch(()=>({code:0}));
   if(r.code<200||r.code>=300){speak("Não consegui entrar nessa mesa. Ela pode ter enchido ou fechado.");setTimeout(onlineMenu,900);return}
   table.seats=table.seats||{};table.seats[String(seat)]=seatObj;
-  if(side===1&&!table.guestTeam){table.guestUid=fb.uid;table.guestUser=fb.user;table.guestDisplayName=displayName();table.guestTeam=team.name}
+  if(side===1&&!table.guestUid){table.guestUid=fb.uid;table.guestUser=fb.user;table.guestDisplayName=profile}
   onlineMatch={id:table.id,table,host:false,spectator:false,waiting:true,seat,side,phase:"wait",lastEvent:-1,lastActions:{},actionSeq:0,deadline:0,attackDeadline:0};
   publishPresence();
-  speak("Você entrou na mesa aberta com o time "+team.name+", lado "+(side===0?"um":"dois")+", lugar "+(seat%3+1)+" de três. Esperando o dono da mesa começar. Aqui dentro da mesa tem Meus amigos, categoria da mesa e a voz ao vivo da mesa.");
+  speak("Você entrou na mesa aberta, lado "+(side===0?"um":"dois")+", lugar "+(seat%3+1)+" de três. Agora, dentro da mesa, escolha seu time e sua pessoa, na hora da partida. Quem criou escolhe aqui dentro também, sem vantagem.");
   waitMenu();startPolling();
+}
+/* Espectador online de verdade (pedido de Todynho 19/12/2026): lista as
+   mesas públicas com partida acontecendo agora no Firebase e entra para
+   assistir lance a lance pelo mesmo fluxo de eventos da mesa. Sem partida
+   ao vivo, diz isso claramente e oferece atualizar — nunca simulação
+   disfarçada de online. */
+let spectatorTablesTimer=null,currentSpectatorList=[];
+function spectatorListOptions(tables){
+  if(!tables.length)return[
+    {label:"Nenhuma partida online ao vivo agora. Toque para atualizar a lista",
+     detail:"Quando alguém estiver jogando online numa mesa aberta, a partida aparece aqui para assistir. Mesa privada de outra pessoa não aparece.",
+     action:()=>fetchSpectatorTables()},
+    {label:"Voltar ao menu do online",action:onlineMenu}];
+  return tables.map(t=>({label:"Ao vivo: "+t.name+" — "+(t.hostTeam||"lado um")+" "+(t.scoreHost||0)+" x "+(t.scoreGuest||0)+" "+(t.guestTeam||"lado dois"),
+    detail:tableSpoken(t),action:()=>spectate(t)}))
+    .concat([{label:"Atualizar a lista de partidas ao vivo",action:()=>fetchSpectatorTables()},
+             {label:"Voltar ao menu do online",action:onlineMenu}]);
+}
+async function fetchSpectatorTables(silent=false){
+  if(!fb.uid||!fb.token){enterOnline("spectator");return}
+  if(!silent)speak("Espectador online. Buscando partidas online reais acontecendo agora.");
+  const r=await http("GET",dbUrl("/tables")).catch(()=>({data:null}));
+  const now=Date.now();
+  const tables=Object.entries(r.data||{}).map(([id,t])=>({...t,id}))
+    .filter(t=>t.status==="playing"&&now-Math.max(t.updated||0,t.created||0)<1800000&&canSeeTableInList(t))
+    .sort((a,b)=>(b.updated||0)-(a.updated||0));
+  if(silent){
+    if(!menu||menu.title!=="Espectador online")return;
+    const oldIds=new Set(currentSpectatorList.map(t=>t.id));
+    const fresh=tables.filter(t=>!oldIds.has(t.id));
+    const oldSig=currentSpectatorList.map(tableSpoken).join("|"),newSig=tables.map(tableSpoken).join("|");
+    currentSpectatorList=tables;
+    if(oldSig!==newSig){menu.options=spectatorListOptions(tables);sel=0;renderOpts()}
+    if(fresh.length)speak("Partida online ao vivo na lista: "+tableSpoken(fresh[0]));
+    return;
+  }
+  currentSpectatorList=tables;
+  clearInterval(spectatorTablesTimer);
+  spectatorTablesTimer=setInterval(()=>{if(menu&&menu.title==="Espectador online")fetchSpectatorTables(true);else clearInterval(spectatorTablesTimer)},5000);
+  showMenu("Espectador online",spectatorListOptions(tables),
+    tables.length?tables.length+(tables.length===1?" partida online ao vivo agora. ":" partidas online ao vivo agora. ")+tableSpoken(tables[0])+" Deslize para passar e toque duas vezes para assistir."
+      :"Espectador online. Nenhuma partida online ao vivo agora. Quando alguém estiver jogando numa mesa aberta, a partida aparece aqui sozinha, sem precisar sair e entrar. Toque para atualizar a lista ou volte ao menu do online.",
+    onlineMenu);
 }
 function spectate(t){
   if(isTablePrivate(t)&&t.hostUid!==fb.uid){speak("Essa mesa é privada. Só entra ou assiste quem foi convidado pelo dono da mesa.");setTimeout(onlineMenu,900);return}
@@ -2115,6 +2183,10 @@ async function startTableMatch(){
   const t=m.table;
   if(!sideHasPlayer(t,0)||!sideHasPlayer(t,1)){
     speak("Ainda falta alguém ou um bot do outro lado. Convide um jogador ou adicione bot à sua mesa.");waitMenu();return;
+  }
+  if(!t.hostTeam||!t.guestTeam){
+    speak("Antes de começar, cada lado escolhe o time e a pessoa aqui dentro da mesa, na hora da partida. Falta escolher o time do lado "+(!t.hostTeam?"um":"dois")+". Toque em Escolher meu time e minha pessoa, e peça para quem está do outro lado escolher também.");
+    waitMenu();return;
   }
   if(!(await prepareTableMesa()))return;
   showReaderNotice(async()=>{
@@ -2681,12 +2753,15 @@ function finishHooks(m){const id=todayChallenge().id;
 /* 5) Modo espectador narrado, com ativar e desativar */
 let spectatorOn=false,spectatorTimer=null,spectatorState=null;
 function spectatorMenu(){
-  showMenu("Modo espectador narrado",[
-   {label:spectatorOn?"Desativar o modo espectador":"Ativar o modo espectador narrado",
-    detail:spectatorOn?"Parar de assistir e voltar aos menus.":"Ouvir uma partida narrada lance a lance, sem jogar, igual transmissão.",
+  showMenu("Espectador online",[
+   {label:"Assistir partida online ao vivo",
+    detail:"Partidas online reais acontecendo agora, com narração lance a lance, placar falado e sons da quadra. Se não houver partida ao vivo, o jogo avisa e dá para atualizar a lista.",
+    action:()=>{if(fb.uid&&fb.token)fetchSpectatorTables();else enterOnline("spectator")}},
+   {label:spectatorOn?"Desativar o espectador simulado":"Espectador simulado, treino sem internet",
+    detail:spectatorOn?"Parar a simulação e voltar aos menus.":"Partida inventada pelo jogo, narrada lance a lance, só para treinar o ouvido. Não é partida online de verdade.",
     action:()=>{if(spectatorOn)stopSpectator();else startSpectator()}},
    {label:"Voltar ao menu principal",action:mainMenu}],
-  "Modo espectador narrado. "+(spectatorOn?"Ele está ativado agora. Toque para desativar.":"Ele está desativado. Toque para ativar e ouvir uma partida narrada."),mainMenu)}
+  "Espectador online. Assistir partida online ao vivo, de verdade, igual transmissão. Também tem o espectador simulado, treino sem internet, que não é online. Deslize para passar e toque duas vezes para escolher.",mainMenu)}
 function startSpectator(){
   const teams=pool();if(teams.length<2){speak("Sem times suficientes para assistir nesta competição.");return}
   const a=teams[Math.floor(Math.random()*teams.length)];
@@ -2694,9 +2769,9 @@ function startSpectator(){
   spectatorOn=true;
   spectatorState={a,b,scoreA:0,scoreB:0,turn:0,attackA:Math.random()<.5};
   menu=null;optsEl.innerHTML="";
-  const off=document.createElement("button");off.className="opt";off.textContent="Desativar o modo espectador e sair";
+  const off=document.createElement("button");off.className="opt";off.textContent="Desativar o espectador simulado e sair";
   off.onclick=()=>stopSpectator();optsEl.appendChild(off);off.focus();
-  speak("Modo espectador ativado. Transmissão narrada do "+DATA[compIdx].name+": "+a.name+" contra "+b.name+". "+climateName()+". Para sair, toque em Desativar o modo espectador.");
+  speak("Espectador simulado ativado, treino sem internet, não é partida online. Partida narrada do "+DATA[compIdx].name+": "+a.name+" contra "+b.name+". "+climateName()+". Para sair, toque em Desativar o modo espectador.");
   playClean(cleanSounds.bola,.55*ballVolumeFactor());
   spectatorTimer=setInterval(spectatorPlay,6500);
   setTimeout(spectatorPlay,3500)}
@@ -2723,7 +2798,7 @@ function spectatorPlay(){if(!spectatorOn||!spectatorState)return;
       setTimeout(stopSpectator,4000)}
   },2200)}
 function stopSpectator(){spectatorOn=false;clearInterval(spectatorTimer);spectatorTimer=null;spectatorState=null;
-  speak("Modo espectador desativado.");setTimeout(mainMenu,700)}
+  speak("Espectador simulado desativado.");setTimeout(mainMenu,700)}
 
 /* 6) Evento ao vivo (pedido de Todynho em 18/12/2026).
    Para atualizar quando houver campeonato de verdade, troque só este objeto:
@@ -2853,7 +2928,7 @@ function liveEventChooseTeam(){
   showMenu("Evento ao vivo: seu time",choices.map(c=>({label:c.label,detail:"Técnico "+c.team.coach+". Jogar o evento com o "+c.team.name+".",
     action:()=>{category=c.cat;savePrefs();pendingEventMatch=true;
       const advance=()=>openTableOptions(c.team,liveEventMenu);
-      if(mode===1&&c.team.players.length){try{choosePerson(c.team,advance,liveEventChooseTeam)}catch(e){advance()}}
+      if(c.team.players.length){try{choosePerson(c.team,advance,liveEventChooseTeam)}catch(e){advance()}}
       else advance();}}))
     .concat([{label:"Voltar ao Evento ao vivo",action:liveEventMenu}]),
    "Jogar o evento do "+liveEvent.competition+". Escolha seu time. "+choices[0].label+". Deslize para passar e toque duas vezes para escolher.",liveEventMenu)}
