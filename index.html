@@ -311,6 +311,18 @@ function stopLiveEventExplanation(updateStatus=false){
   return true;
 }
 let speechQueue=[],speechSpeaking=false,speechStartedAt=0,speechWatchdog=null,currentSpeechItem=null,speechGen=0,pendingSpeech=null;
+/* Contra-ataque (pedido do Todynho 19/12): defendeu, a janela de
+   contra-ataque abre na hora e o narradorzinho fica CALADO durante ela
+   (sem anunciar defesa, turno nem play por cima). Só volta a falar
+   depois que o lance do contra-ataque é resolvido. Sem contra-ataque,
+   fala normal. */
+let narratorSilentCounter=false;
+function silenceNarratorForCounter(){
+  narratorSilentCounter=true;
+  speechGen++;speechQueue=[];pendingSpeech=null;
+  speechSpeaking=false;currentSpeechItem=null;clearInterval(speechWatchdog);
+  try{if("speechSynthesis" in window)speechSynthesis.cancel()}catch(e){}
+}
 function speechChunks(text){
   // Android/WebView: fala muito longa numa utterance só pode sumir ou
   // travar a fila inteira (narrador "mudo" na partida). Quebra em frases.
@@ -381,6 +393,7 @@ function pumpSpeech(){
 }
 function speak(text,interrupt=true,volume=1,hooks=null){
   text=appText(text);
+  if(narratorSilentCounter){statusEl.textContent=text;return} // contra-ataque: narrador calado, só o texto na tela
   if(!hooks?.liveEventExplanation)stopLiveEventExplanation();
   statusEl.textContent=text;
   if(typeof duckMusicForSpeech==="function")duckMusicForSpeech(text);
@@ -816,7 +829,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.19-9";
+const SITE_VERSION="2026.12.19-10";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Tem atualização nova do jogo. Toque para atualizar sem fechar o aplicativo. Sua conta, carreira e configurações ficam salvas.",action:applySiteUpdate};
@@ -1182,7 +1195,7 @@ function startOfflineNow(myTeam,bot=null){
   const myBench=solo?[]:myCandidates.filter(x=>!myPlayers.includes(x));
   const oppBench=solo?[]:opp.players.filter(x=>!oppPlayers.includes(x));
   match={my:myTeam,opp,myScore:0,oppScore:0,turn:0,half:1,phase:"intro",bot,solo,myPlayers,oppPlayers,myBench,oppBench,myRot:0,oppRot:0,
-    ai:bot? [0.34,0.54,0.74][bot.level] : 0.52, defenseZone:1, defensePos:4, counter:false, career:pendingCareerMatch,event:pendingEventMatch}; pendingCareerMatch=false; pendingEventMatch=false;
+    ai:bot? [0.34,0.54,0.74][bot.level] : 0.52, defenseZone:1, defensePos:4, counter:false, counterActive:false, career:pendingCareerMatch,event:pendingEventMatch}; pendingCareerMatch=false; pendingEventMatch=false;
   menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>';
   $("#pause").onclick=pauseMenu;
   const who=mode===1&&person?(" Você joga como "+person+"."):"";
@@ -1198,7 +1211,7 @@ function scheduleClockTimeout(ms){
   const m=match;clearTimeout(match.clockTimer);
   match.clockTimer=setTimeout(()=>{if(match!==m||match.paused||match.phase==="finished")return;
     if(matchHalves()===2&&match.clockHalf===1&&!match.intervalAnnounced){
-      match.intervalAnnounced=true;match.clockHalf=2;match.half=2;match.inInterval=true;
+      narratorSilentCounter=false;match.counter=false;match.counterActive=false;match.intervalAnnounced=true;match.clockHalf=2;match.half=2;match.inInterval=true;
       whistle(2);noise(1.5,.3*crowdVolumeFactor());
       queueSpeak("Fim do primeiro tempo. Intervalo entre os tempos. "+scoreText()+" Troca de lado das equipes. Mesa de controle confirma o placar.");
       refereeCommand("Equipment check.",refereeClips.equipmentCheck);
@@ -1263,12 +1276,42 @@ function nextTurn(myAttack){
   if(match.inInterval){setTimeout(()=>nextTurn(myAttack),600);return}
   // Sequência de verdade: narrador avisa, árbitro pede silêncio, apita,
   // fala play, e só depois o arremesso é aceito.
+  const isCounter=!!match.counter;match.counter=false;match.counterActive=isCounter;
+  if(isCounter){
+    /* Contra-ataque: fluxo rápido, sem quiet please/play e sem
+       narrador. Quem defendeu já está com a bola: arremessa na hora
+       (ou defende o contra-ataque do outro lado só pelo som da bola). */
+    silenceNarratorForCounter();
+    const turnToken=match.turn;
+    if(myAttack){
+      match.myRot++;
+      match.phase="attack";
+      statusEl.textContent="Contra-ataque! Arremesse agora: deslize ou toque no lado que você quer.";
+      buzz(60);
+      /* Janela do contra-ataque: se não arremessar em 7 segundos, a
+         janela fecha e volta o fluxo normal com árbitro e narrador. */
+      setTimeout(()=>{
+        if(!match||match.paused||match.phase!=="attack"||!match.counterActive||match.turn!==turnToken)return;
+        match.counterActive=false;narratorSilentCounter=false;
+        speak("A janela do contra-ataque fechou. Espera o play do árbitro.",false);
+        match.phase="referee";
+        const releaseLate=()=>{if(match&&match.phase==="referee"&&match.turn===turnToken){match.phase="attack";speak("Play! Pode arremessar: deslize ou toque no lado que você quer.",false)}};
+        setTimeout(()=>{if(match&&match.phase==="referee"&&match.turn===turnToken)refereeCbdv(true,releaseLate)},600);
+        setTimeout(releaseLate,16000);
+      },7000);
+    }else{
+      match.phase="wait";
+      statusEl.textContent="Contra-ataque do "+match.opp.name+". Prepare para defender pelo som da bola.";
+      setTimeout(()=>{if(match&&!match.paused&&match.phase==="wait"&&match.counterActive)aiAttack()},700);
+    }
+    return;
+  }
   climateAmbient();
   match.phase="referee";
   const turnToken=match.turn;
   if(myAttack){
     const thrower=match.myPlayers[match.myRot%match.myPlayers.length];match.myRot++;
-    speak((match.counter?"Contra-ataque! ":"")+"Sua vez de atacar com "+thrower+". Espera o play do árbitro.",false);
+    speak("Sua vez de atacar com "+thrower+". Espera o play do árbitro.",false);
   }else{
     speak("Vez do "+match.opp.name+" atacar. Prepare para defender. Espera o play do árbitro.",false);
   }
@@ -1283,7 +1326,7 @@ function nextTurn(myAttack){
 }
 function matchAttack(zone,force,type=1){
   if(!match||match.phase!=="attack")return;
-  match.phase="wait";match.counter=false;
+  match.phase="wait";
   ballSound(zone,force,type);
   setTimeout(()=>speak("Arremessou "+throwTypes[type]+" para a "+sides[zone]+".",false),900);
   setTimeout(()=>resolveShot(true,zone,force,aiDefendZone(zone)),force===2?2050:force===0?2350:2200);
@@ -1308,6 +1351,7 @@ function aiAttack(){
 function matchDefend(zone){
   if(!match||match.phase!=="defend")return;
   clearTimeout(match.defendTimer);match.phase="wait";
+  if(zone===match.defenseZone)silenceNarratorForCounter(); // defendeu: contra-ataque vem aí, narrador cala já
   defenseThud(zone); // barulhinho de defender na hora do toque
   setTimeout(()=>speak("Você defendeu na "+sides[zone]+".",false),500);
   setTimeout(()=>resolveShot(false,match.defenseZone,match.oppForce,zone),2100);
@@ -1335,17 +1379,24 @@ function resolveShot(mine,zone,force,defZone){
   else if(roll<goalP+0.12){try{playReal(realSounds.trave,.8*ballVolumeFactor(),3000,1,"defesa")}catch(e){tone(1560,.4,panOf(zone),.3,"square")}text="Na trave! O arremesso com "+forces[force]+" do "+atkTeam.name+" bate na trave e sai.";}
   else text="Bola fora. O arremesso com "+forces[force]+" do "+atkTeam.name+" passou raspando o gol.";
   recordPlay(mine,zone,force,goal,defense,text);
-  speak(text,false);
-  match.counter=defense&&Math.random()<0.55;
+  match.counterActive=false;
+  if(defense){
+    /* Defesa abre contra-ataque do outro lado: narrador continua
+       calado e o próximo turno vem rápido, sem anunciar a defesa. */
+    match.counter=true;silenceNarratorForCounter();statusEl.textContent=text;
+  }else{
+    match.counter=false;narratorSilentCounter=false;
+    speak(text,false);
+  }
   const nextMine=!mine;match.nextMyAttack=nextMine;
   const goNext=()=>{if(!match)return;if(match.paused){setTimeout(goNext,600);return}
-    if((match.turn===6||match.turn===18)&&match.timeoutAt!==match.turn){
+    if(!match.counter&&(match.turn===6||match.turn===18)&&match.timeoutAt!==match.turn){
       match.timeoutAt=match.turn;
       const team=match.myScore<match.oppScore?match.my:match.oppScore<match.myScore?match.opp:(match.turn===6?match.opp:match.my);
       try{playReal(realSounds.timeOut,.95*refereeVolumeFactor(),3000,1,"arbitro")}catch(e){}
       setTimeout(()=>speak("Tempo pedido pelo "+team.name+", do técnico "+team.coach+". A equipe se organiza na quadra e o jogo já continua.",false),1500);
       setTimeout(()=>{if(match&&!match.paused)nextTurn(nextMine)},5200);return}
-    nextTurn(nextMine)};setTimeout(goNext,goal?3900:2900);
+    nextTurn(nextMine)};setTimeout(goNext,goal?3900:defense?700:2900);
 }
 function botPhrase(botScored){
   const c=match.bot.category;
@@ -1356,6 +1407,7 @@ function botPhrase(botScored){
   return botScored?"O bot zoa: gol com piada pronta!":"O bot fala: essa defesa foi mais engraçada que eu!";
 }
 function finishMatch(){
+  narratorSilentCounter=false;if(match){match.counter=false;match.counterActive=false}
   if(!match||match.phase==="finished")return;
   const m=match;clearTimeout(m.clockTimer);clearTimeout(m.intervalTimer);clearTimeout(m.defendTimer);match.phase="finished";whistle(3);
   const res=m.myScore>m.oppScore?"Você venceu!":m.myScore<m.oppScore?"Você perdeu.":"Empate.";
@@ -1369,6 +1421,7 @@ function finishMatch(){
 }
 
 function pauseMenu(){
+  narratorSilentCounter=false; // pausou: narrador volta a falar no menu de pausa
   if(match){match.paused=true;pauseMatchClock()}
   const score=match?scoreText():(onlineMatch&&onlineMatch.table?("Placar: "+onlineMatch.table.hostTeam+" "+onlineMatch.table.scoreHost+", "+onlineMatch.table.guestTeam+" "+onlineMatch.table.scoreGuest+"."):"");
   const opts=[
@@ -2593,6 +2646,7 @@ async function checkFriendRequests(){
   friendRequestInFlight=false;
 }
 function leaveTable(msg,announce=true){
+  narratorSilentCounter=false;
   const m=onlineMatch;
   if(m&&!m.spectator){
     if(m.host){
@@ -2852,16 +2906,16 @@ function controllerSeatFor(t,seat){
 function seatPlaysAlone(t,seat){return controllerSeatFor(t,seat)===seat}
 function iControlSeat(t,seat){return !!onlineMatch&&!onlineMatch.spectator&&onlineMatch.seat>=0&&controllerSeatFor(t,seat)===onlineMatch.seat}
 function controllerUidFor(t,seat){const c=seatAt(t,controllerSeatFor(t,seat));return c?c.uid:""}
-async function hostEvent(phase,attackerSeat,text,goalFor=""){
+async function hostEvent(phase,attackerSeat,text,goalFor="",counter=false){
   const m=onlineMatch,t=m.table,seq=(t.eventSeq||0)+1;
   const attackerSide=attackerSeat<3?0:1;
   const defenderSeat=t.defenderSeat??defenderSeatForZone(1-attackerSide,t.defenseZone??1);
   const atk=seatAt(t,attackerSeat),def=seatAt(t,defenderSeat);
-  Object.assign(t,{eventSeq:seq,phase,attackerSeat,defenderSeat,attacker:attackerSide===0?"host":"guest",defender:attackerSide===0?"guest":"host",updated:Date.now()});
+  Object.assign(t,{eventSeq:seq,phase,attackerSeat,defenderSeat,counter:!!counter,attacker:attackerSide===0?"host":"guest",defender:attackerSide===0?"guest":"host",updated:Date.now()});
   const ev={seq,phase,attackerSeat,defenderSeat,attackerUid:controllerUidFor(t,attackerSeat),defenderUid:controllerUidFor(t,defenderSeat),attackerControllerSeat:controllerSeatFor(t,attackerSeat),defenderControllerSeat:controllerSeatFor(t,defenderSeat),text,
     scoreHost:t.scoreHost,scoreGuest:t.scoreGuest,turn:t.turn,half:t.half,
     defenseZone:t.defenseZone??1,defensePos:t.defensePos??4,attackForce:t.attackForce??1,throwType:t.throwType??1,
-    goalFor,goalSeat:t.goalSeat??-1};
+    goalFor,goalSeat:t.goalSeat??-1,counter:!!counter};
   t.event=ev;
   await http("PATCH",dbUrl("/tables/"+m.id),{eventSeq:seq,phase,attackerSeat,defenderSeat,attacker:t.attacker,defender:t.defender,
     scoreHost:t.scoreHost,scoreGuest:t.scoreGuest,turn:t.turn,half:t.half,defenseZone:ev.defenseZone,defensePos:ev.defensePos,
@@ -2869,15 +2923,15 @@ async function hostEvent(phase,attackerSeat,text,goalFor=""){
     seatGoals:t.seatGoals||{},seatDefenses:t.seatDefenses||{},status:t.status||"playing",seats:t.seats||{},
     matchSolo:!!t.matchSolo,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,matchDurationV:3,playerCount:seatCount(t),
     updated:Date.now(),event:ev}).catch(()=>{});
-  m.lastEvent=seq;onEvent(t,ev);maybeBotTurn(phase,attackerSeat,defenderSeat,seq);
+  m.lastEvent=seq;onEvent(t,ev);maybeBotTurn(phase,attackerSeat,defenderSeat,seq,!!counter);
 }
-function maybeBotTurn(phase,attackerSeat,defenderSeat,seq){
+function maybeBotTurn(phase,attackerSeat,defenderSeat,seq,counter=false){
   const m=onlineMatch,t=m.table;
   // Vigia por relógio: ataque/defesa nunca ficam presos esperando.
   if(phase==="attack"){
     const atk=seatAt(t,attackerSeat);
     if(atk&&atk.bot&&seatPlaysAlone(t,attackerSeat)){m.attackDeadline=0;
-      setTimeout(()=>{if(onlineMatch&&t.eventSeq===seq&&t.phase==="attack")hostBotAttack(attackerSeat,false)},4200);
+      setTimeout(()=>{if(onlineMatch&&t.eventSeq===seq&&t.phase==="attack")hostBotAttack(attackerSeat,false)},counter?900:4200);
       setTimeout(()=>{if(onlineMatch&&onlineMatch.host&&t.eventSeq===seq&&t.phase==="attack")hostBotAttack(attackerSeat,true)},15000);}
     else{m.attackDeadline=Date.now()+45000;
       setTimeout(()=>{if(onlineMatch&&onlineMatch.host&&t.eventSeq===seq&&t.phase==="attack"){m.attackDeadline=0;hostBotAttack(attackerSeat,true)}},45500);}
@@ -2916,6 +2970,9 @@ function onEvent(t,ev){
     text=(onlineMatch.spectator?"Gol do "+scoring+"! ":mine?"Gol do seu time! Gol do "+scoring+"! ":"Gol do adversário. Gol do "+scoring+". Não foi gol seu. ")+
       text+" Placar: "+t.hostTeam+" "+ev.scoreHost+", "+t.guestTeam+" "+ev.scoreGuest+".";
   }else if(text.includes("Defesa"))defenseThud(ev.defenseZone??1);
+  /* Contra-ataque online: narrador calado durante a janela inteira
+     (ataque e defesa do lance); volta a falar no resultado seguinte. */
+  if(ev.counter)silenceNarratorForCounter();else narratorSilentCounter=false;
   if(ev.phase==="defend"){
     // Bola em todo arremesso online, para todo mundo na mesa. Quem
     // arremessou neste aparelho já ouviu no toque.
@@ -2936,13 +2993,20 @@ function onEvent(t,ev){
   const seq=ev.seq;
   if(onlineMatch.spectator){
     onlineMatch.phase="spectate";
-    if(ev.phase==="attack"&&onlineMatch.refereePlayedForSeq!==seq){
+    if(ev.phase==="attack"&&!ev.counter&&onlineMatch.refereePlayedForSeq!==seq){
       onlineMatch.refereePlayedForSeq=seq;
       setTimeout(()=>{if(onlineMatch&&onlineMatch.lastEvent===seq)refereeCbdv()},1300);
     }
     return;
   }
-  if(ev.phase==="attack"){
+  if(ev.phase==="attack"&&ev.counter){
+    // Contra-ataque: sem quiet please/play e sem narrador; arremessa já.
+    const myTurn=iControlSeat(t,ev.attackerSeat);
+    onlineMatch.phase=myTurn?"attack":"wait";if(myTurn)onlineMatch.actionSentForSeq=-1;
+    onlineMatch.refereePlayedForSeq=seq;
+    statusEl.textContent=myTurn?"Contra-ataque! Arremesse agora: deslize ou toque no lado que você quer.":"Contra-ataque do outro lado. Prepare para defender pelo som da bola.";
+    if(myTurn)buzz(60);
+  }else if(ev.phase==="attack"){
     // "Quiet please", apito e "Play" da CBDV em toda vez de atacar,
     // minha, do outro jogador ou do bot, uma vez por evento.
     const myTurn=iControlSeat(t,ev.attackerSeat);
@@ -3005,7 +3069,9 @@ function onlineTouch(x,dx,dy,adx,ady){
   }else if(onlineMatch.phase==="referee"){
     buzz(40);statusEl.textContent="Espera o play do árbitro para arremessar.";return;
   }else if(onlineMatch.phase==="defend"){
-    const zone=tapZone;onlineMatch.phase="wait";defenseThud(zone);
+    const zone=tapZone;onlineMatch.phase="wait";
+    if(zone===onlineMatch.defenseZone)silenceNarratorForCounter(); // defendeu: contra-ataque, narrador cala
+    defenseThud(zone);
     if(onlineMatch.host)hostResolve(zone);
     else{sendOnlineAction("defend",zone,1,1);setTimeout(()=>speak("Você defendeu na "+sides[zone]+".",false),500)}
   }else speak("Esperando o lance. Toque com dois dedos para pausar e voltar aos menus. Toque com três dedos para entrar na voz ao vivo ou silenciar o microfone.");
@@ -3029,7 +3095,7 @@ function hostAttackFromSeat(seat,zone,force,type,timeout){
   onlineMatch.attackDeadline=0;
   onlineMatch.deadline=def&&def.bot&&seatPlaysAlone(t,t.defenderSeat)?0:Date.now()+(force===2?10000:force===0?14000:12000);
   hostEvent("defend",seat,(timeout?"Tempo esgotado, arremesso automático. ":"")+(atk?seatSpoken(atk):"Jogador")+
-    " arremessa "+throwTypes[type]+" com "+forces[force]+" para a "+sides[zone]+"! Bola "+posPhrase(zone,t.defensePos)+". Defende "+(def?seatSpoken(def):"a defesa")+".");
+    " arremessa "+throwTypes[type]+" com "+forces[force]+" para a "+sides[zone]+"! Bola "+posPhrase(zone,t.defensePos)+". Defende "+(def?seatSpoken(def):"a defesa")+".","",!!t.counter);
 }
 function botPhraseFor(name,scored){
   for(const [cat,themes] of bots)for(const [theme,names] of themes)if(names.includes(name)){
@@ -3075,7 +3141,7 @@ function hostResolve(defZone){
     const subs=onlineHalftimeSubstitutionText();
     scheduleOnlineClock(true);
     hostEvent("attack",nextSeat,result+score+" Fim do primeiro tempo. Intervalo entre os tempos, troca de lado."+subs+" Começa o segundo tempo, relógio ligado: "+matchDurationLabel(durIdx)+".",goalFor);return}
-  hostEvent("attack",nextSeat,result+score+(defense?" Contra-ataque do outro lado, defesa desarrumada! Vai rápido!":""),goalFor);
+  hostEvent("attack",nextSeat,result+score+(defense?" Contra-ataque do outro lado, defesa desarrumada! Vai rápido!":""),goalFor,defense);
 }
 async function recordMyStats(t){
   if(!onlineMatch||onlineMatch.spectator||onlineMatch.seat<0||!fb.uid)return;
