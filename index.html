@@ -775,7 +775,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.19-6";
+const SITE_VERSION="2026.12.19-7";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Tem atualização nova do jogo. Toque para atualizar sem fechar o aplicativo. Sua conta, carreira e configurações ficam salvas.",action:applySiteUpdate};
@@ -1086,14 +1086,14 @@ function choosePerson(team,after,back){
    cada partida abre a mesa com os três titulares como padrão. */
 let soloScenario=false;
 let matchDurationIndex=(()=>{const v=store.get("matchDurationIndexV2",null);
-  if(v!==null&&v!==undefined)return Math.max(0,Math.min(4,v));
-  const old=store.get("matchDurationIndex",0);return old===1?3:old===2?4:1})();
-const matchDurationLabels=["cinco minutos","doze minutos normal, dois tempos de doze minutos","dois minutos de cada tempo","trinta segundos","doze segundos"];
-const matchDurationHalfSeconds=[5*60,12*60,2*60,30,12];
-const matchDurationHalves=[1,2,2,1,1];
-const matchDurationLabel=(idx=matchDurationIndex)=>matchDurationLabels[Math.max(0,Math.min(4,idx))];
-const matchHalfSeconds=(idx=matchDurationIndex)=>matchDurationHalfSeconds[Math.max(0,Math.min(4,idx))];
-const matchHalves=(idx=matchDurationIndex)=>matchDurationHalves[Math.max(0,Math.min(4,idx))];
+  if(v!==null&&v!==undefined)return Math.max(0,Math.min(2,v));
+  const old=store.get("matchDurationIndex",0);return old===1||old===2?2:1})();
+const matchDurationLabels=["cinco minutos de cada tempo, dois tempos de cinco minutos","doze minutos de cada tempo, dois tempos de doze minutos","dois minutos de cada tempo, dois tempos de dois minutos"];
+const matchDurationHalfSeconds=[5*60,12*60,2*60];
+const matchDurationHalves=[2,2,2];
+const matchDurationLabel=(idx=matchDurationIndex)=>matchDurationLabels[Math.max(0,Math.min(2,idx))];
+const matchHalfSeconds=(idx=matchDurationIndex)=>matchDurationHalfSeconds[Math.max(0,Math.min(2,idx))];
+const matchHalves=(idx=matchDurationIndex)=>matchDurationHalves[Math.max(0,Math.min(2,idx))];
 function openTableOptions(team,back){
   soloScenario=false; // mesa sempre abre com os três titulares escolhidos
   renderTableOptions(team,back);
@@ -1108,7 +1108,7 @@ function renderTableOptions(team,back){
      detail:"Só a pessoa escolhida em quadra, atacando e defendendo tudo; do outro lado também só uma pessoa, sem substituição.",
      action:()=>{soloScenario=true;speak("Escolhido na mesa: jogar só com um. "+who+" em quadra, sem companheiros. Do outro lado também fica só uma pessoa, sem substituição. Agora escolha o tempo ou Começar partida.");setTimeout(()=>renderTableOptions(team,back),700)}},
     {label:"Tempo da partida: "+matchDurationLabel()+". Toque para mudar",
-     detail:"Toque para trocar: cinco minutos, doze minutos normal com dois tempos de doze, dois minutos de cada tempo, trinta segundos ou doze segundos. O relógio começa depois do treinamentozinho.",
+     detail:"Toque para trocar: dois minutos de cada tempo, cinco minutos de cada tempo ou doze minutos de cada tempo, sempre dois tempos. O relógio começa depois do treinamentozinho.",
      action:()=>{matchDurationIndex=(matchDurationIndex+1)%matchDurationLabels.length;savePrefs();speak("Tempo da partida: "+matchDurationLabel()+". O relógio é de verdade e só começa depois do treinamentozinho. Toque de novo para trocar, ou escolha Começar partida.");setTimeout(()=>renderTableOptions(team,back),700)}},
     {label:"Começar partida: "+(soloScenario?"jogar só com um":"jogar com os três titulares do meu time")+", tempo "+matchDurationLabel(),
      detail:"Começar com o que está escolhido nesta mesa.",
@@ -1212,7 +1212,7 @@ function nextTurn(myAttack){
   if(!match||match.paused||match.phase==="finished")return;
   startMatchClock();
   /* Tempo de verdade: quem manda é o relógio escolhido (dois tempos de
-     2 ou de 12 minutos, por exemplo), não contagem de lances. */
+     2, 5 ou 12 minutos), não contagem de lances. */
   if(Math.abs(match.myScore-match.oppScore)>=10)return finishMatch();
   if(match.inInterval){setTimeout(()=>nextTurn(myAttack),600);return}
   // Sequência de verdade: narrador avisa, árbitro pede silêncio, apita,
@@ -2132,7 +2132,7 @@ function waitMenu(){
         speak(t.matchSolo?"Opções da mesa: jogar só com um. Só uma pessoa de cada lado, sem companheiros e sem substituição. Se já tiver mais gente sentada, a partida não começa assim.":"Opções da mesa: jogar com os três titulares do seu time. Ao começar, os lugares vazios são completados com titulares companheiros: você e dois companheiros em quadra, e três do outro lado, com substituição no intervalo.");
         setTimeout(waitMenu,700)}});
     opts.push({label:"Tempo da mesa: "+matchDurationLabel(t.matchDurationIndex)+". Toque para mudar",
-      detail:"Cinco minutos, doze minutos normal com dois tempos de doze, dois minutos de cada tempo, trinta segundos ou doze segundos.",
+      detail:"Dois minutos de cada tempo, cinco minutos de cada tempo ou doze minutos de cada tempo, sempre dois tempos.",
       action:async()=>{t.matchDurationIndex=((t.matchDurationIndex??1)+1)%matchDurationLabels.length;
         matchDurationIndex=t.matchDurationIndex;savePrefs();
         await http("PATCH",dbUrl("/tables/"+onlineMatch.id),{matchDurationIndex:t.matchDurationIndex,updated:Date.now()}).catch(()=>{});
