@@ -170,7 +170,7 @@ function loadDataScript(src,globalName){
   });
 }
 function ensureFotosDados(){if(!fotosDadosPromise)fotosDadosPromise=loadDataScript("fotos-dados.js","FOTOS_DADOS");return fotosDadosPromise}
-function ensureSonsDados(){if(!sonsDadosPromise)sonsDadosPromise=loadDataScript("sons-dados.js","SONS_DADOS");return sonsDadosPromise}
+function ensureSonsDados(){if(!sonsDadosPromise)sonsDadosPromise=Promise.all([loadDataScript("sons-dados.js","SONS_DADOS"),loadDataScript("sons-dados-2.js","SONS_DADOS_2")]).then(()=>{window.SONS_DADOS=Object.assign({},window.SONS_DADOS||{},window.SONS_DADOS_2||{});return window.SONS_DADOS});return sonsDadosPromise}
 function photoSrc(url){
   if(url&&url.indexOf("fotos/")===0){const f=url.slice(6);
     if(window.FOTOS_DADOS&&window.FOTOS_DADOS[f])return window.FOTOS_DADOS[f];}
@@ -1065,7 +1065,8 @@ function halftimeSubstitution(){
   };
   swap(match.myPlayers,match.myBench,match.my.name,mode===1&&person?person:profile);
   swap(match.oppPlayers,match.oppBench,match.opp.name,null);
-  if(text){refereeCommand("Substitution.",refereeClips.substitution);queueSpeak(text.trim())}
+  if(text){try{playReal(realSounds.substituicao,.95*refereeVolumeFactor(),2600)}catch(e){refereeCommand("Substitution.",refereeClips.substitution)}
+    setTimeout(()=>queueSpeak(text.trim()),1900)}
   return text;
 }
 function startMatchClock(){
@@ -1174,7 +1175,7 @@ function resolveShot(mine,zone,force,defZone){
       " "+scoreText()+" Repito o placar: "+scoreText();
     if(match.bot)text+=" "+botPhrase(!mine);
   }
-  else if(roll<goalP+0.12){tone(1560,.4,panOf(zone),.3,"square");text="Na trave! O arremesso com "+forces[force]+" do "+atkTeam.name+" bate na trave e sai.";}
+  else if(roll<goalP+0.12){try{playReal(realSounds.trave,.8*ballVolumeFactor(),3000)}catch(e){tone(1560,.4,panOf(zone),.3,"square")}text="Na trave! O arremesso com "+forces[force]+" do "+atkTeam.name+" bate na trave e sai.";}
   else text="Bola fora. O arremesso com "+forces[force]+" do "+atkTeam.name+" passou raspando o gol.";
   recordPlay(mine,zone,force,goal,defense,text);
   speak(text,false);
@@ -2901,7 +2902,7 @@ function hostResolve(defZone){
       (breakthrough?" e a bola forte furou a defesa.":defZone<0?" e "+defName+" não chegou a tempo.":" e "+defName+" defendeu para outro lado.");
     if(atk&&atk.bot&&seatPlaysAlone(t,attackerSeat))result+=" "+botPhraseFor(atk.displayName,true);
   }
-  else if(roll<goalP+0.12){tone(1560,.4,panOf(zone),.3,"square");result="Na trave! O arremesso com "+forces[force]+" de "+atkName+" bate na trave e sai.";}
+  else if(roll<goalP+0.12){try{playReal(realSounds.trave,.8*ballVolumeFactor(),3000)}catch(e){tone(1560,.4,panOf(zone),.3,"square")}result="Na trave! O arremesso com "+forces[force]+" de "+atkName+" bate na trave e sai.";}
   else result="Bola fora. O arremesso com "+forces[force]+" de "+atkName+" passou raspando o gol.";
   if(defense&&def&&def.bot&&seatPlaysAlone(t,defenderSeat))result+=" "+botPhraseFor(def.displayName,false);
   const score=" Placar: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+".";
@@ -2955,18 +2956,20 @@ const cleanSounds={bola:"sons/bola-rolando-limpa.mp3",gol:"sons/gol-torcida-limp
    Américas + Brasileiro Série B e Regional Sul, sem narrador por cima).
    O candidato de substituição que ele reprovou NÃO entrou; o banco no
    time out brasileiro ficou fora (podia ter música/ambiente da
-   transmissão). Candidatos regionais incertos entram como som de quadra
+   transmissão). Amostras novas do Dia 3 da quadra B aprovadas em 2026-12-19 entram no rodízio; substituição só apito e a palavra, sem a parte da Guatemala. Candidatos regionais incertos entram como som de quadra
    genérico. Crédito: IBSA/CBDV/Copa América/Brasileiro/Regional, no
    Sobre o jogo. */
 const realSounds={
- arbitro:["sons/arbitro-real-1.mp3","sons/arbitro-real-2.mp3","sons/arbitro-real-3.mp3","sons/arbitro-real-4.mp3","sons/arbitro-real-5.mp3","sons/arbitro-real-6.mp3","sons/arbitro-brasileiro-1.mp3","sons/arbitro-brasileiro-2.mp3"],
- arremessoFraco:["sons/arremesso-real-1.mp3"],
- arremessoMedio:["sons/arremesso-real-2.mp3","sons/arremesso-brasileiro-1.mp3"],
- arremessoForte:["sons/arremesso-real-3.mp3","sons/arremesso-brasileiro-2.mp3"],
- defesa:["sons/defesa-corpo-real.mp3","sons/defesa-brasileiro-1.mp3"],
- atletas:["sons/atletas-chamando-real.mp3","sons/atletas-brasileiro-1.mp3","sons/atletas-brasileiro-2.mp3","sons/atletas-brasileiro-3.mp3","sons/quadra-brasileiro-1.mp3","sons/quadra-brasileiro-2.mp3"],
+ arbitro:["sons/arbitro-real-1.mp3","sons/arbitro-real-2.mp3","sons/arbitro-real-3.mp3","sons/arbitro-real-4.mp3","sons/arbitro-real-5.mp3","sons/arbitro-real-6.mp3","sons/arbitro-brasileiro-1.mp3","sons/arbitro-brasileiro-2.mp3","sons/arbitro-mais-1.mp3","sons/arbitro-mais-2.mp3","sons/arbitro-mais-3.mp3"],
+ arremessoFraco:["sons/arremesso-real-1.mp3","sons/arremesso-mais-fraco.mp3"],
+ arremessoMedio:["sons/arremesso-real-2.mp3","sons/arremesso-brasileiro-1.mp3","sons/arremesso-mais-medio.mp3"],
+ arremessoForte:["sons/arremesso-real-3.mp3","sons/arremesso-brasileiro-2.mp3","sons/arremesso-mais-forte.mp3"],
+ defesa:["sons/defesa-corpo-real.mp3","sons/defesa-brasileiro-1.mp3","sons/defesa-mais-1.mp3","sons/defesa-mais-2.mp3"],
+ atletas:["sons/atletas-chamando-real.mp3","sons/atletas-brasileiro-1.mp3","sons/atletas-brasileiro-2.mp3","sons/atletas-brasileiro-3.mp3","sons/quadra-brasileiro-1.mp3","sons/quadra-brasileiro-2.mp3","sons/atletas-mais-1.mp3","sons/atletas-mais-2.mp3"],
  gol:["sons/gol-torcida-limpo.mp3","sons/gol-brasileiro-1.mp3","sons/gol-brasileiro-2.mp3","sons/festa-torcida.mp3"],
- timeOut:["sons/time-out-real-1.mp3","sons/time-out-brasileiro-1.mp3","sons/time-out-brasileiro-oficial.mp3"]};
+ trave:["sons/trave-mais-1.mp3"],
+ substituicao:["sons/substituicao-real-1.mp3"],
+ timeOut:["sons/time-out-real-1.mp3","sons/time-out-brasileiro-1.mp3","sons/time-out-brasileiro-oficial.mp3","sons/time-out-mais-1.mp3","sons/time-out-mais-brasileiro.mp3","sons/time-out-mais-banco.mp3","sons/time-out-final-gol.mp3"]};
 const realSoundIdx={};
 function playRealAt(list,idx,volume,durMs,rate){
   if(!list||!list.length)return null;
