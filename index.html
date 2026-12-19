@@ -88,7 +88,9 @@ const crowdVolumeFactor=()=>crowdVolumePercent/100;
 const ballVolumeFactor=()=>ballVolumePercent/100;
 const narratorVolumeFactor=()=>narratorVolumePercent/100;
 let musicVolumePercent=normalizeVolume(store.get("musicVolume",50));
-let musicLink=store.get("musicLink",""), musicInMatch=store.get("musicInMatch",false);
+let musicLink=store.get("musicLink","");
+let musicInMatchMode=store.get("musicInMatchMode","continue");
+if(!["continue","quiet","pause"].includes(musicInMatchMode))musicInMatchMode="continue";
 const nextVolumePercent=v=>v<=0?100:v-25;
 const aboutGameText="Sobre o jogo. Jogo de Goalball, versão dois mil e vinte e sete. Foi criado pelo Kauã Mendes. Feito para jogar ouvindo, com menus acessíveis, competições, times e atletas reais, jogo offline e mesas online. Créditos: bola, gol, torcida e árbitro; apito real de SpliceSound; fotos públicas dos atletas com crédito na tela.";
 function buzz(p){if(vibrationEnabled&&navigator.vibrate)navigator.vibrate(p)}
@@ -574,7 +576,7 @@ document.addEventListener("keydown",e=>{
 });
 function pool(idx=compIdx){const c=DATA[idx];return category==="Feminino"?c.fem:c.masc}
 function catName(){return category}
-function savePrefs(){store.set("profile",profile);store.set("category",category);store.set("mode",mode);store.set("person",person);store.set("comp",compIdx);store.set("vibration",vibrationEnabled);store.set("refereeVolume",refereeVolumePercent);store.set("crowdVolume",crowdVolumePercent);store.set("ballVolume",ballVolumePercent);store.set("matchDurationIndexV2",matchDurationIndex);store.set("narratorVolume",narratorVolumePercent);store.set("voiceRateIndex",voiceRateIndex);store.set("musicVolume",musicVolumePercent);store.set("musicLink",musicLink);store.set("musicInMatch",musicInMatch)}
+function savePrefs(){store.set("profile",profile);store.set("category",category);store.set("mode",mode);store.set("person",person);store.set("comp",compIdx);store.set("vibration",vibrationEnabled);store.set("refereeVolume",refereeVolumePercent);store.set("crowdVolume",crowdVolumePercent);store.set("ballVolume",ballVolumePercent);store.set("matchDurationIndexV2",matchDurationIndex);store.set("narratorVolume",narratorVolumePercent);store.set("voiceRateIndex",voiceRateIndex);store.set("musicVolume",musicVolumePercent);store.set("musicLink",musicLink);store.set("musicInMatchMode",musicInMatchMode)}
 /* Fluxos principais */
 let trophyDescriptionSpoken=false;
 function mainMenu(){
@@ -587,7 +589,7 @@ function mainMenu(){
     {label:"Desafio do dia",detail:"Um desafio novo por dia, com medalha e progresso salvo neste aparelho.",action:dailyChallengeMenu},
     {label:"Espectador online",detail:"Assistir partidas online reais acontecendo agora, com narração lance a lance, sem jogar. Se não houver partida ao vivo, o jogo avisa e dá para atualizar a lista.",action:spectatorMenu},
     {label:"Evento ao vivo",detail:"Na semana de campeonato de verdade, a transmissão aparece aqui dentro do jogo. Por enquanto, jogue o evento com os times da competição.",action:liveEventMenu},
-    {label:"Música, colar link",detail:"Cole um link do YouTube ou de áudio direto e a música toca aqui dentro do jogo, nos menus e na mesa. Na partida ela pausa ou toca baixinha, você escolhe.",action:musicMenu},
+    {label:"Música, colar link",detail:"Cole um link do YouTube ou de áudio direto e a música toca aqui dentro do jogo, nos menus e na mesa. Ela vai tocando e não para sozinha: só para quando você quiser. Na partida continua no volume que você escolheu.",action:musicMenu},
     {label:"Escolher jogador ou jogar com meu nome",detail:"Escolher uma pessoa real do elenco para jogar como ela, ou jogar com seu nome.",action:chooseMode},
     {label:"Configurações",detail:"Vibração, volumes, velocidade da voz, sobre o jogo e voltar. Jogar com um ou com os três e o tempo ficam na mesa, na hora de jogar.",action:settingsMenu},
     {label:"Trocar jogador atual",detail:"Jogador atual: "+profile+".",action:editProfile},
@@ -653,10 +655,14 @@ function musicMatchActive(){
   if(onlineMatch&&onlineMatch.table&&onlineMatch.table.status==="playing")return true;
   return false;
 }
+function musicInMatchText(){
+  if(musicInMatchMode==="quiet")return "na partida ela toca baixinha";
+  if(musicInMatchMode==="pause")return "na partida ela pausa e volta depois";
+  return "na partida ela continua tocando no volume que você escolheu, sem parar sozinha";
+}
 function musicTargetVolume(){
   let v=musicVolumePercent;
-  if(musicMatchActive()&&musicInMatch)v=Math.round(v*0.25);
-  if(Date.now()<musicDuckUntil)v=Math.round(v*0.2);
+  if(musicMatchActive()&&musicInMatchMode==="quiet")v=Math.round(v*0.25);
   return Math.max(0,Math.min(100,v));
 }
 function ytCommand(func,args){
@@ -667,19 +673,15 @@ function applyMusicState(){
   if(!musicPlayer)return;
   const vol=musicTargetVolume();
   if(musicKind==="youtube"){ytCommand("setVolume",[vol]);
-    if(musicWanted&&!musicPausedByUser&&!(musicMatchActive()&&!musicInMatch))ytCommand("playVideo");
+    if(musicWanted&&!musicPausedByUser&&!(musicMatchActive()&&musicInMatchMode==="pause"))ytCommand("playVideo");
     else ytCommand("pauseVideo");}
   else if(musicKind==="audio"){musicPlayer.volume=vol/100;
-    if(musicWanted&&!musicPausedByUser&&!(musicMatchActive()&&!musicInMatch)){
+    if(musicWanted&&!musicPausedByUser&&!(musicMatchActive()&&musicInMatchMode==="pause")){
       const pr=musicPlayer.play(); if(pr&&pr.catch)pr.catch(()=>{});
     }else musicPlayer.pause();}
 }
 function duckMusicForSpeech(text){
-  if(!musicPlayer||!musicWanted||musicPausedByUser)return;
-  const ms=Math.min(12000,700+(text||"").length*65);
-  musicDuckUntil=Date.now()+ms; applyMusicState();
-  clearTimeout(musicDuckTimer);
-  musicDuckTimer=setTimeout(()=>{musicDuckUntil=0;applyMusicState()},ms+150);
+  // A música não abaixa nem para sozinha: fica no volume escolhido nas Configurações.
 }
 setInterval(()=>{if(musicPlayer)applyMusicState()},1000);
 function stopMusic(silent){
@@ -725,7 +727,7 @@ function playMusicLink(raw,fromTable){
   box.appendChild(stopBtn);
   applyMusicState();
   speak("Tocando "+parsed.label+" aqui dentro do jogo, no volume "+musicVolumePercent+" por cento. "+
-    (musicInMatch?"Na partida ela toca baixinha, para não atrapalhar o lance.":"Na partida ela pausa sozinha e volta depois. ")+
+    musicInMatchText().replace(/^n/,"N")+". Ela só para quando você tocar em parar ou pausar. "+
     "Para parar, toque em Parar música, aqui na tela ou na opção Música, colar link.");
   return true;
 }
@@ -751,7 +753,7 @@ function musicLinkForm(back,tableMode){
       onlineMatch.table.musicLink=v;onlineMatch.table.musicNoticeAt=Date.now();
       await http("PATCH",dbUrl("/tables/"+onlineMatch.id),{musicLink:v,musicNoticeAt:onlineMatch.table.musicNoticeAt,updated:Date.now()}).catch(()=>{});
       playMusicLink(v,true);
-      speak("Música colocada na mesa. Quem está na mesa pode tocar em Ouvir música da mesa para ouvir junto. Na partida ela "+(musicInMatch?"toca baixinha.":"pausa sozinha."),false);
+      speak("Música colocada na mesa. Quem está na mesa só ouve se tocar em Ouvir música da mesa. "+musicInMatchText().replace(/^n/,"N")+".",false);
       setTimeout(back,900);
     }else{
       if(playMusicLink(v,false))setTimeout(musicMenu,900);
@@ -775,12 +777,12 @@ function musicMenu(){
     detail:"Cada toque diminui vinte e cinco por cento. Depois de zero, volta para cem. Também fica nas Configurações e salvo para a próxima abertura.",
     action:()=>{musicVolumePercent=nextVolumePercent(musicVolumePercent);savePrefs();applyMusicState();
       speak("Volume da música: "+musicVolumePercent+" por cento.");setTimeout(musicMenu,600)}});
-  opts.push({label:"Na partida: "+(musicInMatch?"música baixinha":"música pausada")+". Toque para mudar",
-    detail:"Pausada: a música para durante a partida e volta depois. Baixinha: continua bem baixinho, com o narrador e a bola sempre por cima.",
-    action:()=>{musicInMatch=!musicInMatch;savePrefs();applyMusicState();
-      speak(musicInMatch?"Na partida, a música toca baixinha.":"Na partida, a música pausa sozinha e volta depois.");setTimeout(musicMenu,700)}});
+  opts.push({label:"Na partida: "+(musicInMatchMode==="quiet"?"música baixinha":musicInMatchMode==="pause"?"música pausada":"música continua tocando")+". Toque para mudar",
+    detail:"Continua tocando é o padrão: a música vai tocando no volume escolhido e só para quando você quiser. Baixinha e pausada só acontecem se você escolher aqui.",
+    action:()=>{musicInMatchMode=musicInMatchMode==="continue"?"quiet":musicInMatchMode==="quiet"?"pause":"continue";savePrefs();applyMusicState();
+      speak(musicInMatchText().replace(/^n/,"N")+".");setTimeout(musicMenu,700)}});
   opts.push({label:"Quais links funcionam",detail:"Explicação falada dos links aceitos.",
-    action:()=>{speak("Funcionam links do YouTube, de vídeo ou playlist, e links diretos de áudio, terminados em mp3, ogg, wav ou m4a. Link de Spotify e de outras plataformas não toca aqui dentro. Cole o link em Colar link da música e toque em Tocar agora. A música toca nos menus e na mesa, abaixa quando o narrador fala e, na partida, "+(musicInMatch?"toca baixinha.":"pausa sozinha."));
+    action:()=>{speak("Funcionam links do YouTube, de vídeo ou playlist, e links diretos de áudio, terminados em mp3, ogg, wav ou m4a. Link de Spotify e de outras plataformas não toca aqui dentro. Cole o link em Colar link da música e toque em Tocar agora. A música toca nos menus e na mesa, não para sozinha e "+musicInMatchText()+". Para abaixar, use o volume da música nas Configurações.");
       setTimeout(musicMenu,900)}});
   opts.push({label:"Voltar ao menu principal",action:mainMenu});
   showMenu("Música, colar link",opts,
@@ -1928,7 +1930,7 @@ function waitMenu(){
     detail:"Masculino ou feminino se escolhe já dentro da mesa, não na hora de entrar.",
     action:changeTableCategoryInsideMesa});
   if(onlineMatch.table.musicLink)opts.push({label:"Ouvir música da mesa",
-    detail:"Toca no seu aparelho a música que foi colocada na mesa. Na partida ela pausa ou toca baixinha, do jeito que você escolheu em Música, colar link.",
+    detail:"Toca no seu aparelho a música que foi colocada na mesa, só se você quiser ouvir. Na partida ela continua tocando no seu volume, a não ser que você mude em Música, colar link.",
     action:()=>{if(playMusicLink(onlineMatch.table.musicLink,true))setTimeout(waitMenu,900)}});
   if(onlineMatch.host)opts.push({label:"Música da mesa, colar link",
     detail:"Cole um link do YouTube ou de áudio direto para a mesa ouvir junto. Cada pessoa aperta em Ouvir música da mesa no seu aparelho.",
