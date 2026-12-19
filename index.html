@@ -310,7 +310,7 @@ function stopLiveEventExplanation(updateStatus=false){
   if(updateStatus)statusEl.textContent="Explicação parada. Aperte Como funciona o evento ao vivo para ouvir de novo.";
   return true;
 }
-let speechQueue=[],speechSpeaking=false,speechStartedAt=0,speechWatchdog=null;
+let speechQueue=[],speechSpeaking=false,speechStartedAt=0,speechWatchdog=null,currentSpeechItem=null,speechGen=0,pendingSpeech=null;
 function speechChunks(text){
   // Android/WebView: fala muito longa numa utterance só pode sumir ou
   // travar a fila inteira (narrador "mudo" na partida). Quebra em frases.
@@ -322,45 +322,62 @@ function speechChunks(text){
   if(cur.trim())out.push(cur.trim());
   return out.length?out:[String(text)];
 }
+function refreshVoice(){
+  try{
+    const vs=speechSynthesis.getVoices()||[];
+    if(voice&&vs.length&&vs.indexOf(voice)<0)voice=null; // voz sumiu do aparelho: volta para a padrão, não fica muda
+    if(!voice&&vs.length)pickVoice();
+  }catch(e){voice=null}
+}
 function pumpSpeech(){
-  if(speechSpeaking||!speechQueue.length)return;
+  if(speechSpeaking||!speechQueue.length||!speechUnlocked)return;
   if(!("speechSynthesis" in window)){speechQueue=[];return}
   const item=speechQueue.shift();
   if(item.hooks?.shouldStart&&!item.hooks.shouldStart()){pumpSpeech();return}
-  speechSpeaking=true;speechStartedAt=Date.now();
+  speechSpeaking=true;speechStartedAt=Date.now();currentSpeechItem=item;item.started=false;
+  refreshVoice();
   try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
   const u=new SpeechSynthesisUtterance(item.text);u.lang="pt-BR";if(voice)u.voice=voice;
   u.rate=voiceRates[voiceRateIndex].rate;
   u.volume=Math.max(0,Math.min(1,item.volume*narratorVolumeFactor()));
   lastUtterance=u; // segurar a referência: sem isso alguns aparelhos descartam a fala
   let done=false;
-  const finish=()=>{if(done)return;done=true;speechSpeaking=false;
+  const finish=()=>{if(done||currentSpeechItem!==item)return;done=true;clearInterval(speechWatchdog);
+    speechSpeaking=false;currentSpeechItem=null;
     if(item.last&&item.hooks?.onend)try{item.hooks.onend()}catch(e){}
     setTimeout(pumpSpeech,30)};
+  const retryOrFinish=()=>{
+    if(done||currentSpeechItem!==item)return;
+    try{speechSynthesis.cancel();speechSynthesis.resume()}catch(e){}
+    if(!item.retried&&(!item.hooks?.shouldStart||item.hooks.shouldStart())){
+      done=true;clearInterval(speechWatchdog);item.retried=true;
+      speechSpeaking=false;currentSpeechItem=null;speechQueue.unshift(item);
+      setTimeout(pumpSpeech,300);
+    }else finish();
+  };
+  u.onstart=()=>{item.started=true;speechStartedAt=Date.now()};
   u.onend=finish;
   u.onerror=e=>{
     const err=(e&&e.error)||"";
-    if(!item.retried&&err!=="interrupted"&&err!=="canceled"&&(!item.hooks?.shouldStart||item.hooks.shouldStart())){
-      item.retried=true;speechSpeaking=false;speechQueue.unshift(item);
-      try{speechSynthesis.cancel();speechSynthesis.resume()}catch(_){}
-      setTimeout(pumpSpeech,300);return;
-    }
-    finish();
+    if(err==="interrupted"||err==="canceled"){finish();return}
+    retryOrFinish();
   };
   try{speechSynthesis.speak(u)}catch(e){finish();return}
-  // Vigia: se a voz não começar nem terminar (trava conhecida do
-  // Android), destrava e tenta a frase de novo uma vez.
-  clearTimeout(speechWatchdog);
-  speechWatchdog=setTimeout(()=>{
-    if(done||!speechSpeaking)return;
-    try{speechSynthesis.resume()}catch(e){}
-    if(!speechSynthesis.speaking&&!speechSynthesis.pending){
-      if(!item.retried){item.retried=true;speechSpeaking=false;speechQueue.unshift(item);setTimeout(pumpSpeech,200)}
-      else finish();
-    }else if(Date.now()-speechStartedAt>25000){
-      try{speechSynthesis.cancel()}catch(e){} finish();
+  // Vigia repetido (não uma vez só): fala que nunca começa fica
+  // "pending" para sempre no Android/WebView e prendia a fila inteira,
+  // deixando o narrador mudo. Cancela, tenta a frase de novo uma vez e,
+  // se mesmo assim não começar, solta a fila para a próxima fala.
+  clearInterval(speechWatchdog);
+  speechWatchdog=setInterval(()=>{
+    if(done||currentSpeechItem!==item){clearInterval(speechWatchdog);return}
+    try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
+    const elapsed=Date.now()-speechStartedAt;
+    if(!item.started){
+      if(elapsed>2800||(elapsed>1200&&!speechSynthesis.speaking&&!speechSynthesis.pending))retryOrFinish();
+    }else if(elapsed>Math.max(9000,item.text.length*220/Math.max(.5,u.rate)+4000)){
+      retryOrFinish(); // começou mas nunca terminou: destrava
     }
-  },3500);
+  },700);
 }
 function speak(text,interrupt=true,volume=1,hooks=null){
   text=appText(text);
@@ -369,15 +386,25 @@ function speak(text,interrupt=true,volume=1,hooks=null){
   if(typeof duckMusicForSpeech==="function")duckMusicForSpeech(text);
   if(streamPlaying)return; // transmissão do Evento ao vivo tocando
   if(!("speechSynthesis" in window))return;
+  if(!speechUnlocked){
+    // Antes do primeiro toque o Android/WebView aceita a fala mas nunca
+    // fala, e ela prende todas as seguintes. Guarda só a fala atual
+    // (o menu) para falar no primeiro toque, sem enfileirar no sistema.
+    if(interrupt)pendingSpeech={text,volume,hooks};
+    else speechChunks(text).forEach((c,i,a)=>speechQueue.push({text:c,volume,hooks,last:i===a.length-1}));
+    return;
+  }
   if(interrupt){
+    const gen=++speechGen;
     speechQueue=[];
     if(speechSpeaking||speechSynthesis.speaking||speechSynthesis.pending){
-      speechSpeaking=false;
+      speechSpeaking=false;currentSpeechItem=null;clearInterval(speechWatchdog);
       try{speechSynthesis.cancel()}catch(e){}
       // cancelar e falar no mesmo instante faz a fala sumir em alguns
-      // aparelhos: espera um instante antes de enfileirar.
+      // aparelhos: espera um instante antes de enfileirar. A geração
+      // impede fala antiga atrasada de entrar depois da nova.
       const chunks=speechChunks(text);
-      setTimeout(()=>{chunks.forEach((c,i)=>speechQueue.push({text:c,volume,hooks,last:i===chunks.length-1}));pumpSpeech()},90);
+      setTimeout(()=>{if(gen!==speechGen)return;chunks.forEach((c,i)=>speechQueue.push({text:c,volume,hooks,last:i===chunks.length-1}));pumpSpeech()},90);
       return;
     }
   }
@@ -386,18 +413,32 @@ function speak(text,interrupt=true,volume=1,hooks=null){
   pumpSpeech();
 }
 function unlockAudio(){
-  // Chamado em todo toque/clique: é o gesto que o iPhone exige para
-  // liberar narrador, bola e árbitro (com fone ou sem).
+  // Primeiro toque/clique/tecla: é o gesto que libera o narrador.
+  // Cancela qualquer fala presa de antes do gesto e fala o menu atual.
   try{audio()}catch(e){}
   if(!speechUnlocked&&"speechSynthesis" in window){
     speechUnlocked=true;
-    try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;lastUtterance=u;speechSynthesis.speak(u)}catch(e){}
+    try{speechSynthesis.cancel();speechSynthesis.resume()}catch(e){}
+    speechSpeaking=false;currentSpeechItem=null;clearInterval(speechWatchdog);
+    if(pendingSpeech){const p=pendingSpeech;pendingSpeech=null;speak(p.text,true,p.volume,p.hooks)}
+    else pumpSpeech();
+  }else if("speechSynthesis" in window){
+    try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
+    // Toque também serve de resgate: fila marcada como falando mas o
+    // sistema parado há mais de 3s é fala presa; tenta de novo.
+    if(speechSpeaking&&currentSpeechItem&&Date.now()-speechStartedAt>3000&&!speechSynthesis.speaking&&!speechSynthesis.pending){
+      const item=currentSpeechItem;speechSpeaking=false;currentSpeechItem=null;clearInterval(speechWatchdog);
+      try{speechSynthesis.cancel()}catch(e){}
+      if(!item.retried){item.retried=true;speechQueue.unshift(item)}
+      pumpSpeech();
+    }else if(!speechSpeaking&&speechQueue.length)pumpSpeech();
   }
-  try{if("speechSynthesis" in window&&speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
   try{primeBall()}catch(e){}
 }
 document.addEventListener("touchstart",unlockAudio,{passive:true});
+document.addEventListener("pointerdown",unlockAudio,{passive:true});
 document.addEventListener("click",unlockAudio);
+document.addEventListener("keydown",unlockAudio);
 function queueSpeak(text){speak(text,false)}
 function speakReferee(text){speak(text,false,.84*refereeVolumeFactor())}
 /* Sons */
@@ -775,7 +816,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.19-8";
+const SITE_VERSION="2026.12.19-9";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Tem atualização nova do jogo. Toque para atualizar sem fechar o aplicativo. Sua conta, carreira e configurações ficam salvas.",action:applySiteUpdate};
