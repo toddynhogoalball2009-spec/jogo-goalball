@@ -33,6 +33,7 @@ input{font-size:22px;padding:16px;border-radius:14px;border:2px solid #fff;width
 #music-box .music-title{font-size:18px;font-weight:700;text-align:center}
 #music-box iframe{width:min(100%,560px);aspect-ratio:16/9;border:0;border-radius:12px;background:#000;margin:0 auto}
 #music-box audio{width:100%}
+#music-box video{width:min(100%,560px);aspect-ratio:16/9;background:#000;margin:0 auto}
 body.app-mode #music-box{padding:0 16px}
 body.app-mode #music-box .music-title{text-align:left}
 body.app-mode #music-box iframe{border-radius:0}
@@ -94,7 +95,7 @@ if(!["continue","quiet","pause"].includes(musicInMatchMode))musicInMatchMode="co
 const nextVolumePercent=v=>v<=0?100:v-25;
 const aboutGameText="Sobre o jogo. Jogo de Goalball, versão dois mil e vinte e sete. Foi criado pelo Kauã Mendes. Feito para jogar ouvindo, com menus acessíveis, competições, times e atletas reais, jogo offline e mesas online. Créditos: bola, gol, torcida e árbitro; apito real de SpliceSound; fotos públicas dos atletas com crédito na tela.";
 function buzz(p){if(vibrationEnabled&&navigator.vibrate)navigator.vibrate(p)}
-// Só Música e Novela são por tema: tipo musical ou novela escolhida.
+// Música, Novela e Filmes e séries são por tema: tipo musical, novela ou filme/série escolhido.
 const bots=[
 ["Futebol",[["",["Neymar","Vini Jr","Endrick","Marta","Gabigol","Cristiano Ronaldo"]]]],
 ["Música",[
@@ -111,6 +112,8 @@ const bots=[
 ["Coração Acelerado",["Isadora Cruz","Filipe Bragança","Isabelle Drummond","Gabz","Leandra Leal","Letícia Spiller"]],
 ["A Nobreza do Amor",["Duda Santos","Ronald Sotto","Lázaro Ramos","Erika Januza","Nicolas Prattes","Theresa Fonseca"]],
 ["Êta Mundo Melhor!",["Sergio Guizé","Jeniffer Nascimento","Larissa Manoela","Heloísa Périssé","Eriberto Leão","Flávia Alessandra"]]]],
+["Filmes e séries",[
+["Rauls",["Samuel Naor","Traplaudo","Giovanna Cremonezi","MC Chaverin","Thais Lago","Larissa Nunes"]]]],
 ["Engraçado",[["",["Whindersson Nunes","Tirulipa","Carlinhos Maia","Gkay","Renato Albani","Bruna Louise"]]]]];
 const levels=["fácil","médio","difícil"];
 const sides=["esquerda","centro","direita"], forces=["força fraca","força média","força forte"];
@@ -590,6 +593,7 @@ function mainMenu(){
     {label:"Espectador online",detail:"Assistir partidas online reais acontecendo agora, com narração lance a lance, sem jogar. Se não houver partida ao vivo, o jogo avisa e dá para atualizar a lista.",action:spectatorMenu},
     {label:"Evento ao vivo",detail:"Na semana de campeonato de verdade, a transmissão aparece aqui dentro do jogo. Por enquanto, jogue o evento com os times da competição.",action:liveEventMenu},
     {label:"Música, colar link",detail:"Cole um link do YouTube ou de áudio direto e a música toca aqui dentro do jogo, nos menus e na mesa. Ela vai tocando e não para sozinha: só para quando você quiser. Na partida continua no volume que você escolheu.",action:musicMenu},
+    {label:"Filmes e séries",detail:"Cole um link do YouTube ou de vídeo direto e assista ou ouça aqui dentro do jogo, com parar e volume. Tem a série Rauls na lista. Filme ou série completo só toca se o link permitir tocar dentro do jogo; alguns links bloqueiam.",action:filmsMenu},
     {label:"Escolher jogador ou jogar com meu nome",detail:"Escolher uma pessoa real do elenco para jogar como ela, ou jogar com seu nome.",action:chooseMode},
     {label:"Configurações",detail:"Vibração, volumes, velocidade da voz, sobre o jogo e voltar. Jogar com um ou com os três e o tempo ficam na mesa, na hora de jogar.",action:settingsMenu},
     {label:"Trocar jogador atual",detail:"Jogador atual: "+profile+".",action:editProfile},
@@ -647,6 +651,8 @@ function parseMusicLink(raw){
   }
   if(/\.(mp3|ogg|oga|wav|m4a|aac|flac|opus)$/i.test(u.pathname))
     return{kind:"audio",url:u.href,label:"áudio direto"};
+  if(/\.(mp4|webm|mov|m4v)$/i.test(u.pathname))
+    return{kind:"video",url:u.href,label:"vídeo direto"};
   return null;
 }
 const musicUnsupportedText="Esse link não funciona aqui. Funcionam links do YouTube, de vídeo ou playlist, e links diretos de áudio, terminados em mp3, ogg, wav ou m4a. Cole outro link e toque em Tocar agora.";
@@ -675,7 +681,7 @@ function applyMusicState(){
   if(musicKind==="youtube"){ytCommand("setVolume",[vol]);
     if(musicWanted&&!musicPausedByUser&&!(musicMatchActive()&&musicInMatchMode==="pause"))ytCommand("playVideo");
     else ytCommand("pauseVideo");}
-  else if(musicKind==="audio"){musicPlayer.volume=vol/100;
+  else if(musicKind==="audio"||musicKind==="video"){musicPlayer.volume=vol/100;
     if(musicWanted&&!musicPausedByUser&&!(musicMatchActive()&&musicInMatchMode==="pause")){
       const pr=musicPlayer.play(); if(pr&&pr.catch)pr.catch(()=>{});
     }else musicPlayer.pause();}
@@ -684,15 +690,15 @@ function duckMusicForSpeech(text){
   // A música não abaixa nem para sozinha: fica no volume escolhido nas Configurações.
 }
 setInterval(()=>{if(musicPlayer)applyMusicState()},1000);
-function stopMusic(silent){
+function stopMusic(silent,label){
   musicWanted=false;musicPausedByUser=false;musicCurrentLink="";musicSourceTableId="";
   const box=$("#music-box");
-  if(musicPlayer){try{if(musicKind==="audio")musicPlayer.pause();else ytCommand("stopVideo")}catch(e){}
+  if(musicPlayer){try{if(musicKind==="audio"||musicKind==="video")musicPlayer.pause();else ytCommand("stopVideo")}catch(e){}
     try{musicPlayer.remove()}catch(e){} musicPlayer=null;musicKind=""}
   if(box){box.innerHTML="";box.style.display="none"}
-  if(!silent)speak("Música parada.");
+  if(!silent)speak((label||"Música")+" parada.");
 }
-function playMusicLink(raw,fromTable){
+function playMusicLink(raw,fromTable,ctx){
   const parsed=parseMusicLink(raw);
   if(!parsed){speak(musicUnsupportedText);return false}
   stopMusic(true);
@@ -700,11 +706,12 @@ function playMusicLink(raw,fromTable){
   musicSourceTableId=fromTable&&onlineMatch?onlineMatch.id:"";
   if(!fromTable){musicLink=musicCurrentLink;savePrefs()}
   const box=$("#music-box"); box.innerHTML="";box.style.display="flex";
+  const ctxName=ctx||"Música";
   const title=document.createElement("div");title.className="music-title";
-  title.textContent="Música tocando: "+parsed.label; box.appendChild(title);
+  title.textContent=ctxName+" tocando: "+parsed.label; box.appendChild(title);
   if(parsed.kind==="youtube"){
     const f=document.createElement("iframe");
-    f.title="Player de música do YouTube";
+    f.title="Player de "+ctxName.toLowerCase()+" do YouTube";
     f.setAttribute("allow","autoplay; encrypted-media; picture-in-picture; fullscreen");
     f.setAttribute("allowfullscreen","");
     f.setAttribute("referrerpolicy","strict-origin-when-cross-origin");
@@ -715,20 +722,21 @@ function playMusicLink(raw,fromTable){
     musicPlayer=f;musicKind="youtube";box.appendChild(f);
     f.addEventListener("load",()=>{applyMusicState();setTimeout(applyMusicState,800);setTimeout(applyMusicState,2000)});
   }else{
-    const a=document.createElement("audio");
+    const a=document.createElement(parsed.kind==="video"?"video":"audio");
     a.controls=true;a.autoplay=true;a.preload="auto";a.src=parsed.url;
-    a.setAttribute("aria-label","Player da música por link direto");
-    a.addEventListener("error",()=>speak("Não consegui tocar esse áudio. Confira se o link é direto de áudio e tente de novo."));
-    musicPlayer=a;musicKind="audio";box.appendChild(a);
+    if(parsed.kind==="video")a.setAttribute("playsinline","");
+    a.setAttribute("aria-label","Player de "+ctxName.toLowerCase()+" por link direto");
+    a.addEventListener("error",()=>speak("Não consegui tocar esse link. Confira se é um link direto de vídeo ou áudio e tente de novo."));
+    musicPlayer=a;musicKind=parsed.kind;box.appendChild(a);
   }
-  const stopBtn=document.createElement("button");stopBtn.className="opt";stopBtn.textContent="Parar música";
-  stopBtn.setAttribute("aria-label","Parar música. Para a música por link agora.");
-  stopBtn.onclick=()=>{unlockAudio();stopMusic();if(menu&&menu.title==="Música, colar link")setTimeout(musicMenu,500)};
+  const stopBtn=document.createElement("button");stopBtn.className="opt";stopBtn.textContent="Parar "+ctxName.toLowerCase();
+  stopBtn.setAttribute("aria-label","Parar "+ctxName.toLowerCase()+". Para agora e fecha o player.");
+  stopBtn.onclick=()=>{unlockAudio();stopMusic(false,ctxName);if(menu&&menu.title==="Música, colar link")setTimeout(musicMenu,500);else if(menu&&menu.title==="Filmes e séries")setTimeout(filmsMenu,500)};
   box.appendChild(stopBtn);
   applyMusicState();
   speak("Tocando "+parsed.label+" aqui dentro do jogo, no volume "+musicVolumePercent+" por cento. "+
-    musicInMatchText().replace(/^n/,"N")+". Ela só para quando você tocar em parar ou pausar. "+
-    "Para parar, toque em Parar música, aqui na tela ou na opção Música, colar link.");
+    (ctx?("Filme ou série completo só toca se o link permitir tocar dentro do jogo; alguns links bloqueiam. Para parar, toque em Parar filme ou série, aqui na tela ou na opção Filmes e séries.")
+        :(musicInMatchText().replace(/^n/,"N")+". Ela só para quando você tocar em parar ou pausar. Para parar, toque em Parar música, aqui na tela ou na opção Música, colar link.")));
   return true;
 }
 function musicLinkForm(back,tableMode){
@@ -788,6 +796,63 @@ function musicMenu(){
   showMenu("Música, colar link",opts,
     "Música, colar link. "+(playing?"Uma música está tocando agora. ":"")+
     "Cole um link do YouTube ou de áudio direto e ela toca aqui dentro do jogo. Deslize para passar e toque duas vezes para escolher.",mainMenu);
+}
+
+/* Filmes e séries (pedido de Todynho 19/12/2026): colar link do YouTube
+   ou link direto de vídeo/áudio e assistir/ouvir dentro do jogo, usando
+   o mesmo player da música por link. Nada é baixado nem hospedado.
+   A série Rauls entra na lista com descrição e onde assistir oficialmente (Netflix);
+   episódio completo só toca por link que permita tocar dentro do jogo. */
+const filmsUnsupportedText="Esse link não funciona aqui. Funcionam links do YouTube, de vídeo ou playlist, e links diretos de vídeo ou áudio, terminados em mp4, webm, mov, mp3, ogg, wav ou m4a. Filme ou série completo só toca se o link permitir tocar dentro do jogo; alguns links bloqueiam. Cole outro link e toque em Assistir agora.";
+const raulsDescription="Rauls. Série brasileira da Netflix que estreou em nove de dezembro de dois mil e vinte e seis, com oito episódios, dos produtores de Sintonia e da KondZilla. Acompanha jovens da periferia de São Paulo envolvidos com golpes digitais. Raul é gíria para estelionatário digital. Para assistir oficialmente, procure Rauls no aplicativo da Netflix, com a sua assinatura. Aqui dentro do jogo, episódio completo só toca se você colar um link que permita tocar dentro do jogo, como um link do YouTube ou link direto de vídeo. Alguns links bloqueiam.";
+function filmLinkForm(back){
+  menu=null;optsEl.innerHTML="";
+  const f=document.createElement("form");
+  f.innerHTML='<label for="fl">Cole o link do filme, da série ou do vídeo</label>'+
+   '<input id="fl" type="url" inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=...">'+
+   '<button class="opt" type="submit">Assistir agora</button>'+
+   '<button class="opt" type="button" id="back">Voltar</button>';
+  optsEl.appendChild(f);const inp=f.querySelector("#fl");
+  speak("Cole o link do filme, da série ou do vídeo. Funcionam links do YouTube, de vídeo ou playlist, e links diretos de vídeo ou áudio. Filme ou série completo só toca se o link permitir tocar dentro do jogo; alguns links bloqueiam. Depois toque em Assistir agora.");
+  try{inp.focus({preventScroll:true})}catch(e){}
+  f.querySelector("#back").onclick=back;
+  f.onsubmit=e=>{
+    e.preventDefault();unlockAudio();
+    const v=inp.value.trim();
+    if(!parseMusicLink(v)){speak(filmsUnsupportedText);statusEl.textContent=filmsUnsupportedText;return}
+    if(playMusicLink(v,false,"Filme ou série"))setTimeout(filmsMenu,900);
+  };
+}
+function raulsMenu(){
+  showMenu("Série Rauls",[
+    {label:"Ouvir sobre a série Rauls",detail:raulsDescription,action:()=>{speak(raulsDescription);setTimeout(raulsMenu,900)}},
+    {label:"Colar link de Rauls para assistir aqui",detail:"Cole um link do YouTube ou link direto de vídeo de um trailer ou trecho de Rauls. Só toca se o link permitir tocar dentro do jogo; alguns links bloqueiam. Os episódios completos ficam na Netflix.",action:()=>filmLinkForm(raulsMenu)},
+    {label:"Voltar a Filmes e séries",action:filmsMenu},
+  ],"Série Rauls. "+raulsDescription+" Deslize para passar e toque duas vezes para escolher.",filmsMenu);
+}
+function filmsMenu(){
+  const playing=!!musicPlayer&&musicWanted&&!musicPausedByUser;
+  const opts=[
+    {label:"Colar link de filme ou série",detail:"Abre o campo para colar link do YouTube, vídeo ou playlist, ou link direto de vídeo ou áudio, e assistir ou ouvir aqui dentro do jogo.",action:()=>filmLinkForm(filmsMenu)},
+    {label:"Série Rauls",detail:raulsDescription,action:raulsMenu},
+  ];
+  if(musicPlayer&&musicWanted)opts.push({label:musicPausedByUser?"Continuar filme ou série":"Pausar filme ou série",
+    detail:musicPausedByUser?"Volta a tocar o que estava pausado.":"Pausa sem perder o link.",
+    action:()=>{musicPausedByUser=!musicPausedByUser;applyMusicState();
+      speak(musicPausedByUser?"Pausado.":"Tocando de novo.");setTimeout(filmsMenu,600)}});
+  if(musicPlayer)opts.push({label:"Parar filme ou série",detail:"Para agora e fecha o player.",
+    action:()=>{stopMusic(false,"Filme ou série");setTimeout(filmsMenu,600)}});
+  opts.push({label:"Volume do filme ou série: "+musicVolumePercent+" por cento. Toque para mudar",
+    detail:"É o mesmo volume da música, também nas Configurações. Cada toque diminui vinte e cinco por cento. Depois de zero, volta para cem. Fica salvo para a próxima abertura.",
+    action:()=>{musicVolumePercent=nextVolumePercent(musicVolumePercent);savePrefs();applyMusicState();
+      speak("Volume do filme ou série: "+musicVolumePercent+" por cento.");setTimeout(filmsMenu,600)}});
+  opts.push({label:"Quais links funcionam",detail:"Explicação falada dos links aceitos.",
+    action:()=>{speak("Funcionam links do YouTube, de vídeo ou playlist, e links diretos de vídeo ou áudio, terminados em mp4, webm, mov, mp3, ogg, wav ou m4a. Filme ou série completo só toca se o link permitir tocar dentro do jogo; alguns links bloqueiam, e link de plataforma de streaming não toca aqui dentro. Cole o link em Colar link de filme ou série e toque em Assistir agora.");
+      setTimeout(filmsMenu,900)}});
+  opts.push({label:"Voltar ao menu principal",action:mainMenu});
+  showMenu("Filmes e séries",opts,
+    "Filmes e séries. "+(playing?"Um filme, série ou vídeo está tocando agora. ":"")+
+    "Cole um link do YouTube ou de vídeo direto e assista ou ouça aqui dentro do jogo. Na lista tem a série Rauls. Filme ou série completo só toca se o link permitir tocar dentro do jogo; alguns links bloqueiam. Deslize para passar e toque duas vezes para escolher.",mainMenu);
 }
 function aboutMenu(){
   showMenu("Sobre o jogo",[
@@ -1081,6 +1146,7 @@ function botPhrase(botScored){
   if(c==="Futebol")return botScored?"O bot comemora: hoje a rede balançou para o meu lado!":"O bot fala: boa bola, mas a final ainda não acabou!";
   if(c==="Música")return botScored?"O bot canta: esse gol entrou no ritmo!":"O bot fala: você acertou o refrão dessa vez!";
   if(c==="Novela")return botScored?"O bot anuncia: capítulo de hoje termina com gol meu!":"O bot fala: que reviravolta, não esperava essa!";
+  if(c==="Filmes e séries")return botScored?"O bot anuncia: esse gol foi cena de série, episódio de hoje!":"O bot fala: calma, ainda tem episódio para virar!";
   return botScored?"O bot zoa: gol com piada pronta!":"O bot fala: essa defesa foi mais engraçada que eu!";
 }
 function finishMatch(){
@@ -1954,39 +2020,41 @@ function botThemeLabel(cat,theme){return cat+(theme?", "+theme:"")}
 function botCategoryMenu(){
   if(!onlineMatch||!onlineMatch.host||!onlineMatch.waiting){speak("Bot só entra na sua mesa aberta, antes de começar. Crie a sua mesa primeiro.");onlineMenu();return}
   showMenu("Adicionar bot à minha mesa",bots.map(([cat,themes])=>({label:cat,
-    detail:cat==="Música"?"Escolha o tipo de música.":cat==="Novela"?"Escolha a novela.":"Bots conhecidos para adicionar na sua mesa.",
+    detail:cat==="Música"?"Escolha o tipo de música.":cat==="Novela"?"Escolha a novela.":cat==="Filmes e séries"?"Escolha o filme ou a série, como Rauls.":"Bots conhecidos para adicionar na sua mesa.",
     action:()=>{
-      if(cat==="Música"||cat==="Novela")botThemeMenu(cat,themes);
+      if(cat==="Música"||cat==="Novela"||cat==="Filmes e séries")botThemeMenu(cat,themes);
       else botModeMenu(cat,"",themes[0][1]);
     }}))
     .concat([{label:"Voltar para a mesa",action:waitMenu}]),
-    "Adicionar bot à sua mesa. Escolha Futebol, Música, Novela ou Engraçado. Em Música você escolhe o tipo, como sertanejo ou funk. Em Novela você escolhe a novela, como Quem Ama Cuida. O bot entra na sua mesa, sem mesa pronta dele.",waitMenu);
+    "Adicionar bot à sua mesa. Escolha Futebol, Música, Novela, Filmes e séries ou Engraçado. Em Música você escolhe o tipo, como sertanejo ou funk. Em Novela você escolhe a novela, como Quem Ama Cuida. Em Filmes e séries você escolhe a série, como Rauls. O bot entra na sua mesa, sem mesa pronta dele.",waitMenu);
 }
 function botThemeMenu(cat,themes){
-  showMenu(cat==="Música"?"Tipo de música":"Escolha a novela",
-    themes.map(([theme,names])=>({label:theme,detail:cat==="Música"?"Tipo de música.":"Novela escolhida.",
+  showMenu(cat==="Música"?"Tipo de música":cat==="Filmes e séries"?"Escolha o filme ou a série":"Escolha a novela",
+    themes.map(([theme,names])=>({label:theme,detail:cat==="Música"?"Tipo de música.":cat==="Filmes e séries"?(theme==="Rauls"?"Série brasileira da Netflix, oito episódios, dos produtores de Sintonia e da KondZilla, sobre jovens da periferia de São Paulo e golpes digitais. Raul é gíria para estelionatário digital.":"Filme ou série escolhido."):"Novela escolhida.",
       action:()=>botModeMenu(cat,theme,names)}))
     .concat([{label:"Voltar",action:botCategoryMenu}]),
     (cat==="Música"?"Música. Escolha o tipo de música: sertanejo, funk, pagode, pop, rap e trap ou forró."
+      :cat==="Filmes e séries"?"Filmes e séries. Escolha o filme ou a série: Rauls, série brasileira da Netflix com oito episódios, sobre jovens da periferia de São Paulo e golpes digitais."
       :"Novela. Escolha a novela: Quem Ama Cuida, Vale Tudo, Três Graças, Coração Acelerado, A Nobreza do Amor ou Êta Mundo Melhor!"),
     botCategoryMenu);
 }
 function botModeMenu(cat,theme,names){
+  const personWord=cat==="Filmes e séries"?"ator ou atriz":"artista";
   const back=()=>{const entry=bots.find(([c])=>c===cat);
-    if(cat==="Música"||cat==="Novela")botThemeMenu(cat,entry[1]);else botCategoryMenu()};
+    if(cat==="Música"||cat==="Novela"||cat==="Filmes e séries")botThemeMenu(cat,entry[1]);else botCategoryMenu()};
   showMenu("Como você quer jogar?",[
     {label:"Jogar uma rodada com cada um",detail:botThemeLabel(cat,theme)+". Troca o bot a cada rodada até passar por todos.",
       action:()=>botLevelMenu(cat,theme,names,0,names[0])},
     {label:"Jogar com três",detail:botThemeLabel(cat,theme)+". Entram três bots de uma vez: "+names[0]+", "+names[1]+" e "+names[2]+".",
       action:()=>botLevelMenu(cat,theme,names,1,"")},
-    {label:"Escolher um artista",detail:botThemeLabel(cat,theme)+". Coloca só o artista que você escolher.",
-      action:()=>showMenu("Escolha um artista",names.map(n=>({label:"Bot "+n,detail:botThemeLabel(cat,theme)+". Adicionar na sua mesa.",
+    {label:"Escolher um "+personWord,detail:botThemeLabel(cat,theme)+". Coloca só o "+personWord+" que você escolher.",
+      action:()=>showMenu("Escolha um "+personWord,names.map(n=>({label:"Bot "+n,detail:botThemeLabel(cat,theme)+". Adicionar na sua mesa.",
         action:()=>botLevelMenu(cat,theme,names,2,n)}))
         .concat([{label:"Voltar",action:()=>botModeMenu(cat,theme,names)}]),
-        botThemeLabel(cat,theme)+". Escolha um artista para entrar na sua mesa. Bot "+names[0]+". Deslize para passar e toque duas vezes para escolher.",
+        botThemeLabel(cat,theme)+". Escolha um "+personWord+" para entrar na sua mesa. Bot "+names[0]+". Deslize para passar e toque duas vezes para escolher.",
         ()=>botModeMenu(cat,theme,names))},
     {label:"Voltar",action:back}],
-    botThemeLabel(cat,theme)+". Como você quer jogar? Uma rodada com cada um, com três, ou escolher um artista.",back);
+    botThemeLabel(cat,theme)+". Como você quer jogar? Uma rodada com cada um, com três, ou escolher um "+personWord+".",back);
 }
 function botLevelMenu(cat,theme,names,mode,name){
   showMenu("Nível do bot",levels.map((l,i)=>({label:"Nível "+l,action:()=>addBotsToTable(cat,theme,names,mode,name,i)}))
