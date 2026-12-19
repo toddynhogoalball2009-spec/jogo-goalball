@@ -433,7 +433,8 @@ function playBallClip(zone,force){
   try{audio()}catch(e){}
   if(ballPan)try{ballPan.pan.value=panOf(zone)}catch(e){}
   const a=ballPool[ballPoolIdx++%ballPool.length];
-  a.volume=Math.max(0,Math.min(1,(force===2?1:force===0?.88:1)*ballVolumeFactor()));
+  a.volume=Math.max(0,Math.min(1,(force===2?1:force===0?.62:.85)*ballVolumeFactor()));
+  try{a.playbackRate=force===2?1.18:force===0?.82:1}catch(e){}
   try{a.pause();a.currentTime=0}catch(e){}
   const pr=a.play();
   if(pr&&pr.catch)pr.catch(()=>setTimeout(()=>{try{a.play()}catch(e){}},200));
@@ -460,7 +461,7 @@ function ballSound(zone,force=1,type=1){
   // Juvenis toca em TODO arremesso e defesa — lisa ou quicada, forte ou
   // devagar, igual ao aplicativo. Nada de outra gravação de bola, e sem
   // guizo sintetizado por cima (só entra de reserva se a gravação falhar).
-  try{playBallClip(zone,force);playReal(realSounds.arremesso,.34*ballVolumeFactor(),2800);return}catch(e){}
+  try{playBallClip(zone,force);playRealAt(realSounds.arremesso,force,(force===2?.5:force===0?.2:.36)*ballVolumeFactor(),force===2?2400:force===0?3400:2800,force===2?1.15:force===0?.85:1);return}catch(e){}
   { /* reserva sintetizada, só se a bola não tocar */
     bells(zone,force);
     const base=zone===0?880:zone===2?1320:1046;
@@ -2959,6 +2960,12 @@ const realSounds={
  atletas:["sons/atletas-chamando-real.mp3"],
  timeOut:["sons/time-out-real-1.mp3","sons/time-out-real-2.mp3"]};
 const realSoundIdx={};
+function playRealAt(list,idx,volume,durMs,rate){
+  if(!list||!list.length)return null;
+  const a=playClean(list[Math.max(0,Math.min(list.length-1,idx||0))],volume,rate);
+  if(a&&durMs)setTimeout(()=>{try{a.pause()}catch(e){}},durMs);
+  return a;
+}
 function playReal(list,volume,durMs){
   if(!list||!list.length)return null;
   const key=list[0];const i=(realSoundIdx[key]||0)%list.length;realSoundIdx[key]=i+1;
