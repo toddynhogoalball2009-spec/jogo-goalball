@@ -749,7 +749,7 @@ document.addEventListener("keydown",e=>{
 });
 function pool(idx=compIdx){const c=DATA[idx];return category==="Feminino"?c.fem:c.masc}
 function catName(){return category}
-function savePrefs(){store.set("profile",profile);store.set("category",category);store.set("mode",mode);store.set("person",person);store.set("comp",compIdx);store.set("vibration",vibrationEnabled);store.set("refereeVolume",refereeVolumePercent);store.set("crowdVolume",crowdVolumePercent);store.set("ballVolume",ballVolumePercent);store.set("matchDurationIndexV2",matchDurationIndex);store.set("narratorVolume",narratorVolumePercent);store.set("voiceRateIndex",voiceRateIndex);store.set("musicVolume",musicVolumePercent);store.set("musicLink",musicLink);store.set("musicInMatchMode",musicInMatchMode)}
+function savePrefs(){store.set("profile",profile);store.set("category",category);store.set("mode",mode);store.set("person",person);store.set("comp",compIdx);store.set("vibration",vibrationEnabled);store.set("refereeVolume",refereeVolumePercent);store.set("crowdVolume",crowdVolumePercent);store.set("ballVolume",ballVolumePercent);store.set("matchDurationIndexV3",matchDurationIndex);store.set("narratorVolume",narratorVolumePercent);store.set("voiceRateIndex",voiceRateIndex);store.set("musicVolume",musicVolumePercent);store.set("musicLink",musicLink);store.set("musicInMatchMode",musicInMatchMode)}
 /* Fluxos principais */
 let trophyDescriptionSpoken=false;
 function mainMenu(){
@@ -775,7 +775,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.19-7";
+const SITE_VERSION="2026.12.19-8";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Tem atualização nova do jogo. Toque para atualizar sem fechar o aplicativo. Sua conta, carreira e configurações ficam salvas.",action:applySiteUpdate};
@@ -1085,11 +1085,16 @@ function choosePerson(team,after,back){
    nem aparecia) e, no online, a opção não criava companheiro nenhum. Agora
    cada partida abre a mesa com os três titulares como padrão. */
 let soloScenario=false;
-let matchDurationIndex=(()=>{const v=store.get("matchDurationIndexV2",null);
+/* Tempos da partida: 5, 8 ou 12 minutos de cada tempo (dois tempos).
+   Quem tinha 2 minutos salvo (índice 2 da versão anterior) cai para 5. */
+let matchDurationIndex=(()=>{const v=store.get("matchDurationIndexV3",null);
   if(v!==null&&v!==undefined)return Math.max(0,Math.min(2,v));
-  const old=store.get("matchDurationIndex",0);return old===1||old===2?2:1})();
-const matchDurationLabels=["cinco minutos de cada tempo, dois tempos de cinco minutos","doze minutos de cada tempo, dois tempos de doze minutos","dois minutos de cada tempo, dois tempos de dois minutos"];
-const matchDurationHalfSeconds=[5*60,12*60,2*60];
+  const v2=store.get("matchDurationIndexV2",null);
+  if(v2!==null&&v2!==undefined)return [0,2,0][Math.max(0,Math.min(2,v2))];
+  const old=store.get("matchDurationIndex",0);return old===1||old===2?0:2})();
+function normTableDuration(t){if(t&&typeof t==="object"&&t.matchDurationV!==3&&t.matchDurationIndex!==undefined){t.matchDurationIndex=[0,2,0][Math.max(0,Math.min(2,t.matchDurationIndex))];t.matchDurationV=3}return t}
+const matchDurationLabels=["cinco minutos de cada tempo, dois tempos de cinco minutos","oito minutos de cada tempo, dois tempos de oito minutos","doze minutos de cada tempo, dois tempos de doze minutos"];
+const matchDurationHalfSeconds=[5*60,8*60,12*60];
 const matchDurationHalves=[2,2,2];
 const matchDurationLabel=(idx=matchDurationIndex)=>matchDurationLabels[Math.max(0,Math.min(2,idx))];
 const matchHalfSeconds=(idx=matchDurationIndex)=>matchDurationHalfSeconds[Math.max(0,Math.min(2,idx))];
@@ -1108,7 +1113,7 @@ function renderTableOptions(team,back){
      detail:"Só a pessoa escolhida em quadra, atacando e defendendo tudo; do outro lado também só uma pessoa, sem substituição.",
      action:()=>{soloScenario=true;speak("Escolhido na mesa: jogar só com um. "+who+" em quadra, sem companheiros. Do outro lado também fica só uma pessoa, sem substituição. Agora escolha o tempo ou Começar partida.");setTimeout(()=>renderTableOptions(team,back),700)}},
     {label:"Tempo da partida: "+matchDurationLabel()+". Toque para mudar",
-     detail:"Toque para trocar: dois minutos de cada tempo, cinco minutos de cada tempo ou doze minutos de cada tempo, sempre dois tempos. O relógio começa depois do treinamentozinho.",
+     detail:"Toque para trocar: cinco minutos de cada tempo, oito minutos de cada tempo ou doze minutos de cada tempo, sempre dois tempos. O relógio começa depois do treinamentozinho.",
      action:()=>{matchDurationIndex=(matchDurationIndex+1)%matchDurationLabels.length;savePrefs();speak("Tempo da partida: "+matchDurationLabel()+". O relógio é de verdade e só começa depois do treinamentozinho. Toque de novo para trocar, ou escolha Começar partida.");setTimeout(()=>renderTableOptions(team,back),700)}},
     {label:"Começar partida: "+(soloScenario?"jogar só com um":"jogar com os três titulares do meu time")+", tempo "+matchDurationLabel(),
      detail:"Começar com o que está escolhido nesta mesa.",
@@ -1212,7 +1217,7 @@ function nextTurn(myAttack){
   if(!match||match.paused||match.phase==="finished")return;
   startMatchClock();
   /* Tempo de verdade: quem manda é o relógio escolhido (dois tempos de
-     2, 5 ou 12 minutos), não contagem de lances. */
+     5, 8 ou 12 minutos), não contagem de lances. */
   if(Math.abs(match.myScore-match.oppScore)>=10)return finishMatch();
   if(match.inInterval){setTimeout(()=>nextTurn(myAttack),600);return}
   // Sequência de verdade: narrador avisa, árbitro pede silêncio, apita,
@@ -1371,6 +1376,7 @@ async function http(method,url,body,allowRefresh=true){
     const fixed=url.replace(/([?&]auth=)[^&]*/,"$1"+encodeURIComponent(fb.token));
     return http(method,fixed,body,false);
   }
+  if(data&&typeof data==="object"){normTableDuration(data);for(const k in data)normTableDuration(data[k])}
   return {code:r.status,data};
 }
 const dbUrl=p=>FB_DB+p+".json?auth="+encodeURIComponent(fb.token);
@@ -1485,7 +1491,7 @@ async function transferChief(next){
 function tableChiefSpoken(t){return ""}
 function tableSpoken(t){
   if(!t)return "Nenhuma mesa selecionada.";
-  const mesaOpts=t.matchSolo!==undefined?(" Opções da mesa: "+(t.matchSolo?"jogar só com um de cada lado":"jogar com os três titulares de cada lado")+", tempo "+matchDurationLabel(t.matchDurationIndex??1)+"."):"";
+  const mesaOpts=t.matchSolo!==undefined?(" Opções da mesa: "+(t.matchSolo?"jogar só com um de cada lado":"jogar com os três titulares de cada lado")+", tempo "+matchDurationLabel(t.matchDurationIndex??2)+"."):"";
   const vis=isTablePrivate(t)?"Mesa privada, não aparece na lista, só entra quem foi convidado. ":"Mesa aberta para todo mundo, aparece na lista. ";
   const base=(isTableOpen(t)?"Mesa aberta esperando. ":"Mesa ocupada. ")+vis+t.name+". "+tableChiefSpoken(t)+t.competition+", categoria "+tableCategorySpoken(t)+". "+seatCount(t)+" de 6 jogadores. Quem está: "+tablePlayersSpoken(t)+"."+mesaOpts+" ";
   if(isTableOpen(t))return base+"Toque duas vezes para entrar. Time e pessoa você escolhe dentro da mesa, na hora da partida.";
@@ -2097,7 +2103,7 @@ async function createTable(name,team,inviteUid="",inviteUser="",privateTable=fal
   const id=fb.uid.slice(0,8)+"-"+Date.now();
   const table={name,category,competition:DATA[compIdx].name,competitionIndex:compIdx,
     hostUid:fb.uid,hostUser:fb.user,hostDisplayName:profile,hostTeam:"",hostPerson:"",hostMode:0,
-    guestUid:"",guestUser:"",guestDisplayName:"",guestTeam:"",guestPerson:"",status:"waiting",matchSolo:false,matchDurationIndex,
+    guestUid:"",guestUser:"",guestDisplayName:"",guestTeam:"",guestPerson:"",status:"waiting",matchSolo:false,matchDurationIndex,matchDurationV:3,
     visibility:privateTable?"private":"public",privateTable:!!privateTable,
     scoreHost:0,scoreGuest:0,turn:0,half:1,eventSeq:0,maxPlayers:6,playerCount:1,created:Date.now(),updated:Date.now(),
     seats:{"0":makeSeat(0,0,fb.uid,fb.user,profile,"","")}};
@@ -2132,10 +2138,10 @@ function waitMenu(){
         speak(t.matchSolo?"Opções da mesa: jogar só com um. Só uma pessoa de cada lado, sem companheiros e sem substituição. Se já tiver mais gente sentada, a partida não começa assim.":"Opções da mesa: jogar com os três titulares do seu time. Ao começar, os lugares vazios são completados com titulares companheiros: você e dois companheiros em quadra, e três do outro lado, com substituição no intervalo.");
         setTimeout(waitMenu,700)}});
     opts.push({label:"Tempo da mesa: "+matchDurationLabel(t.matchDurationIndex)+". Toque para mudar",
-      detail:"Dois minutos de cada tempo, cinco minutos de cada tempo ou doze minutos de cada tempo, sempre dois tempos.",
-      action:async()=>{t.matchDurationIndex=((t.matchDurationIndex??1)+1)%matchDurationLabels.length;
+      detail:"Cinco minutos de cada tempo, oito minutos de cada tempo ou doze minutos de cada tempo, sempre dois tempos.",
+      action:async()=>{t.matchDurationIndex=((t.matchDurationIndex??2)+1)%matchDurationLabels.length;t.matchDurationV=3;
         matchDurationIndex=t.matchDurationIndex;savePrefs();
-        await http("PATCH",dbUrl("/tables/"+onlineMatch.id),{matchDurationIndex:t.matchDurationIndex,updated:Date.now()}).catch(()=>{});
+        await http("PATCH",dbUrl("/tables/"+onlineMatch.id),{matchDurationIndex:t.matchDurationIndex,matchDurationV:3,updated:Date.now()}).catch(()=>{});
         speak("Tempo da mesa: "+matchDurationLabel(t.matchDurationIndex)+". O relógio é de verdade, começa com a partida e o dono da mesa anuncia o intervalo e o tempo esgotado para todo mundo.");
         setTimeout(waitMenu,700)}});
     opts.push({label:isTablePrivate(t)?"Mesa privada, só entra quem você convidar. Toque para deixar aberta para todo mundo":"Mesa aberta para todo mundo. Toque para deixar privada",
@@ -2586,7 +2592,7 @@ async function prepareTableMesa(){
     }
     return true;
   }
-  const patch={matchSolo:false,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,updated:Date.now()};
+  const patch={matchSolo:false,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,matchDurationV:3,updated:Date.now()};
   t.seats=t.seats||{};
   for(let side=0;side<2;side++){
     const teamName=side===0?t.hostTeam:t.guestTeam;
@@ -2668,7 +2674,7 @@ async function startTableMatch(){
   showReaderNotice(async()=>{
     m.waiting=false;m.phase="wait";m.lastEvent=-1;m.lastActions={};
     Object.assign(t,{status:"playing",scoreHost:0,scoreGuest:0,turn:0,half:1,eventSeq:0,attackSeatBySide0:-1,attackSeatBySide1:-1,seatGoals:{},seatDefenses:{}});
-    await http("PATCH",dbUrl("/tables/"+m.id),{status:"playing",scoreHost:0,scoreGuest:0,turn:0,half:1,eventSeq:0,matchSolo:!!t.matchSolo,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,playerCount:seatCount(t),updated:Date.now()}).catch(()=>{});
+    await http("PATCH",dbUrl("/tables/"+m.id),{status:"playing",scoreHost:0,scoreGuest:0,turn:0,half:1,eventSeq:0,matchSolo:!!t.matchSolo,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,matchDurationV:3,playerCount:seatCount(t),updated:Date.now()}).catch(()=>{});
     scheduleOnlineClock();
     renderOnlineMatchButtons();publishPresence();
     const mesaText=t.matchSolo?"Jogar só com um: uma pessoa de cada lado, sem companheiros e sem substituição.":"Jogar com os três titulares de cada lado: você e dois companheiros em quadra, e três do outro lado, com substituição no intervalo. Se só você estiver com bots no seu lado, você ataca e defende pelos três titulares. Com duas pessoas no mesmo time, o bot ataca e defende por ele mesmo.";
@@ -2727,7 +2733,7 @@ async function pollTable(){
     if(wasWaiting&&t.status==="playing"&&!onlineMatch.host){
       showReaderNotice(()=>{
         onlineMatch.waiting=false;onlineMatch.lastEvent=-1;renderOnlineMatchButtons();publishPresence();
-        speak("A partida começou na mesa "+t.name+". "+(t.matchSolo?"Jogar só com um de cada lado.":"Jogar com os três titulares de cada lado. Se só você estiver com bots no seu lado, você ataca e defende pelos três titulares. Com duas pessoas no mesmo time, o bot ataca e defende por ele mesmo.")+" Tempo: "+matchDurationLabel(t.matchDurationIndex??1)+". Jogadores: "+tablePlayersSpoken(t)+". Toque com dois dedos para pausar e voltar aos menus. Toque com três dedos para entrar na voz ao vivo ou silenciar o microfone.");
+        speak("A partida começou na mesa "+t.name+". "+(t.matchSolo?"Jogar só com um de cada lado.":"Jogar com os três titulares de cada lado. Se só você estiver com bots no seu lado, você ataca e defende pelos três titulares. Com duas pessoas no mesmo time, o bot ataca e defende por ele mesmo.")+" Tempo: "+matchDurationLabel(t.matchDurationIndex??2)+". Jogadores: "+tablePlayersSpoken(t)+". Toque com dois dedos para pausar e voltar aos menus. Toque com três dedos para entrar na voz ao vivo ou silenciar o microfone.");
         pollTable();
       },()=>leaveTable("Você saiu da mesa antes de começar."),"partida online");
       return;
@@ -2820,7 +2826,7 @@ async function hostEvent(phase,attackerSeat,text,goalFor=""){
     scoreHost:t.scoreHost,scoreGuest:t.scoreGuest,turn:t.turn,half:t.half,defenseZone:ev.defenseZone,defensePos:ev.defensePos,
     attackForce:ev.attackForce,throwType:ev.throwType,attackSeatBySide0:t.attackSeatBySide0??-1,attackSeatBySide1:t.attackSeatBySide1??-1,
     seatGoals:t.seatGoals||{},seatDefenses:t.seatDefenses||{},status:t.status||"playing",seats:t.seats||{},
-    matchSolo:!!t.matchSolo,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,playerCount:seatCount(t),
+    matchSolo:!!t.matchSolo,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,matchDurationV:3,playerCount:seatCount(t),
     updated:Date.now(),event:ev}).catch(()=>{});
   m.lastEvent=seq;onEvent(t,ev);maybeBotTurn(phase,attackerSeat,defenderSeat,seq);
 }
