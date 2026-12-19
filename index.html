@@ -575,14 +575,14 @@ function mainMenu(){
     {label:"Desafio do dia",detail:"Um desafio novo por dia, com medalha e progresso salvo neste aparelho.",action:dailyChallengeMenu},
     {label:"Espectador online",detail:"Assistir partidas online reais acontecendo agora, com narração lance a lance, sem jogar. Se não houver partida ao vivo, o jogo avisa e dá para atualizar a lista.",action:spectatorMenu},
     {label:"Evento ao vivo",detail:"Na semana de campeonato de verdade, a transmissão aparece aqui dentro do jogo. Por enquanto, jogue o evento com os times da competição.",action:liveEventMenu},
-    {label:"Escolher jogador ou jogar com meu nome",detail:"Na hora da partida, depois do time, você escolhe a pessoa real do elenco, com foto, ou joga com seu nome.",action:chooseMode},
+    {label:"Escolher jogador ou jogar com meu nome",detail:"Escolher uma pessoa real do elenco para jogar como ela, ou jogar com seu nome.",action:chooseMode},
     {label:"Configurações",detail:"Vibração, volumes, velocidade da voz, sobre o jogo e voltar. Jogar com um ou com os três e o tempo ficam na mesa, na hora de jogar.",action:settingsMenu},
     {label:"Trocar jogador atual",detail:"Jogador atual: "+profile+".",action:editProfile},
   ],"Menu principal. Jogar online. Deslize para passar pelas opções e toque duas vezes para escolher.");
 }
 function offlineMenu(){
   showMenu("Jogar offline",[
-    {label:"Partida offline, competições",detail:"Na hora da partida você escolhe competição, time e pessoa, masculinos e femininos na mesma lista.",action:()=>chooseCompetition(false)},
+    {label:"Partida offline, competições",detail:"Escolha a competição e o time, masculinos e femininos na mesma lista, e jogue uma partida.",action:()=>chooseCompetition(false)},
     {label:"Modo carreira offline",detail:"Escolha um atleta real e jogue a temporada offline, com fase de grupos e mata-mata da competição.",action:careerMenu},
     {label:"Voltar ao menu principal",action:mainMenu},
   ],"Jogar offline. Partida offline nas competições, ou modo carreira offline com um atleta real. Deslize para passar pelos botões e toque duas vezes para escolher.",mainMenu);
@@ -611,7 +611,7 @@ function aboutMenu(){
 function chooseMode(){
   showMenu("Modo",[
     {label:"Jogar com meu nome de usuário",action:()=>{mode=0;savePrefs();speak("Você joga com seu nome, "+profile+".");setTimeout(mainMenu,700)}},
-    {label:"Escolher jogador",detail:"Escolher uma pessoa real do elenco para jogar como ela, com foto. A escolha da pessoa aparece na hora da partida, depois do time, no offline e na mesa online.",action:()=>{mode=1;savePrefs();speak("Modo escolher jogador. Na hora da partida, depois de escolher o time, aparece a lista de pessoas do time, com foto. Escolha Jogar offline ou Jogar online.");setTimeout(mainMenu,700)}},
+    {label:"Escolher jogador",detail:"Escolher uma pessoa real do elenco para jogar como ela.",action:()=>{mode=1;savePrefs();speak("Modo escolher jogador. Para começar, escolha Jogar offline ou Jogar online.");setTimeout(mainMenu,700)}},
   ]);
 }
 function editProfile(){
@@ -1043,41 +1043,33 @@ function tablePlayersSpoken(t){
 }
 function updateChiefBanner(){
   const el=document.querySelector("#chief");if(!el)return;
-  const t=onlineMatch&&onlineMatch.table;
-  if(t&&(onlineMatch.waiting||onlineMatch.phase==="spectate"||t.status==="playing")){
-    el.textContent=tableChiefSpoken(t).trim();el.style.display="block";
-  }else{el.textContent="";el.style.display="none"}
+  el.textContent="";el.style.display="none";
 }
 function transferChiefMenu(){
-  if(!onlineMatch||!onlineMatch.host){speak("Só o chefe de mesa pode passar a chefia. "+tableChiefSpoken(onlineMatch&&onlineMatch.table));return}
+  if(!onlineMatch||!onlineMatch.host){speak("Só o chefe de mesa pode passar a chefia.");return}
   const t=onlineMatch.table,others=[];
   for(let i=0;i<6;i++){const st=seatAt(t,i);if(st&&!st.bot&&st.uid!==fb.uid)others.push(st)}
   if(!others.length){speak("Ainda não tem outra pessoa na mesa para virar chefe. Convide um jogador ou espere alguém entrar.");setTimeout(waitMenu,900);return}
   showMenu("Mudar o chefe de mesa",others.map(st=>({label:"Passar a chefia para "+spokenPerson(st.displayName,st.username),
-    detail:"Essa pessoa vira o chefe de mesa: comanda o começo da partida e as opções da mesa, sem vantagem na escolha de time e pessoa. Todo mundo na mesa ouve o aviso.",
+    detail:"Passar a chefia para essa pessoa. Todo mundo na mesa ouve só que mudou.",
     action:()=>transferChief(st)}))
-    .concat([{label:"Voltar para a mesa, continuar chefe",action:waitMenu}]),
-    "Mudar o chefe de mesa. "+tableChiefSpoken(t)+"Escolha para quem passar a chefia. Todo mundo na mesa ouve quem virou o novo chefe.",waitMenu);
+    .concat([{label:"Voltar para a mesa",action:waitMenu}]),
+    "Mudar o chefe de mesa. Escolha para quem passar a chefia. Todo mundo na mesa ouve só que mudou.",waitMenu);
 }
 async function transferChief(next){
   if(!onlineMatch||!onlineMatch.host)return;
   const t=onlineMatch.table;
-  const notice="Mudou o chefe de mesa. Agora o chefe de mesa é "+spokenPerson(next.displayName,next.username)+".";
+  const notice="Mudou o chefe de mesa.";
   const patch={hostUid:next.uid,hostUser:next.username,hostDisplayName:next.displayName,
     chiefNotice:notice,chiefNoticeAt:Date.now(),updated:Date.now()};
   const r=await http("PATCH",dbUrl("/tables/"+onlineMatch.id),patch).catch(()=>({code:0}));
   if(r.code<200||r.code>=300){speak("Não consegui passar a chefia agora. Confira a internet e tente de novo.");setTimeout(waitMenu,900);return}
   Object.assign(t,patch);onlineMatch.host=false;onlineMatch.lastChiefNoticeAt=patch.chiefNoticeAt;
   updateChiefBanner();publishPresence();
-  speak(notice+" Você continua na mesa como jogador.");
+  speak(notice);
   waitMenu();
 }
-function tableChiefSpoken(t){
-  if(!t)return "";
-  const chief=seatAt(t,0);
-  const name=spokenPerson(t.hostDisplayName||(chief&&chief.displayName),t.hostUser||(chief&&chief.username));
-  return name?("Chefe de mesa: "+name+". "):"";
-}
+function tableChiefSpoken(t){return ""}
 function tableSpoken(t){
   if(!t)return "Nenhuma mesa selecionada.";
   const mesaOpts=t.matchSolo!==undefined?(" Opções da mesa: "+(t.matchSolo?"jogar só com um de cada lado":"jogar com os três titulares de cada lado")+", tempo "+matchDurationLabel(t.matchDurationIndex??1)+"."):"";
@@ -1136,7 +1128,7 @@ function chooseOnlineCategory(purpose,inviteUid="",inviteUser=""){
 async function changeTableCategoryInsideMesa(){
   if(!onlineMatch||!onlineMatch.waiting){speak("Categoria masculino ou feminino se escolhe dentro da mesa. Crie ou entre numa mesa primeiro.");return}
   const t=onlineMatch.table;
-  if(!onlineMatch.host){speak("Categoria desta mesa: "+tableCategorySpoken(t)+". Quem troca masculino ou feminino é o chefe de mesa, aqui dentro da mesa. "+tableChiefSpoken(t));setTimeout(waitMenu,700);return}
+  if(!onlineMatch.host){speak("Categoria desta mesa: "+tableCategorySpoken(t)+". Masculino ou feminino se troca aqui dentro da mesa.");setTimeout(waitMenu,700);return}
   category=tableCategoryPool(t)==="Feminino"?"Masculino":"Feminino";savePrefs();
   t.category=category;t.hostTeam="";t.hostPerson="";t.guestTeam="";t.guestPerson="";
   const patch={category,hostTeam:"",hostPerson:"",guestTeam:"",guestPerson:"",updated:Date.now()};
@@ -1700,7 +1692,7 @@ async function createTable(name,team,inviteUid="",inviteUser="",privateTable=fal
   if(r.code<200||r.code>=300){speak("Não consegui criar a mesa. Confira a internet e tente de novo.");setTimeout(onlineMenu,900);return}
   onlineMatch={id,table:{...table,id},host:true,spectator:false,waiting:true,seat:0,side:0,phase:"wait",lastEvent:-1,lastActions:{},actionSeq:0,deadline:0,attackDeadline:0};
   publishPresence();
-  speak("Mesa criada: "+name+", "+table.competition+". Você é o chefe de mesa: é você quem comanda o começo da partida e as opções da mesa, categoria e mesa aberta ou privada, sem vantagem na escolha de time e pessoa. Ela nasceu aberta para todo mundo. Agora, dentro da mesa, escolha a categoria masculino ou feminino, se a mesa fica aberta ou privada, seu time e sua pessoa. Quem entrar depois escolhe time e pessoa aqui dentro também, na hora da partida, sem desvantagem. Também ficam na mesa: jogar com os três titulares ou só com um, e o tempo da partida. Quando tiver alguém ou bot do outro lado e os times estiverem escolhidos, escolha Começar partida.");
+  speak("Mesa criada: "+name+", "+table.competition+". Ela nasceu aberta para todo mundo. Agora, dentro da mesa, escolha a categoria masculino ou feminino, se a mesa fica aberta ou privada, seu time e sua pessoa. Quem entrar depois escolhe time e pessoa aqui dentro também, na hora da partida, sem desvantagem. Também ficam na mesa: jogar com os três titulares ou só com um, e o tempo da partida. Quando tiver alguém ou bot do outro lado e os times estiverem escolhidos, escolha Começar partida.");
   if(inviteUid)sendInvite(inviteUid,inviteUser);
   waitMenu();startPolling();
 }
@@ -1714,9 +1706,7 @@ async function sendInvite(uid,user){
 function waitMenu(){
   if(!onlineMatch)return;chatScopeActive="";
   updateChiefBanner();
-  const opts=[{label:tableChiefSpoken(onlineMatch.table).trim(),
-    detail:"O chefe comanda o começo da partida e as opções da mesa, sem vantagem na escolha de time e pessoa.",
-    action:()=>{speak(tableChiefSpoken(onlineMatch.table));setTimeout(waitMenu,700)}}];
+  const opts=[];
   if(onlineMatch.host){
     const t=onlineMatch.table;
     if(t.matchSolo===undefined)t.matchSolo=false;
@@ -1753,15 +1743,13 @@ function waitMenu(){
     detail:"Masculino ou feminino se escolhe já dentro da mesa, não na hora de entrar.",
     action:changeTableCategoryInsideMesa});
   if(onlineMatch.host)opts.push({label:"Mudar o chefe de mesa",
-    detail:"Passar a chefia para outra pessoa que está na mesa. Todo mundo ouve quem virou o novo chefe.",
+    detail:"Passar a chefia para outra pessoa que está na mesa. Todo mundo ouve só que mudou.",
     action:transferChiefMenu});
-  opts.push({label:"Quem é o chefe de mesa",detail:tableChiefSpoken(onlineMatch.table)+"O chefe comanda o começo da partida e as opções da mesa: categoria, mesa aberta ou privada, um ou três titulares e o tempo. Na escolha de time e pessoa, o chefe não tem vantagem: todo mundo escolhe dentro da mesa.",
-    action:()=>{speak(tableChiefSpoken(onlineMatch.table)+"O chefe de mesa comanda o começo da partida e as opções da mesa, sem vantagem na escolha de time e pessoa.");setTimeout(waitMenu,900)}});
   opts.push({label:"Meus amigos",detail:"Amigos e solicitações, sem sair da mesa. Voltar retorna para a mesa.",action:()=>fetchFriends(waitMenu)});
   opts.push({label:chatLabel("mesa"),action:()=>openTextChat(onlineMatch.id)});
   opts.push({label:"Ouvir quem está na mesa",action:()=>{speak(tableSpoken(onlineMatch.table));setTimeout(waitMenu,900)}});
   opts.push({label:onlineMatch.host?"Cancelar mesa e voltar aos menus":"Sair da mesa e voltar aos menus",action:()=>leaveTable("Você voltou aos menus do online.")});
-  showMenu("Sua mesa",opts,tableSpoken(onlineMatch.table)+" "+opts[0].label+". Deslize para passar e toque duas vezes para escolher.",()=>leaveTable("Você voltou aos menus do online."));
+  showMenu("Sua mesa",opts,tableSpoken(onlineMatch.table)+" "+(opts[0]?opts[0].label:"")+". Deslize para passar e toque duas vezes para escolher.",()=>leaveTable("Você voltou aos menus do online."));
 }
 function botThemeLabel(cat,theme){return cat+(theme?", "+theme:"")}
 function botCategoryMenu(){
@@ -1960,7 +1948,7 @@ async function joinTable(t,team){
   if(side===1&&!table.guestUid){table.guestUid=fb.uid;table.guestUser=fb.user;table.guestDisplayName=profile}
   onlineMatch={id:table.id,table,host:false,spectator:false,waiting:true,seat,side,phase:"wait",lastEvent:-1,lastActions:{},actionSeq:0,deadline:0,attackDeadline:0};
   publishPresence();
-  speak("Você entrou na mesa aberta, lado "+(side===0?"um":"dois")+", lugar "+(seat%3+1)+" de três. "+tableChiefSpoken(table)+"É o chefe de mesa quem comanda o começo da partida e as opções da mesa, sem vantagem na escolha de time e pessoa. Agora, dentro da mesa, escolha seu time e sua pessoa, na hora da partida. Quem criou escolhe aqui dentro também, sem vantagem.");
+  speak("Você entrou na mesa aberta, lado "+(side===0?"um":"dois")+", lugar "+(seat%3+1)+" de três. Agora, dentro da mesa, escolha seu time e sua pessoa, na hora da partida. Quem criou escolhe aqui dentro também, sem vantagem.");
   waitMenu();startPolling();
 }
 /* Espectador online de verdade (pedido de Todynho 19/12/2026): lista as
@@ -2013,7 +2001,7 @@ function spectate(t){
   publishPresence();
   showReaderNotice(()=>{
     renderOnlineMatchButtons();
-    speak("Você entrou como espectador na mesa ocupada "+t.name+". "+tableChiefSpoken(t)+tableSpoken(t)+" Toque com dois dedos para pausar e voltar aos menus. Toque com três dedos para entrar na voz ao vivo ou silenciar o microfone.");
+    speak("Você entrou como espectador na mesa ocupada "+t.name+". "+tableSpoken(t)+" Toque com dois dedos para pausar e voltar aos menus. Toque com três dedos para entrar na voz ao vivo ou silenciar o microfone.");
     startPolling();pollTable();
   },()=>leaveTable("Você saiu da mesa como espectador."),"assistir a mesa");
 }
@@ -2138,7 +2126,7 @@ function leaveTable(msg,announce=true){
       for(let i=0;i<6;i++){const st=seatAt(t,i);if(st&&!st.bot&&st.uid!==fb.uid){next=st;nextSeat=i;break}}
       if(next){
         const patch={hostUid:next.uid,hostUser:next.username,hostDisplayName:next.displayName,
-          chiefNotice:"O chefe de mesa saiu. Agora o chefe de mesa é "+spokenPerson(next.displayName,next.username)+".",
+          chiefNotice:"Mudou o chefe de mesa.",
           chiefNoticeAt:Date.now(),updated:Date.now()};
         if(m.seat>=0)patch["seats/"+m.seat]=null;
         http("PATCH",dbUrl("/tables/"+m.id),patch).catch(()=>{});
@@ -2236,7 +2224,7 @@ function scheduleOnlineClock(secondHalf=false){
 }
 async function startTableMatch(){
   const m=onlineMatch;
-  if(!m||!m.host){speak("Só o chefe de mesa começa a partida. "+tableChiefSpoken(m&&m.table));return}
+  if(!m||!m.host){speak("Só o chefe de mesa começa a partida.");return}
   const fresh=await http("GET",dbUrl("/tables/"+m.id)).catch(()=>({data:null}));
   if(fresh.data)m.table=mergeLocalSeats({...fresh.data,id:m.id});
   const t=m.table;
@@ -2293,7 +2281,7 @@ async function pollTable(){
     }
     if(!onlineMatch.host&&!onlineMatch.spectator&&t.hostUid===fb.uid){
       onlineMatch.host=true;
-      speak("Você agora é o chefe de mesa. É você quem comanda o começo da partida e as opções da mesa, sem vantagem na escolha de time e pessoa.",false);
+      /* chefia passou para este aparelho: sem anunciar quem é o chefe */
       if(onlineMatch.waiting)setTimeout(waitMenu,900);
       else scheduleOnlineClock();
     }
