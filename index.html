@@ -280,27 +280,80 @@ function stopLiveEventExplanation(updateStatus=false){
   if(updateStatus)statusEl.textContent="Explicação parada. Aperte Como funciona o evento ao vivo para ouvir de novo.";
   return true;
 }
+let speechQueue=[],speechSpeaking=false,speechStartedAt=0,speechWatchdog=null;
+function speechChunks(text){
+  // Android/WebView: fala muito longa numa utterance só pode sumir ou
+  // travar a fila inteira (narrador "mudo" na partida). Quebra em frases.
+  const parts=String(text).match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[String(text)];
+  const out=[];let cur="";
+  for(const p of parts){const t=p.trim();if(!t)continue;
+    if((cur+" "+t).trim().length>170&&cur){out.push(cur.trim());cur=t}else cur=(cur+" "+t).trim();
+    while(cur.length>220){out.push(cur.slice(0,220));cur=cur.slice(220)}}
+  if(cur.trim())out.push(cur.trim());
+  return out.length?out:[String(text)];
+}
+function pumpSpeech(){
+  if(speechSpeaking||!speechQueue.length)return;
+  if(!("speechSynthesis" in window)){speechQueue=[];return}
+  const item=speechQueue.shift();
+  if(item.hooks?.shouldStart&&!item.hooks.shouldStart()){pumpSpeech();return}
+  speechSpeaking=true;speechStartedAt=Date.now();
+  try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
+  const u=new SpeechSynthesisUtterance(item.text);u.lang="pt-BR";if(voice)u.voice=voice;
+  u.rate=voiceRates[voiceRateIndex].rate;
+  u.volume=Math.max(0,Math.min(1,item.volume*narratorVolumeFactor()));
+  lastUtterance=u; // segurar a referência: sem isso alguns aparelhos descartam a fala
+  let done=false;
+  const finish=()=>{if(done)return;done=true;speechSpeaking=false;
+    if(item.last&&item.hooks?.onend)try{item.hooks.onend()}catch(e){}
+    setTimeout(pumpSpeech,30)};
+  u.onend=finish;
+  u.onerror=e=>{
+    const err=(e&&e.error)||"";
+    if(!item.retried&&err!=="interrupted"&&err!=="canceled"&&(!item.hooks?.shouldStart||item.hooks.shouldStart())){
+      item.retried=true;speechSpeaking=false;speechQueue.unshift(item);
+      try{speechSynthesis.cancel();speechSynthesis.resume()}catch(_){}
+      setTimeout(pumpSpeech,300);return;
+    }
+    finish();
+  };
+  try{speechSynthesis.speak(u)}catch(e){finish();return}
+  // Vigia: se a voz não começar nem terminar (trava conhecida do
+  // Android), destrava e tenta a frase de novo uma vez.
+  clearTimeout(speechWatchdog);
+  speechWatchdog=setTimeout(()=>{
+    if(done||!speechSpeaking)return;
+    try{speechSynthesis.resume()}catch(e){}
+    if(!speechSynthesis.speaking&&!speechSynthesis.pending){
+      if(!item.retried){item.retried=true;speechSpeaking=false;speechQueue.unshift(item);setTimeout(pumpSpeech,200)}
+      else finish();
+    }else if(Date.now()-speechStartedAt>25000){
+      try{speechSynthesis.cancel()}catch(e){} finish();
+    }
+  },3500);
+}
 function speak(text,interrupt=true,volume=1,hooks=null){
   text=appText(text);
   if(!hooks?.liveEventExplanation)stopLiveEventExplanation();
   statusEl.textContent=text;
   if(typeof duckMusicForSpeech==="function")duckMusicForSpeech(text);
-  if(streamPlaying)return; // transmissão tocando: narrador interno em silêncio para não brigar com o som do jogo de verdade
+  if(streamPlaying)return; // transmissão do Evento ao vivo tocando
   if(!("speechSynthesis" in window))return;
-  // iPhone: cancelar e falar no mesmo instante faz a fala sumir, e fala
-  // sem toque antes fica bloqueada. Destrava no toque (unlockAudio) e,
-  // ao interromper, espera um instante antes de falar de novo.
-  const sayNow=()=>{
-    if(hooks?.shouldStart&&!hooks.shouldStart())return;
-    try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
-    const u=new SpeechSynthesisUtterance(text);u.lang="pt-BR";if(voice)u.voice=voice;u.rate=voiceRates[voiceRateIndex].rate;u.volume=Math.max(0,Math.min(1,volume*narratorVolumeFactor()));
-    if(hooks?.onend)u.onend=()=>hooks.onend();
-    lastUtterance=u; // segurar a referência: sem isso o iPhone descarta a fala
-    u.onerror=()=>{if(hooks?.shouldStart&&!hooks.shouldStart())return;if(lastUtterance===u)setTimeout(()=>{if(hooks?.shouldStart&&!hooks.shouldStart())return;try{speechSynthesis.resume();speechSynthesis.speak(u)}catch(e){}},250)};
-    speechSynthesis.speak(u);
-  };
-  if(interrupt&&speechSynthesis.speaking){speechSynthesis.cancel();setTimeout(sayNow,60)}
-  else sayNow();
+  if(interrupt){
+    speechQueue=[];
+    if(speechSpeaking||speechSynthesis.speaking||speechSynthesis.pending){
+      speechSpeaking=false;
+      try{speechSynthesis.cancel()}catch(e){}
+      // cancelar e falar no mesmo instante faz a fala sumir em alguns
+      // aparelhos: espera um instante antes de enfileirar.
+      const chunks=speechChunks(text);
+      setTimeout(()=>{chunks.forEach((c,i)=>speechQueue.push({text:c,volume,hooks,last:i===chunks.length-1}));pumpSpeech()},90);
+      return;
+    }
+  }
+  const chunks=speechChunks(text);
+  chunks.forEach((c,i)=>speechQueue.push({text:c,volume,hooks,last:i===chunks.length-1}));
+  pumpSpeech();
 }
 function unlockAudio(){
   // Chamado em todo toque/clique: é o gesto que o iPhone exige para
@@ -310,6 +363,7 @@ function unlockAudio(){
     speechUnlocked=true;
     try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;lastUtterance=u;speechSynthesis.speak(u)}catch(e){}
   }
+  try{if("speechSynthesis" in window&&speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
   try{primeBall()}catch(e){}
 }
 document.addEventListener("touchstart",unlockAudio,{passive:true});
@@ -941,6 +995,8 @@ function renderTableOptions(team,back){
 /* Partida offline e contra bot */
 let match=null;
 function startOffline(myTeam,bot=null){
+  try{stopLiveStream()}catch(e){} streamPlaying=false;
+  try{if("speechSynthesis" in window)speechSynthesis.resume()}catch(e){}
   showReaderNotice(()=>startOfflineNow(myTeam,bot),()=>{match=null;mainMenu()},bot?("partida com bot "+bot.name+" na sua mesa"):"partida offline");
 }
 function startOfflineNow(myTeam,bot=null){
@@ -2695,7 +2751,7 @@ function onEvent(t,ev){
     }
     const seq0=ev.seq;
     setTimeout(()=>{if(onlineMatch&&onlineMatch.lastEvent===seq0)speak(text,false)},1600);
-  }else speak(text);
+  }else speak(text,false);
   if(ev.phase==="finished"||t.status==="finished"){
     onlineMatch.phase="finished";whistle(3);
     if(botRotationHasNext())queueSpeak("Fim da rodada. Placar final: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+". O próximo bot é "+botRotationNextName()+". A próxima rodada começa sozinha em alguns segundos, ou toque no centro para começar já. Toque na esquerda ou na direita para voltar aos menus.");
