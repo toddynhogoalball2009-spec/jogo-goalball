@@ -185,7 +185,7 @@ const bots=[
 const levels=["fácil","médio","difícil"];
 const sides=["esquerda","centro","direita"], forces=["força fraca","força média","força forte"];
 const throwTypes=["bola quicada","bola quicada"]; /* bola lisa tirada: pouco barulho, não dava para diferenciar o lado */
-const attackHowTo="Deslize ou toque na esquerda, no centro ou na direita para arremessar nesse lado. Deslizar para cima junto deixa a força forte, para baixo força fraca, toque simples força média.";
+const attackHowTo="Toque ou deslize: esquerda, centro ou direita. Para cima, força forte. Para baixo, fraca.";
 /* Fotos e sons limpos em arquivos de dados (texto) carregados sob demanda:
    fotos-dados.js só quando a tela de pessoa/jogador abre; sons-dados.js só
    quando um som limpo toca pela primeira vez. Assim a abertura fica leve. */
@@ -329,7 +329,7 @@ function endCounterSilence(){narratorSilentCounter=false}
 function silenceNarratorForCounter(){
   narratorSilentCounter=true;
   try{stopCleanAudios(["arbitro","torcida","ambiente","defesa","efeito"])}catch(e){} // contra-ataque: só a bola
-  speechGen++;speechQueue=[];pendingSpeech=null;
+  speechGen++;speechQueue=[];pendingSpeech=null;abandonStuckSpeech(true);
 }
 function speechChunks(text){
   // Frases curtas: fala longa some no Android e frase curta também
@@ -342,7 +342,16 @@ function speechChunks(text){
   if(cur.trim())out.push(cur.trim());
   return out.length?out:[String(text)];
 }
+function abandonStuckSpeech(force=false){
+  // Fala que nunca começou (ex.: pedida antes do primeiro toque, o
+  // iPhone e o Android descartam) não pode segurar a fila: sem isso,
+  // cada fala da partida entra atrás dela e é apagada pela seguinte,
+  // e o narrador nunca entra. Solta sem cancelar a voz do aparelho.
+  const item=currentSpeechItem;
+  if(item&&!item.started&&(force||Date.now()-speechStartedAt>800)){item.abandoned=true;if(item.finish)item.finish()}
+}
 function pumpSpeech(){
+  if(!speechUnlocked)return; // espera o primeiro toque: falar antes dele é descartado no iPhone e no Android
   if(speechSpeaking||!speechQueue.length)return;
   if(!("speechSynthesis" in window)){speechQueue=[];statusEl.textContent="Narrador não disponível neste aparelho. Use o TalkBack nos menus.";return}
   const item=speechQueue.shift();
@@ -373,7 +382,7 @@ function pumpSpeech(){
   const finish=()=>{
     if(done||currentSpeechItem!==item)return;done=true;clearInterval(speechWatchdog);
     speechSpeaking=false;currentSpeechItem=null;
-    if(item.last&&item.hooks?.onend)try{item.hooks.onend()}catch(e){}
+    if(!item.abandoned&&item.last&&item.hooks?.onend)try{item.hooks.onend()}catch(e){}
     setTimeout(pumpSpeech,30);
   };
   item.finish=finish;
@@ -386,7 +395,7 @@ function pumpSpeech(){
     if(!item.started&&elapsed>2500){
       // Não começou: fala de novo com a voz padrão, SEM cancelar.
       if(!item.retried){item.retried=true;voice=null;speechStartedAt=Date.now();say(true)}
-      else if(elapsed>6000)finish(); // solta a fila para a próxima
+      else if(elapsed>5000)finish(); // solta a fila para a próxima
     }else if(item.started&&elapsed>Math.max(9000,item.text.length*220/Math.max(.5,voiceRates[voiceRateIndex].rate)+5000)){
       finish(); // começou e nunca terminou: segue para a próxima frase
     }
@@ -401,27 +410,31 @@ function speak(text,interrupt=true,volume=1,hooks=null){
   if(streamPlaying)return; // transmissão do Evento ao vivo tocando
   if(!("speechSynthesis" in window)){statusEl.textContent=text+" Narrador não disponível neste aparelho. Use o TalkBack nos menus.";return}
   // Fala direto, como antes: sem esperar toque e sem cancelar nada.
-  if(interrupt){speechGen++;speechQueue=[]}
+  if(interrupt){speechGen++;speechQueue=[];abandonStuckSpeech(true)}
   const chunks=speechChunks(text);
   chunks.forEach((c,i)=>speechQueue.push({text:c,volume,hooks,last:i===chunks.length-1}));
   pumpSpeech();
 }
 function unlockAudio(){
   try{audio()}catch(e){}
-  if(!speechUnlocked&&"speechSynthesis" in window){
+  if("speechSynthesis" in window){
+    const first=!speechUnlocked;
     speechUnlocked=true;
-    // Destrava igual ao jeito antigo: uma fala silenciosa, sem cancelar.
-    try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;lastUtterance=u;speechSynthesis.speak(u)}catch(e){}
     try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
+    abandonStuckSpeech(); // toque também resgata fala presa
+    if(speechQueue.length&&!speechSpeaking)pumpSpeech(); // fala guardada sai dentro do toque (iPhone exige)
+    else if(first&&!speechSpeaking){
+      // Sem fala guardada: destrava com palavra de verdade, sem som.
+      // Espaço vazio o iPhone ignora e a voz continua travada.
+      try{const u=new SpeechSynthesisUtterance("Jogo.");u.lang="pt-BR";u.volume=0;lastUtterance=u;speechSynthesis.speak(u)}catch(e){}
+    }
   }
-  if(!speechSpeaking&&speechQueue.length)pumpSpeech();
   try{primeBall()}catch(e){}
 }
 document.addEventListener("touchstart",unlockAudio,{passive:true});
 document.addEventListener("pointerdown",unlockAudio,{passive:true});
 document.addEventListener("click",unlockAudio);
 document.addEventListener("keydown",unlockAudio);
-document.addEventListener("focusin",unlockAudio);
 function queueSpeak(text){speak(text,false)}
 function speakReferee(text){speak(text,false,.84*refereeVolumeFactor())}
 /* Sons */
@@ -658,7 +671,7 @@ function confirmSel(){ if(!menu)return; const o=menu.options[sel]; menuOk(); try
 let readerGate=false, directMatchActive=false, readerGateAction=null, lastReaderGateTap=0;
 function showReaderNotice(start,cancel,label="partida"){
   readerGate=true; menu=null; optsEl.innerHTML="";
-  const text="Hora de jogar: "+label+". Suspenda o VoiceOver para jogar. Na partida o toque é direto e o narrador do jogo fala tudo. Depois toque duas vezes na tela, ou no botão Já suspendi o VoiceOver.";
+  const text="Hora de jogar: "+label+". Suspenda o VoiceOver. Na partida, o narrador do jogo fala tudo. Depois toque duas vezes na tela.";
   statusEl.textContent=text; speak(text);
   const b=document.createElement("button");b.className="opt";b.textContent=appText("Já suspendi o VoiceOver, começar a partida");
   readerGateAction=()=>{readerGate=false;readerGateAction=null;directMatchActive=true;menuOk();speak("Narrador do jogo ativado. Pronto para jogar.");start()};
@@ -670,7 +683,7 @@ function showReaderNotice(start,cancel,label="partida"){
 function showResumeNotice(next){
   if(!directMatchActive){next();return}
   readerGate=true; menu=null; optsEl.innerHTML="";
-  const text="Partida encerrada. Reative o VoiceOver para voltar aos menus. A página não consegue reativar o VoiceOver sozinha automaticamente. Use o mesmo atalho de acessibilidade, o botão de acessibilidade, ou o gesto configurado para ligar e desligar o VoiceOver. Depois toque duas vezes em qualquer lugar da tela ou no botão Já reativei o VoiceOver, voltar aos menus. Se preferir, continue sem reativar agora e use os botões tocando direto.";
+  const text="Partida encerrada. Reative o VoiceOver para os menus. Depois toque duas vezes na tela.";
   statusEl.textContent=text; speak(text);
   const b=document.createElement("button");b.className="opt";b.textContent=appText("Já reativei o VoiceOver, voltar aos menus");
   readerGateAction=()=>{readerGate=false;readerGateAction=null;directMatchActive=false;next()};
@@ -783,7 +796,7 @@ function savePrefs(){store.set("profile",profile);store.set("category",category)
 let trophyDescriptionSpoken=false;
 function mainMenu(){
   match=null;onlineMatch=null;startInviteWatcher();
-  const trophyDescription=trophyDescriptionSpoken?"":" Descrição da imagem do começo: um troféu dourado grande e brilhante, de duas alças, sobre uma base marrom. No meio da taça tem uma bola de goalball azul com pontinhos amarelos. Atrás do troféu há um círculo verde-escuro com brilho dourado, folhas verdes dos dois lados e estrelinhas amarelas ao redor.";
+  const trophyDescription=trophyDescriptionSpoken?"":" Imagem: troféu dourado com uma bola de goalball azul no meio.";
   trophyDescriptionSpoken=true;
   const mainOpts=[
     {label:"Jogar online",detail:"Conta com nome de usuário e senha, mesas de até seis jogadores e bot na sua mesa.",action:enterOnline},
@@ -804,10 +817,10 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.21-3";
+const SITE_VERSION="2026.12.21-4";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
-  return {label:"Atualizar o jogo agora",detail:"Tem atualização nova do jogo. Toque para atualizar sem fechar o aplicativo. Sua conta, carreira e configurações ficam salvas.",action:applySiteUpdate};
+  return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
 }
 function applySiteUpdate(){
   speak("Atualizando o jogo. Um momento.");
@@ -825,7 +838,7 @@ function announceSiteUpdate(){
     menu.options.unshift(updateMenuOption());sel=0;renderOpts();
     try{const first=optsEl.querySelector("button.opt");if(first)first.focus({preventScroll:true})}catch(e){}
   }
-  speak("Tem atualização nova do jogo. No menu principal, a primeira opção é Atualizar o jogo agora. Toque nela para atualizar sem fechar o aplicativo.",false);
+  speak("Tem atualização nova. Toque em Atualizar o jogo agora.",false);
 }
 async function checkSiteUpdate(){
   if(updateAvailable){announceSiteUpdate();return;}
@@ -851,7 +864,7 @@ function offlineMenu(){
     {label:"Partida offline, competições",detail:"Escolha a competição e o time, masculinos e femininos na mesma lista, e jogue uma partida.",action:()=>chooseCompetition(false)},
     {label:"Modo carreira offline",detail:"Escolha um atleta real e jogue a temporada offline, com fase de grupos e mata-mata da competição.",action:careerMenu},
     {label:"Voltar ao menu principal",action:mainMenu},
-  ],"Jogar offline. Partida offline nas competições, ou modo carreira offline com um atleta real. Deslize para passar pelos botões e toque duas vezes para escolher.",mainMenu);
+  ],"Jogar offline. Partida ou carreira, sem internet.",mainMenu);
 }
 function volumeOption(label,get,set,preview){
   return {label:label+": "+get()+" por cento. Toque para mudar",detail:"Cada toque diminui vinte e cinco por cento e toca uma prévia. Depois de zero, volta para cem por cento.",action:()=>{set(nextVolumePercent(get()));savePrefs();speak(label+": "+get()+" por cento.");setTimeout(preview,1100);setTimeout(settingsMenu,700)}};
@@ -863,12 +876,12 @@ function settingsMenu(){
     volumeOption("Volume da torcida",()=>crowdVolumePercent,v=>crowdVolumePercent=v,()=>noise(.9,.32*crowdVolumeFactor())),
     volumeOption("Volume da bola",()=>ballVolumePercent,v=>ballVolumePercent=(v<=0?100:v),()=>ballSound(1,1,0)),
     volumeOption("Volume do narrador",()=>narratorVolumePercent,v=>narratorVolumePercent=(v<=0?100:v),()=>speak("Narrador neste volume.")),
-    {label:"Volume da música: "+musicVolumePercent+" por cento. Toque para mudar",detail:"Volume da música colada por link. Cada toque diminui vinte e cinco por cento. Depois de zero, volta para cem por cento. Fica salvo para a próxima abertura.",action:()=>{musicVolumePercent=nextVolumePercent(musicVolumePercent);savePrefs();applyMusicState();speak("Volume da música: "+musicVolumePercent+" por cento.");setTimeout(settingsMenu,700)}},
+    {label:"Volume da música: "+musicVolumePercent+" por cento. Toque para mudar",detail:"Cada toque diminui vinte e cinco por cento.",action:()=>{musicVolumePercent=nextVolumePercent(musicVolumePercent);savePrefs();applyMusicState();speak("Volume da música: "+musicVolumePercent+" por cento.");setTimeout(settingsMenu,700)}},
     {label:"Velocidade da voz: "+voiceRates[voiceRateIndex].label+". Toque para mudar",detail:"Cada toque passa para a próxima velocidade: lenta, normal, rápida e muito rápida.",action:()=>{voiceRateIndex=(voiceRateIndex+1)%voiceRates.length;savePrefs();speak("Velocidade da voz: "+voiceRates[voiceRateIndex].label+".");setTimeout(settingsMenu,900)}},
     {label:"Clima de som por competição "+(climateEnabled?"ligado":"desligado"),detail:"Cada competição com seu ambiente de ginásio e torcida, usando os sons limpos de quadra.",action:()=>{climateEnabled=!climateEnabled;store.set("climateEnabled",climateEnabled);speak("Clima de som por competição "+(climateEnabled?"ligado. "+climateName(): "desligado."));if(climateEnabled)setTimeout(()=>climatePreview(),1200);setTimeout(settingsMenu,900)}},
     {label:"Sobre o jogo",detail:"Quem criou o jogo e créditos.",action:aboutMenu},
     {label:"Voltar ao menu principal",action:mainMenu},
-  ],"Configurações. Vibração, volumes, velocidade da voz, sobre o jogo e voltar. Jogar com um ou com os três e o tempo da partida ficam na mesa, na hora de jogar.");
+  ],"Configurações. Vibração, volumes e velocidade da voz.");
 }
 
 /* Música por link (pedido de Todynho 19/12/2026):
@@ -902,7 +915,7 @@ function parseMusicLink(raw){
     return{kind:"video",url:u.href,label:"vídeo direto"};
   return null;
 }
-const musicUnsupportedText="Esse link não funciona aqui. Funcionam links do YouTube, de vídeo ou playlist, e links diretos de áudio, terminados em mp3, ogg, wav ou m4a. Cole outro link e toque em Tocar agora.";
+const musicUnsupportedText="Esse link não funciona. Cole YouTube ou áudio direto, como mp3.";
 function musicMatchActive(){
   if(match&&match.phase!=="finished")return true;
   if(onlineMatch&&onlineMatch.table&&onlineMatch.table.status==="playing")return true;
@@ -1140,13 +1153,13 @@ function renderTableOptions(team,back){
   const who=mode===1&&person?person:profile;
   showMenu("Mesa da partida",[
     {label:(soloScenario?"":"Escolhido: ")+"Jogar com os três titulares do meu time, você e dois companheiros em quadra",
-     detail:"Três titulares em quadra de cada lado, igual partida de verdade, com substituição.",
+     detail:"Três de cada lado, com substituição.",
      action:()=>{soloScenario=false;speak("Escolhido na mesa: jogar com os três titulares do seu time. "+who+" e dois companheiros titulares em quadra, e três do outro lado, com substituição. Agora escolha o tempo ou Começar partida.");setTimeout(()=>renderTableOptions(team,back),700)}},
     {label:(soloScenario?"Escolhido: ":"")+"Jogar só com um: "+who+", sem companheiros",
-     detail:"Só a pessoa escolhida em quadra, atacando e defendendo tudo; do outro lado também só uma pessoa, sem substituição.",
+     detail:"Uma pessoa de cada lado, sem substituição.",
      action:()=>{soloScenario=true;speak("Escolhido na mesa: jogar só com um. "+who+" em quadra, sem companheiros. Do outro lado também fica só uma pessoa, sem substituição. Agora escolha o tempo ou Começar partida.");setTimeout(()=>renderTableOptions(team,back),700)}},
     {label:"Tempo da partida: "+matchDurationLabel()+". Toque para mudar",
-     detail:"Toque para trocar: cinco minutos de cada tempo, oito minutos de cada tempo ou doze minutos de cada tempo, sempre dois tempos. O relógio começa depois do treinamentozinho.",
+     detail:"Cinco, oito ou doze minutos de cada tempo.",
      action:()=>{matchDurationIndex=(matchDurationIndex+1)%matchDurationLabels.length;savePrefs();speak("Tempo da partida: "+matchDurationLabel()+". O relógio é de verdade e só começa depois do treinamentozinho. Toque de novo para trocar, ou escolha Começar partida.");setTimeout(()=>renderTableOptions(team,back),700)}},
     {label:"Começar partida: "+(soloScenario?"jogar só com um":"jogar com os três titulares do meu time")+", tempo "+matchDurationLabel(),
      detail:"Começar com o que está escolhido nesta mesa.",
@@ -1179,10 +1192,10 @@ function startOfflineNow(myTeam,bot=null){
   menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>';
   $("#pause").onclick=pauseMenu;
   const who=mode===1&&person?(" Você joga como "+person+"."):"";
-  const scenarioText=(match.solo?(" Jogar só com um: "+myName+", do "+myTeam.name+", em quadra sem companheiros, atacando e defendendo tudo. Do outro lado, só "+match.oppPlayers[0]+", do "+opp.name+", também sem companheiros."):(" Jogar com os três titulares do meu time. Em quadra pelo seu time: "+match.myPlayers.join(", ")+". Pelo adversário: "+match.oppPlayers.join(", ")+"."))+" Tempo da partida: "+matchDurationLabel()+". O relógio só liga depois do treinamentozinho.";
+  const scenarioText=(match.solo?(" Só com um: "+myName+" contra "+match.oppPlayers[0]+"."):(" Em quadra: "+match.myPlayers.join(", ")+". Adversário: "+match.oppPlayers.join(", ")+"."))+" Tempo: "+matchDurationLabel()+".";
   speak((bot?("Bot "+bot.name+" na sua mesa"+", categoria "+bot.category+", nível "+levels[bot.level]+". "):"")+
     "Começa a partida. "+myTeam.name+" contra "+opp.name+", "+DATA[compIdx].name+", categoria "+category+"."+who+scenarioText+
-    " Técnico do seu time: "+myTeam.coach+". Arbitragem: "+pickRefereesText()+". Jogo rolando. Toque com dois dedos para pausar e voltar aos menus.");
+    " Técnico: "+myTeam.coach+". Arbitragem: "+pickRefereesText()+". Dois dedos pausa.");
   try{ensureSonsDados()}catch(e){}
   setTimeout(()=>nextTurn(true),2600);
 }
@@ -1470,8 +1483,8 @@ async function refreshToken(){
 function enterOnline(purpose=""){
   pendingOnlinePurpose=purpose;
   const saved=store.get("online",null);
-  speak(purpose==="spectator"?"Espectador online. Para assistir partidas online reais acontecendo agora, entre com sua conta do online. Depois do login, aparece a lista de partidas ao vivo."
-    :"Jogar online. Conta com nome de usuário e senha, mesas de até seis jogadores, meus amigos, chat com voz ao vivo ou texto e bot que você adiciona na sua mesa. Categoria, mesa aberta ou privada, time e pessoa você escolhe dentro da mesa, na hora da partida.");
+  speak(purpose==="spectator"?"Espectador online. Entre na conta para ver partidas ao vivo."
+    :"Jogar online. Mesas de até seis, amigos, chat e bots. Time e pessoa, dentro da mesa.");
   if(saved&&saved.refresh){fb={uid:saved.uid,token:"",refresh:saved.refresh,user:saved.user};
     speak("Entrando com sua conta "+spokenPerson(displayName(),fb.user)+". Aguarde um pouco.",false);
     refreshToken().then(ok=>ok?startOnline():authChoice());
@@ -1622,7 +1635,7 @@ function chooseOnlineCategory(purpose,inviteUid="",inviteUser=""){
   // Correção de Kauã: masculino/feminino só já dentro da mesa, não na hora
   // de entrar/criar a mesa. Entra primeiro, escolhe a categoria na mesa.
   if(purpose==="list"){fetchTables();return}
-  speak((purpose==="invite"?"Convidar "+inviteUser+". Criar sua mesa. ":"Criar mesa. ")+"Escolha só a competição da mesa. Categoria masculino ou feminino, mesa aberta ou privada, seu time e sua pessoa você escolhe dentro da mesa, na hora da partida, igual para quem criou e para quem entrar depois.");
+  speak((purpose==="invite"?"Convidar "+inviteUser+". Criar sua mesa. ":"Criar mesa. ")+"Escolha a competição. O resto, dentro da mesa.");
   chooseCompetition(true,()=>tableNameForm(null,inviteUid,inviteUser));
 }
 async function changeTableCategoryInsideMesa(){
@@ -1679,7 +1692,7 @@ function onlineMenu(){
   chatScopeActive="";onlineMatch=null;clearInterval(pollTimer);
   const opts=[
     {label:"Criar mesa",action:()=>chooseOnlineCategory("create")},
-    {label:"Entrar em uma mesa",detail:"Todas as mesas abertas, masculinas e femininas, falando aberta ou ocupada, quantos de seis e quem está. Mesa privada de outra pessoa não aparece. Time e pessoa você escolhe dentro da mesa.",action:()=>fetchTables()},
+    {label:"Entrar em uma mesa",detail:"Mesas abertas. Mesa privada não aparece.",action:()=>fetchTables()},
     {label:"Espectador online: assistir partida ao vivo",detail:"Partidas online reais acontecendo agora, com narração lance a lance e placar falado. Fica aqui dentro do Jogar online.",action:spectatorMenu},
     {label:"Jogadores conectados",action:fetchPlayers},
     {label:"Ranking dos jogadores",detail:"Vitórias, gols e defesas de quem joga online.",action:fetchRanking},
@@ -2216,7 +2229,7 @@ function waitMenu(){
       detail:"Jogar só com um: uma pessoa de cada lado, sem companheiros. Com os três titulares: lugares vazios completados com titulares companheiros.",
       action:async()=>{t.matchSolo=!t.matchSolo;
         await http("PATCH",dbUrl("/tables/"+onlineMatch.id),{matchSolo:t.matchSolo,updated:Date.now()}).catch(()=>{});
-        speak(t.matchSolo?"Opções da mesa: jogar só com um. Só uma pessoa de cada lado, sem companheiros e sem substituição. Se já tiver mais gente sentada, a partida não começa assim.":"Opções da mesa: jogar com os três titulares do seu time. Ao começar, os lugares vazios são completados com titulares companheiros: você e dois companheiros em quadra, e três do outro lado, com substituição no intervalo.");
+        speak(t.matchSolo?"Opções da mesa: jogar só com um. Só uma pessoa de cada lado, sem companheiros e sem substituição. Se já tiver mais gente sentada, a partida não começa assim.":"Opções da mesa: três titulares de cada lado, com substituição.");
         setTimeout(waitMenu,700)}});
     opts.push({label:"Tempo da mesa: "+matchDurationLabel(t.matchDurationIndex)+". Toque para mudar",
       detail:"Cinco minutos de cada tempo, oito minutos de cada tempo ou doze minutos de cada tempo, sempre dois tempos.",
@@ -2237,13 +2250,13 @@ function waitMenu(){
   }
   const mySeat=seatAt(onlineMatch.table,onlineMatch.seat);
   opts.push({label:"Escolher meu time e minha pessoa"+(mySeat&&mySeat.team?": agora "+mySeat.team+(mySeat.person?", como "+mySeat.person:", com meu nome"):""),
-    detail:"Time e pessoa se escolhem aqui dentro da mesa, na hora da partida, igual para quem criou e para quem entrou depois. Depois do time, a lista de pessoas com foto, ou jogar com seu nome.",
+    detail:"Time e pessoa, aqui dentro da mesa. Depois do time, escolha a pessoa.",
     action:chooseMyTeamInMesa});
   opts.push({label:"Categoria da mesa: "+tableCategorySpoken(onlineMatch.table)+(onlineMatch.host?". Toque para trocar masculino ou feminino aqui dentro da mesa":". Quem troca é quem criou a mesa"),
     detail:"Masculino ou feminino se escolhe já dentro da mesa, não na hora de entrar.",
     action:changeTableCategoryInsideMesa});
   if(onlineMatch.table.musicLink)opts.push({label:"Ouvir música da mesa",
-    detail:"Toca no seu aparelho a música que foi colocada na mesa, só se você quiser ouvir. Na partida ela continua tocando no seu volume, a não ser que você mude em Música, colar link.",
+    detail:"Ouve a música da mesa, só se quiser.",
     action:()=>{if(playMusicLink(onlineMatch.table.musicLink,true))setTimeout(waitMenu,900)}});
   if(onlineMatch.host)opts.push({label:"Música da mesa, colar link",
     detail:"Cole um link do YouTube ou de áudio direto para a mesa ouvir junto. Cada pessoa aperta em Ouvir música da mesa no seu aparelho.",
@@ -2296,7 +2309,7 @@ function botCategoryMenu(){
       else botLevelMenu(cat,"",themes[0][1]);
     }}))
     .concat([{label:"Voltar para a mesa",action:waitMenu}]),
-    "Adicionar bot à sua mesa. Escolha Futebol, Música, Novela, Filmes e séries ou Engraçado. Em Música você escolhe o tipo, como sertanejo ou funk. Em Novela você escolhe a novela, como Quem Ama Cuida. Em Filmes e séries você escolhe o filme ou a série, como Rauls, Round 6, a da Batatinha, Wandinha e Batman. O bot entra na sua mesa, sem mesa pronta dele.",waitMenu);
+    "Adicionar bot. Escolha a categoria.",waitMenu);
 }
 function botThemeMenu(cat,themes){
   showMenu(cat==="Música"?"Tipo de música":cat==="Filmes e séries"?"Escolha o filme ou a série":"Escolha a novela",
@@ -2304,7 +2317,7 @@ function botThemeMenu(cat,themes){
       action:()=>botLevelMenu(cat,theme,names)}))
     .concat([{label:"Voltar",action:botCategoryMenu}]),
     (cat==="Música"?"Música. Escolha o tipo de música: sertanejo, funk, pagode, pop, rap e trap ou forró."
-      :cat==="Filmes e séries"?"Filmes e séries. Escolha o filme ou a série: Rauls, Round 6, a da Batatinha, Sintonia, Wandinha, Stranger Things, La Casa de Papel, Peaky Blinders, The Witcher, Lupin, Cobra Kai, Elite, Outer Banks, Tropa de Elite, Cidade de Deus, Homem-Aranha, Batman, Velozes e Furiosos ou John Wick."
+      :cat==="Filmes e séries"?"Filmes e séries. Escolha um título."
       :"Novela. Escolha a novela: Quem Ama Cuida, Vale Tudo, Três Graças, Coração Acelerado, A Nobreza do Amor ou Êta Mundo Melhor!"),
     botCategoryMenu);
 }
@@ -2395,7 +2408,7 @@ async function advanceBotRotation(){
 }
 function tableListOptions(tables){
   if(!tables.length)return[
-    {label:"Nenhuma mesa agora. Toque para buscar de novo",detail:"Todas as mesas abertas, masculinas e femininas, aparecem aqui sozinhas quando alguém cria. Mesa privada de outra pessoa não aparece: só entra por convite.",action:()=>fetchTables()},
+    {label:"Nenhuma mesa agora. Crie uma ou espere aqui.",detail:"Todas as mesas abertas, masculinas e femininas, aparecem aqui sozinhas quando alguém cria. Mesa privada de outra pessoa não aparece: só entra por convite.",action:()=>fetchTables()},
     {label:"Criar mesa",action:()=>chooseOnlineCategory("create")},
     {label:"Voltar",action:onlineMenu}];
   return tables.map(t=>({label:(isTableOpen(t)?"Aberta: ":"Ocupada: ")+t.name,detail:tableSpoken(t),
@@ -2408,7 +2421,7 @@ function tableListOptions(tables){
     .concat([{label:"Voltar",action:onlineMenu}]);
 }
 async function fetchTables(silent=false){
-  if(!silent)speak("Buscando todas as mesas. Todas as mesas abertas, masculinas e femininas, aparecem na lista, falando aberta ou ocupada, quantos de seis e quem está. Mesa privada de outra pessoa não aparece: só entra por convite.");
+  if(!silent)speak("Buscando mesas abertas.");
   const r=await http("GET",dbUrl("/tables")).catch(()=>({data:null}));
   const now=Date.now();
   const tables=Object.entries(r.data||{}).map(([id,t])=>({...t,id}))
@@ -2434,7 +2447,7 @@ async function fetchTables(silent=false){
   tablesTimer=setInterval(()=>{if(menu&&menu.title==="Entrar em uma mesa")fetchTables(true);else clearInterval(tablesTimer)},5000);
   showMenu("Entrar em uma mesa",tableListOptions(tables),
     tables.length?tables.length+" mesas encontradas. "+tableSpoken(tables[0])+" Deslize para passar e toque duas vezes para escolher."
-      :"Nenhuma mesa agora. Todas as mesas abertas, masculinas e femininas, aparecem aqui sozinhas quando alguém cria, sem precisar sair e entrar. Mesa privada de outra pessoa só entra por convite. Crie uma mesa ou espere aqui.",
+      :"Nenhuma mesa agora. Crie uma ou espere aqui.",
     onlineMenu);
 }
 function joinFlow(t,viaInvite=false){
@@ -2507,7 +2520,7 @@ async function fetchSpectatorTables(silent=false){
   spectatorTablesTimer=setInterval(()=>{if(menu&&menu.title==="Espectador online")fetchSpectatorTables(true);else clearInterval(spectatorTablesTimer)},5000);
   showMenu("Espectador online",spectatorListOptions(tables),
     tables.length?tables.length+(tables.length===1?" partida online ao vivo agora. ":" partidas online ao vivo agora. ")+tableSpoken(tables[0])+" Deslize para passar e toque duas vezes para assistir."
-      :"Espectador online. Nenhuma partida online ao vivo agora. Quando alguém estiver jogando numa mesa aberta, a partida aparece aqui sozinha, sem precisar sair e entrar. Toque para atualizar a lista ou volte ao menu do online.",
+      :"Nenhuma partida ao vivo agora. Ela aparece aqui sozinha.",
     onlineMenu);
 }
 function spectate(t){
@@ -2669,7 +2682,7 @@ async function prepareTableMesa(){
   const m=onlineMatch,t=m.table;
   if(t.matchSolo){
     if(sideSeatCount(t,0)>1||sideSeatCount(t,1)>1){
-      speak("Na mesa está escolhido jogar só com um, mas já tem mais de uma pessoa sentada de um lado. Troque nas Opções da mesa para jogar com os três titulares, ou comece outra mesa só com um de cada lado.");
+      speak("Só com um não dá: já tem mais gente sentada. Troque para os três titulares.");
       waitMenu();return false;
     }
     return true;
@@ -2759,9 +2772,9 @@ async function startTableMatch(){
     await http("PATCH",dbUrl("/tables/"+m.id),{status:"playing",scoreHost:0,scoreGuest:0,turn:0,half:1,eventSeq:0,matchSolo:!!t.matchSolo,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,matchDurationV:3,playerCount:seatCount(t),updated:Date.now()}).catch(()=>{});
     scheduleOnlineClock();
     renderOnlineMatchButtons();publishPresence();
-    const mesaText=t.matchSolo?"Jogar só com um: uma pessoa de cada lado, sem companheiros e sem substituição.":"Jogar com os três titulares de cada lado: você e dois companheiros em quadra, e três do outro lado, com substituição no intervalo. Se só você estiver com bots no seu lado, você ataca e defende pelos três titulares. Com duas pessoas no mesmo time, o bot ataca e defende por ele mesmo.";
+    const mesaText=t.matchSolo?"Jogar só com um: uma pessoa de cada lado, sem companheiros e sem substituição.":"Três titulares de cada lado, com substituição.";
     const refereesText=pickRefereesText();try{ensureSonsDados()}catch(e){}
-    speak("Começa a partida na sua mesa, "+seatCount(t)+" jogadores. "+mesaText+" Tempo: "+matchDurationLabel(t.matchDurationIndex??matchDurationIndex)+". Arbitragem: "+refereesText+". Relógio ligado. Toque com dois dedos para pausar e voltar aos menus. Toque com três dedos para entrar na voz ao vivo ou silenciar o microfone.");
+    speak("Começa a partida na sua mesa, "+seatCount(t)+" jogadores. "+mesaText+" Tempo: "+matchDurationLabel(t.matchDurationIndex??matchDurationIndex)+". Arbitragem: "+refereesText+". Dois dedos pausa. Três dedos, voz ao vivo.");
     hostEvent("attack",nextAttackSeat(0),"Começa a partida online. "+t.hostTeam+" contra "+t.guestTeam+". "+mesaText+" Tempo: "+matchDurationLabel(t.matchDurationIndex??matchDurationIndex)+". Arbitragem: "+refereesText+". Jogadores: "+tablePlayersSpoken(t)+".");
   },waitMenu,"partida online");
 }
@@ -2815,7 +2828,7 @@ async function pollTable(){
     if(wasWaiting&&t.status==="playing"&&!onlineMatch.host){
       showReaderNotice(()=>{
         onlineMatch.waiting=false;onlineMatch.lastEvent=-1;renderOnlineMatchButtons();publishPresence();
-        speak("A partida começou na mesa "+t.name+". "+(t.matchSolo?"Jogar só com um de cada lado.":"Jogar com os três titulares de cada lado. Se só você estiver com bots no seu lado, você ataca e defende pelos três titulares. Com duas pessoas no mesmo time, o bot ataca e defende por ele mesmo.")+" Tempo: "+matchDurationLabel(t.matchDurationIndex??2)+". Jogadores: "+tablePlayersSpoken(t)+". Toque com dois dedos para pausar e voltar aos menus. Toque com três dedos para entrar na voz ao vivo ou silenciar o microfone.");
+        speak("A partida começou na mesa "+t.name+". "+(t.matchSolo?"Jogar só com um de cada lado.":"Três titulares de cada lado. Com bots, você joga pelos três.")+" Tempo: "+matchDurationLabel(t.matchDurationIndex??2)+". Jogadores: "+tablePlayersSpoken(t)+". Toque com dois dedos para pausar e voltar aos menus. Toque com três dedos para entrar na voz ao vivo ou silenciar o microfone.");
         pollTable();
       },()=>leaveTable("Você saiu da mesa antes de começar."),"partida online");
       return;
@@ -3393,13 +3406,13 @@ let spectatorOn=false,spectatorTimer=null,spectatorState=null;
 function spectatorMenu(){
   showMenu("Espectador online",[
    {label:"Assistir partida online ao vivo",
-    detail:"Partidas online reais acontecendo agora, com narração lance a lance, placar falado e sons da quadra. Se não houver partida ao vivo, o jogo avisa e dá para atualizar a lista.",
+    detail:"Partidas online ao vivo, com narração e placar.",
     action:()=>{if(fb.uid&&fb.token)fetchSpectatorTables();else enterOnline("spectator")}},
    {label:spectatorOn?"Desativar o espectador simulado":"Espectador simulado, treino sem internet",
     detail:spectatorOn?"Parar a simulação e voltar aos menus.":"Partida inventada pelo jogo, narrada lance a lance, só para treinar o ouvido. Não é partida online de verdade.",
     action:()=>{if(spectatorOn)stopSpectator();else startSpectator()}},
    {label:"Voltar ao menu do online",action:onlineMenu}],
-  "Espectador online, dentro do Jogar online. Assistir partida online ao vivo, de verdade, igual transmissão. Também tem o espectador simulado, treino sem internet, que não é online. Deslize para passar e toque duas vezes para escolher.",onlineMenu)}
+  "Espectador online. Partida ao vivo ou treino simulado.",onlineMenu)}
 function startSpectator(){
   const teams=pool();if(teams.length<2){speak("Sem times suficientes para assistir nesta competição.");return}
   const a=teams[Math.floor(Math.random()*teams.length)];
@@ -3495,7 +3508,7 @@ function liveStreamScreen(link){
   const box=document.createElement("div");
   box.style.cssText="position:relative;width:100%;max-width:900px;margin:0 auto;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden";
   const note=document.createElement("p");
-  note.textContent="A transmissão toca aqui dentro do jogo. O narrador interno fica pausado enquanto ela toca. Se o vídeo não carregar ou não permitir tocar aqui dentro, use o botão Abrir no YouTube.";
+  note.textContent="A transmissão toca aqui. Se não carregar, abra no YouTube.";
   const mkBtn=(label,detail,action)=>{
     const b=document.createElement("button");b.className="opt";b.textContent=label;
     b.setAttribute("aria-label",label+(detail?". "+detail:""));
@@ -3528,7 +3541,7 @@ function liveStreamScreen(link){
   },2600);
   try{stopBtn.focus({preventScroll:true})}catch(e){}
 }
-const LIVE_EVENT_EXPLANATION="Na semana do campeonato, a transmissão aparece aqui dentro do jogo. Por enquanto, nenhuma transmissão agora. Você pode jogar o evento. Aperte de novo para parar.";
+const LIVE_EVENT_EXPLANATION="Na semana do campeonato, a transmissão toca aqui. Agora, nenhuma. Você pode jogar o evento.";
 function explainLiveEvent(){
   if(stopLiveEventExplanation(true))return;
   liveEventExplaining=true;
@@ -3547,7 +3560,7 @@ function liveEventMenu(){
     detail:"Partida offline do evento, com os times da competição no jogo. No fim, você volta para esta tela.",
     action:liveEventChooseTeam},
    {label:"Como funciona o evento ao vivo",
-    detail:"O narrador explica devagar o que é o evento ao vivo e mostra o texto na tela. Aperte de novo para parar a explicação.",
+    detail:"Explicação curta do evento. Aperte de novo para parar.",
     action:explainLiveEvent}];
   if(liveEvent.live){
     liveEvent.links.forEach(l=>opts.push({label:l.label,detail:l.detail,action:()=>openLiveLink(l)}));
