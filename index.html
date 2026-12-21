@@ -659,6 +659,7 @@ function showMenu(title,options,prompt,back){
   // tela nova deixa o próximo passo alcançável deslizando/toque duplo.
   try{const first=optsEl.querySelector("button.opt");if(first)first.focus({preventScroll:true})}catch(e){}
   speak(prompt||(title+". "+options[0].label+". Deslize para passar as opções e toque duas vezes para escolher."));
+  if(typeof checkSiteUpdate==="function")setTimeout(checkSiteUpdate,400);
 }
 function renderOpts(){
   optsEl.innerHTML="";
@@ -685,11 +686,11 @@ function moveSel(d){
   speak(menu.options[sel].label+(menu.options[sel].detail?". "+menu.options[sel].detail:""));
 }
 function confirmSel(){ if(!menu)return; const o=menu.options[sel]; menuOk(); try{o.action()}catch(e){speak("Não deu para abrir essa opção. Voltando ao menu principal, tente de novo.");setTimeout(mainMenu,900)} }
-/* VoiceOver nos menus; só na partida, aviso escrito para suspender (igual Game Lounge). */
+/* VoiceOver nos menus; só na partida, aviso para suspender. */
 let readerGate=false, directMatchActive=false, readerGateAction=null, lastReaderGateTap=0;
 function showReaderNotice(start,cancel,label="partida"){
   readerGate=true; menu=null; optsEl.innerHTML="";
-  const text="Hora de jogar: "+label+". Suspenda o VoiceOver para jogar, igual Game Lounge. Nos menus você usou o VoiceOver normalmente. Só na partida o toque é direto e o narrador do jogo fala tudo. A página não consegue suspender o VoiceOver sozinha automaticamente. Use o atalho de acessibilidade do iPhone, o botão de acessibilidade, ou o gesto configurado para ligar e desligar o VoiceOver. Depois de suspender, toque duas vezes em qualquer lugar da tela para começar: o narrador do jogo fala que está pronto e a partida começa. Também dá para tocar no botão Já suspendi o VoiceOver, começar a partida.";
+  const text="Hora de jogar: "+label+". Suspenda o VoiceOver para jogar. Na partida o toque é direto e o narrador do jogo fala tudo. Depois toque duas vezes na tela, ou no botão Já suspendi o VoiceOver.";
   statusEl.textContent=text; speak(text);
   const b=document.createElement("button");b.className="opt";b.textContent=appText("Já suspendi o VoiceOver, começar a partida");
   readerGateAction=()=>{readerGate=false;readerGateAction=null;directMatchActive=true;menuOk();speak("Narrador do jogo ativado. Pronto para jogar.");start()};
@@ -820,10 +821,10 @@ function mainMenu(){
     {label:"Jogar online",detail:"Conta com nome de usuário e senha, mesas de até seis jogadores e bot na sua mesa.",action:enterOnline},
     {label:"Jogar offline",detail:"Partida offline nas competições ou modo carreira offline com um atleta real, tudo sem internet.",action:offlineMenu},
     {label:"Desafio do dia",detail:"Um desafio novo por dia, com medalha e progresso salvo neste aparelho.",action:dailyChallengeMenu},
-    {label:"Evento ao vivo",detail:"Na semana de campeonato de verdade, a transmissão aparece aqui dentro do jogo. Por enquanto, jogue o evento com os times da competição.",action:liveEventMenu},
-    {label:"Música, colar link",detail:"Cole um link do YouTube ou de áudio direto e a música toca aqui dentro do jogo, nos menus e na mesa. Ela vai tocando e não para sozinha: só para quando você quiser. Na partida continua no volume que você escolheu.",action:musicMenu},
+    {label:"Evento ao vivo",detail:"Na semana do campeonato, a transmissão aparece aqui. Por enquanto, jogue o evento.",action:liveEventMenu},
+    {label:"Música, colar link",detail:"Cole um link e a música toca no jogo. Só para quando você quiser.",action:musicMenu},
     {label:"Escolher jogador ou jogar com meu nome",detail:"Escolher uma pessoa real do elenco para jogar como ela, ou jogar com seu nome.",action:chooseMode},
-    {label:"Configurações",detail:"Vibração, volumes, velocidade da voz, sobre o jogo e voltar. Jogar com um ou com os três e o tempo ficam na mesa, na hora de jogar.",action:settingsMenu},
+    {label:"Configurações",detail:"Vibração, volumes e velocidade da voz.",action:settingsMenu},
     {label:"Trocar jogador atual",detail:"Jogador atual: "+profile+".",action:editProfile},
   ];
   if(updateAvailable)mainOpts.unshift(updateMenuOption());
@@ -835,7 +836,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.21-1";
+const SITE_VERSION="2026.12.21-2";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Tem atualização nova do jogo. Toque para atualizar sem fechar o aplicativo. Sua conta, carreira e configurações ficam salvas.",action:applySiteUpdate};
@@ -846,8 +847,11 @@ function applySiteUpdate(){
   setTimeout(()=>{try{location.replace(location.pathname+"?v="+v+"&t="+Date.now())}catch(e){location.reload()}},600);
 }
 function announceSiteUpdate(){
-  if(!updateAvailable||updateAnnouncedFor===updateAvailable)return;
+  if(!updateAvailable)return;
   if(match||onlineMatch)return; // em partida não atrapalha: avisa ao voltar ao menu
+  const inMain=menu&&menu.title==="Menu principal";
+  if(updateAnnouncedFor===updateAvailable&&!inMain)return;
+  if(updateAnnouncedFor===updateAvailable&&inMain&&menu.options.some(o=>o.label==="Atualizar o jogo agora"))return;
   updateAnnouncedFor=updateAvailable;
   if(menu&&menu.title==="Menu principal"&&!menu.options.some(o=>o.label==="Atualizar o jogo agora")){
     menu.options.unshift(updateMenuOption());sel=0;renderOpts();
@@ -856,7 +860,8 @@ function announceSiteUpdate(){
   speak("Tem atualização nova do jogo. No menu principal, a primeira opção é Atualizar o jogo agora. Toque nela para atualizar sem fechar o aplicativo.",false);
 }
 async function checkSiteUpdate(){
-  if(updateCheckBusy||updateAvailable)return;
+  if(updateAvailable){announceSiteUpdate();return;}
+  if(updateCheckBusy)return;
   updateCheckBusy=true;
   try{
     const r=await fetch("versao-site.json?t="+Date.now(),{cache:"no-store"});
@@ -872,7 +877,7 @@ async function checkSiteUpdate(){
 }
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkSiteUpdate()});
 window.addEventListener("focus",checkSiteUpdate);
-setInterval(checkSiteUpdate,5*60*1000);
+setInterval(checkSiteUpdate,60*1000);
 function offlineMenu(){
   showMenu("Jogar offline",[
     {label:"Partida offline, competições",detail:"Escolha a competição e o time, masculinos e femininos na mesma lista, e jogue uma partida.",action:()=>chooseCompetition(false)},
@@ -898,7 +903,7 @@ function settingsMenu(){
   ],"Configurações. Vibração, volumes, velocidade da voz, sobre o jogo e voltar. Jogar com um ou com os três e o tempo da partida ficam na mesa, na hora de jogar.");
 }
 
-/* Música por link (pedido de Todynho 19/12/2026, igual Game Lounge):
+/* Música por link (pedido de Todynho 19/12/2026):
    colar link do YouTube (vídeo/playlist, embed oficial youtube-nocookie)
    ou link direto de áudio, tocando dentro do jogo sem baixar nada.
    Narrador sempre por cima (música abaixa enquanto ele fala); na partida
@@ -1063,7 +1068,7 @@ function musicMenu(){
     action:()=>{musicInMatchMode=musicInMatchMode==="continue"?"quiet":musicInMatchMode==="quiet"?"pause":"continue";savePrefs();applyMusicState();
       speak(musicInMatchText().replace(/^n/,"N")+".");setTimeout(musicMenu,700)}});
   opts.push({label:"Quais links funcionam",detail:"Explicação falada dos links aceitos.",
-    action:()=>{speak("Funcionam links do YouTube, de vídeo ou playlist, e links diretos de áudio, terminados em mp3, ogg, wav ou m4a. Link de Spotify e de outras plataformas não toca aqui dentro. Cole o link em Colar link da música e toque em Tocar agora. A música toca nos menus e na mesa, não para sozinha e "+musicInMatchText()+". Para abaixar, use o volume da música nas Configurações.");
+    action:()=>{speak("Funcionam links do YouTube e de áudio direto, como mp3. Spotify não toca aqui. Cole o link e toque em Tocar agora.");
       setTimeout(musicMenu,900)}});
   opts.push({label:"Voltar ao menu principal",action:mainMenu});
   showMenu("Música, colar link",opts,
@@ -1928,7 +1933,7 @@ function textChatForm(scope){
     setTimeout(()=>openTextChat(scope),800);
   };
 }
-/* Chat de voz AO VIVO, igual Game Lounge: WebRTC em malha, sinalização no
+/* Chat de voz AO VIVO: WebRTC em malha, sinalização no
    Firebase já existente e STUN público. Não é mensagem gravada. Sem TURN
    pago, algumas redes de celular podem bloquear a ligação direta; nesse
    caso o jogo avisa e tenta reconectar. */
@@ -2161,7 +2166,7 @@ async function toggleVoiceChat(){
   const v=ensureLiveVoice();
   if(!liveVoiceWanted){
     liveVoiceWanted=true;
-    speak("Para entrar na voz ao vivo, autorize o microfone. É conversa ao vivo, igual Game Lounge, não é mensagem gravada. O microfone fica ligado até você silenciar ou sair da voz.",false);
+    speak("Para entrar na voz ao vivo, autorize o microfone. É conversa ao vivo. O microfone fica ligado até você silenciar ou sair.",false);
     const ok=await v.start(voiceRoom());
     if(!ok)liveVoiceWanted=false;
   }else{
@@ -2219,7 +2224,7 @@ async function createTable(name,team,inviteUid="",inviteUser="",privateTable=fal
   if(r.code<200||r.code>=300){speak("Não consegui criar a mesa. Confira a internet e tente de novo.");setTimeout(onlineMenu,900);return}
   onlineMatch={id,table:{...table,id},host:true,spectator:false,waiting:true,seat:0,side:0,phase:"wait",lastEvent:-1,lastActions:{},actionSeq:0,deadline:0,attackDeadline:0};
   publishPresence();
-  speak("Mesa criada: "+name+", "+table.competition+". Ela nasceu aberta para todo mundo. Agora, dentro da mesa, escolha a categoria masculino ou feminino, se a mesa fica aberta ou privada, seu time e sua pessoa. Quem entrar depois escolhe time e pessoa aqui dentro também, na hora da partida, sem desvantagem. Também ficam na mesa: jogar com os três titulares ou só com um, e o tempo da partida. Quando tiver alguém ou bot do outro lado e os times estiverem escolhidos, escolha Começar partida.");
+  speak("Mesa criada: "+name+". Dentro da mesa, escolha categoria, aberta ou privada, seu time e sua pessoa. Depois, Começar partida.");
   if(inviteUid)sendInvite(inviteUid,inviteUser);
   waitMenu();startPolling();
 }
@@ -3555,7 +3560,7 @@ function liveStreamScreen(link){
   },2600);
   try{stopBtn.focus({preventScroll:true})}catch(e){}
 }
-const LIVE_EVENT_EXPLANATION="O evento ao vivo é uma parte especial do jogo que acorda quando tem campeonato de verdade acontecendo, como a Copa América ou o Campeonato Brasileiro. Na semana do campeonato, você pode jogar o evento com os times da competição e, quando a transmissão estiver acontecendo, assistir e ouvir a transmissão aqui dentro do jogo, sem sair do aplicativo. Enquanto a transmissão toca, o narrador do jogo fica pausado. Por enquanto, nenhuma transmissão está acontecendo agora. Quando tiver campeonato, a transmissão aparece aqui. Para parar esta explicação, aperte de novo o botão Como funciona o evento ao vivo.";
+const LIVE_EVENT_EXPLANATION="Na semana do campeonato, a transmissão aparece aqui dentro do jogo. Por enquanto, nenhuma transmissão agora. Você pode jogar o evento. Aperte de novo para parar.";
 function explainLiveEvent(){
   if(stopLiveEventExplanation(true))return;
   liveEventExplaining=true;
@@ -3585,7 +3590,7 @@ function liveEventMenu(){
   }
   opts.push({label:"Voltar ao menu principal",action:mainMenu});
   showMenu(liveEvent.name,opts,
-   "Evento ao vivo. Quando houver campeonato de verdade, o evento especial acontece na mesma semana, aqui no jogo, com os times da competição, e a transmissão toca aqui dentro do jogo. O próximo evento é o "+liveEvent.competition+", "+liveEvent.when+". Nenhuma transmissão acontecendo agora. Quando tiver campeonato, a transmissão aparece aqui dentro do jogo. Por enquanto, você pode jogar o evento agora, em partida offline. Se quiser entender melhor, aperte o botão Como funciona o evento ao vivo. Deslize para passar pelos botões e toque duas vezes para escolher.",mainMenu)}
+   "Evento ao vivo. Próximo evento: "+liveEvent.competition+", "+liveEvent.when+". Nenhuma transmissão agora. Jogue o evento ou aperte Como funciona. Deslize e toque duas vezes para escolher.",mainMenu)}
 function liveEventChooseTeam(){
   compIdx=liveEvent.compIdx;savePrefs();
   const choices=DATA[compIdx].masc.map(t=>({team:t,cat:"Masculino",label:t.name+", masculino"}))
