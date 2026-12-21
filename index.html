@@ -85,12 +85,8 @@ body.app-mode figure.photo{padding:0 16px}
     };
     opts.appendChild(b);
     try{b.focus({preventScroll:true})}catch(e){}
-    try{
-      if("speechSynthesis" in window){
-        var u=new SpeechSynthesisUtterance("O jogo não carregou direito desta vez. Toque no botão Recarregar o jogo para tentar de novo.");
-        u.lang="pt-BR";speechSynthesis.speak(u);
-      }
-    }catch(e){}
+    /* Sem narradorzinho fora da partida: o aviso fica na tela
+       (role=status) e o botão focado, para TalkBack/VoiceOver lerem. */
   },4000);
 })();
 </script>
@@ -325,6 +321,16 @@ let speechQueue=[],speechSpeaking=false,speechStartedAt=0,speechWatchdog=null,cu
    o jogo falava direto, sem cancelar. Interromper aqui é só limpar a
    fila do jogo; a frase curta que já está saindo termina sozinha. */
 let narratorSilentCounter=false;
+/* Decisão do Todynho (21/12/2026): narradorzinho SÓ na hora de jogar.
+   Nos menus quem fala é o TalkBack/VoiceOver: speak() fora da partida
+   só escreve o texto na tela (status, role=status), sem voz nenhuma,
+   nem no primeiro toque. A voz só destrava no gesto de começar a
+   partida (tela de suspender o leitor de tela) e fala na partida. */
+let narratorMatchMode=false, readerGate=false;
+function setNarratorMatchMode(on){
+  narratorMatchMode=!!on;
+  speechGen++;speechQueue=[];pendingSpeech=null;abandonStuckSpeech(true);
+}
 function endCounterSilence(){narratorSilentCounter=false}
 function silenceNarratorForCounter(){
   narratorSilentCounter=true;
@@ -406,6 +412,7 @@ function speak(text,interrupt=true,volume=1,hooks=null){
   if(narratorSilentCounter){statusEl.textContent=text;return} // contra-ataque: narrador calado, só o texto na tela
   if(!hooks?.liveEventExplanation)stopLiveEventExplanation();
   statusEl.textContent=text;
+  if(!narratorMatchMode&&!hooks?.matchGate)return; // menu: só texto na tela, TalkBack/VoiceOver lê
   if(typeof duckMusicForSpeech==="function")duckMusicForSpeech(text);
   if(streamPlaying)return; // transmissão do Evento ao vivo tocando
   if(!("speechSynthesis" in window)){statusEl.textContent=text+" Narrador não disponível neste aparelho. Use o TalkBack nos menus.";return}
@@ -415,20 +422,25 @@ function speak(text,interrupt=true,volume=1,hooks=null){
   chunks.forEach((c,i)=>speechQueue.push({text:c,volume,hooks,last:i===chunks.length-1}));
   pumpSpeech();
 }
+function primeNarratorVoice(){
+  // Destrava a voz dentro do gesto de começar a partida (Android e
+  // iPhone exigem gesto; fala pedida antes dele é descartada e prendia
+  // a fila). Nos menus nenhum toque chama isto: narradorzinho calado.
+  if(!("speechSynthesis" in window))return;
+  const first=!speechUnlocked;
+  speechUnlocked=true;
+  try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
+  abandonStuckSpeech(); // toque também resgata fala presa
+  if(speechQueue.length&&!speechSpeaking)pumpSpeech(); // fala guardada sai dentro do toque (iPhone exige)
+  else if(first&&!speechSpeaking){
+    // Sem fala guardada: destrava com palavra de verdade, sem som.
+    // Espaço vazio o iPhone ignora e a voz continua travada.
+    try{const u=new SpeechSynthesisUtterance("Jogo.");u.lang="pt-BR";u.volume=0;lastUtterance=u;speechSynthesis.speak(u)}catch(e){}
+  }
+}
 function unlockAudio(){
   try{audio()}catch(e){}
-  if("speechSynthesis" in window){
-    const first=!speechUnlocked;
-    speechUnlocked=true;
-    try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
-    abandonStuckSpeech(); // toque também resgata fala presa
-    if(speechQueue.length&&!speechSpeaking)pumpSpeech(); // fala guardada sai dentro do toque (iPhone exige)
-    else if(first&&!speechSpeaking){
-      // Sem fala guardada: destrava com palavra de verdade, sem som.
-      // Espaço vazio o iPhone ignora e a voz continua travada.
-      try{const u=new SpeechSynthesisUtterance("Jogo.");u.lang="pt-BR";u.volume=0;lastUtterance=u;speechSynthesis.speak(u)}catch(e){}
-    }
-  }
+  if(narratorMatchMode||readerGate)primeNarratorVoice();
   try{primeBall()}catch(e){}
 }
 document.addEventListener("touchstart",unlockAudio,{passive:true});
@@ -668,16 +680,16 @@ function moveSel(d){
 }
 function confirmSel(){ if(!menu)return; const o=menu.options[sel]; menuOk(); try{o.action()}catch(e){speak("Não deu para abrir essa opção. Voltando ao menu principal, tente de novo.");setTimeout(mainMenu,900)} }
 /* VoiceOver nos menus; só na partida, aviso para suspender. */
-let readerGate=false, directMatchActive=false, readerGateAction=null, lastReaderGateTap=0;
+let directMatchActive=false, readerGateAction=null, lastReaderGateTap=0;
 function showReaderNotice(start,cancel,label="partida"){
   readerGate=true; menu=null; optsEl.innerHTML="";
   const text="Hora de jogar: "+label+". Suspenda o VoiceOver. Na partida, o narrador do jogo fala tudo. Depois toque duas vezes na tela.";
   statusEl.textContent=text; speak(text);
   const b=document.createElement("button");b.className="opt";b.textContent=appText("Já suspendi o VoiceOver, começar a partida");
-  readerGateAction=()=>{readerGate=false;readerGateAction=null;directMatchActive=true;menuOk();speak("Narrador do jogo ativado. Pronto para jogar.");start()};
+  readerGateAction=()=>{readerGate=false;readerGateAction=null;directMatchActive=true;setNarratorMatchMode(true);primeNarratorVoice();menuOk();speak("Narrador do jogo ativado. Pronto para jogar.");start()};
   b.onclick=readerGateAction;
   const c=document.createElement("button");c.className="opt";c.textContent="Voltar";
-  c.onclick=()=>{readerGate=false;readerGateAction=null;cancel()};
+  c.onclick=()=>{readerGate=false;readerGateAction=null;setNarratorMatchMode(false);cancel()};
   optsEl.append(b,c); b.focus();
 }
 function showResumeNotice(next){
@@ -686,10 +698,10 @@ function showResumeNotice(next){
   const text="Partida encerrada. Reative o VoiceOver para os menus. Depois toque duas vezes na tela.";
   statusEl.textContent=text; speak(text);
   const b=document.createElement("button");b.className="opt";b.textContent=appText("Já reativei o VoiceOver, voltar aos menus");
-  readerGateAction=()=>{readerGate=false;readerGateAction=null;directMatchActive=false;next()};
+  readerGateAction=()=>{readerGate=false;readerGateAction=null;directMatchActive=false;setNarratorMatchMode(false);next()};
   b.onclick=readerGateAction;
   const c=document.createElement("button");c.className="opt";c.textContent="Continuar sem reativar agora";
-  c.onclick=()=>{readerGate=false;readerGateAction=null;directMatchActive=false;next()};
+  c.onclick=()=>{readerGate=false;readerGateAction=null;directMatchActive=false;setNarratorMatchMode(false);next()};
   optsEl.append(b,c); b.focus();
 }
 let pendingWebThrow=null;
@@ -725,7 +737,7 @@ document.addEventListener("touchend",e=>{
     // lugar da tela ativa o narradorzinho e começa, sem achar botão.
     const now=Date.now();
     if(readerGateAction&&now-lastReaderGateTap<=650){lastReaderGateTap=0;const a=readerGateAction;a();}
-    else{lastReaderGateTap=now;if(readerGateAction)speak("Toque mais uma vez em qualquer lugar da tela para começar.");}
+    else{lastReaderGateTap=now;if(readerGateAction)speak("Toque mais uma vez em qualquer lugar da tela para começar.",true,1,{matchGate:true});}
     touchStart=null;return;
   }
   if(e.target.closest("input,form button,#music-box"))return;
@@ -795,7 +807,7 @@ function savePrefs(){store.set("profile",profile);store.set("category",category)
 /* Fluxos principais */
 let trophyDescriptionSpoken=false;
 function mainMenu(){
-  match=null;onlineMatch=null;startInviteWatcher();
+  match=null;onlineMatch=null;setNarratorMatchMode(false);startInviteWatcher();
   const trophyDescription=trophyDescriptionSpoken?"":" Imagem: troféu dourado com uma bola de goalball azul no meio.";
   trophyDescriptionSpoken=true;
   const mainOpts=[
@@ -817,7 +829,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.21-4";
+const SITE_VERSION="2026.12.21-5";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -1689,7 +1701,7 @@ async function saveMyTeamPersonInMesa(team){
 }
 let onlineHistoryVisible=false,onlineHistoryMessages=[];
 function onlineMenu(){
-  chatScopeActive="";onlineMatch=null;clearInterval(pollTimer);
+  chatScopeActive="";onlineMatch=null;setNarratorMatchMode(false);clearInterval(pollTimer);
   const opts=[
     {label:"Criar mesa",action:()=>chooseOnlineCategory("create")},
     {label:"Entrar em uma mesa",detail:"Mesas abertas. Mesa privada não aparece.",action:()=>fetchTables()},
@@ -3417,7 +3429,7 @@ function startSpectator(){
   const teams=pool();if(teams.length<2){speak("Sem times suficientes para assistir nesta competição.");return}
   const a=teams[Math.floor(Math.random()*teams.length)];
   let b=teams[Math.floor(Math.random()*teams.length)];if(b.name===a.name)b=teams[(teams.indexOf(a)+1)%teams.length];
-  spectatorOn=true;
+  spectatorOn=true;setNarratorMatchMode(true);primeNarratorVoice();
   spectatorState={a,b,scoreA:0,scoreB:0,turn:0,attackA:Math.random()<.5};
   menu=null;optsEl.innerHTML="";
   const off=document.createElement("button");off.className="opt";off.textContent="Desativar o espectador simulado e sair";
@@ -3449,7 +3461,7 @@ function spectatorPlay(){if(!spectatorOn||!spectatorState)return;
       setTimeout(stopSpectator,4000)}
   },2200)}
 function stopSpectator(){spectatorOn=false;clearInterval(spectatorTimer);spectatorTimer=null;spectatorState=null;
-  speak("Espectador simulado desativado.");setTimeout(mainMenu,700)}
+  setNarratorMatchMode(false);statusEl.textContent="Espectador simulado desativado.";setTimeout(mainMenu,700)}
 
 /* 6) Evento ao vivo (pedido de Todynho em 18/12/2026).
    Para atualizar quando houver campeonato de verdade, troque só este objeto:
@@ -3560,7 +3572,7 @@ function liveEventMenu(){
     detail:"Partida offline do evento, com os times da competição no jogo. No fim, você volta para esta tela.",
     action:liveEventChooseTeam},
    {label:"Como funciona o evento ao vivo",
-    detail:"Explicação curta do evento. Aperte de novo para parar.",
+    detail:"Explicação curta do evento, na tela para o leitor de tela ler.",
     action:explainLiveEvent}];
   if(liveEvent.live){
     liveEvent.links.forEach(l=>opts.push({label:l.label,detail:l.detail,action:()=>openLiveLink(l)}));
