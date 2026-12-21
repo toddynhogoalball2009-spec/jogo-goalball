@@ -301,95 +301,94 @@ const posFor=z=> z===0?1+Math.floor(Math.random()*2):z===2?5+Math.floor(Math.ran
 /* Voz */
 let voice=null,lastUtterance=null,speechUnlocked=false,streamPlaying=false; // streamPlaying: narrador interno pausado enquanto a transmissão do Evento ao vivo toca
 let liveEventExplaining=false,liveEventExplainToken=0; // explicação do Evento ao vivo: apertar de novo ou sair da tela interrompe
-function pickVoice(){const vs=speechSynthesis.getVoices();voice=vs.find(v=>/pt[-_]BR/i.test(v.lang))||vs.find(v=>/^pt/i.test(v.lang))||null}
+function pickVoice(){
+  // Só voz local do aparelho. Voz de rede pode nunca começar no
+  // WebView e deixar o narrador mudo; sem voz local, usa a padrão.
+  try{
+    const vs=speechSynthesis.getVoices()||[];
+    voice=vs.find(v=>/pt[-_]BR/i.test(v.lang)&&v.localService!==false)||vs.find(v=>/^pt/i.test(v.lang)&&v.localService!==false)||null;
+  }catch(e){voice=null}
+}
 if("speechSynthesis" in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
 function stopLiveEventExplanation(updateStatus=false){
   if(!liveEventExplaining)return false;
   liveEventExplaining=false;liveEventExplainToken++;
-  try{if("speechSynthesis" in window)speechSynthesis.cancel()}catch(e){}
+  speechGen++;speechQueue=[];
   if(updateStatus)statusEl.textContent="Explicação parada. Aperte Como funciona o evento ao vivo para ouvir de novo.";
   return true;
 }
 let speechQueue=[],speechSpeaking=false,speechStartedAt=0,speechWatchdog=null,currentSpeechItem=null,speechGen=0,pendingSpeech=null;
-/* Contra-ataque (pedido do Todynho 19/12): defendeu, a janela de
-   contra-ataque abre na hora e o narradorzinho fica CALADO durante ela
-   (sem anunciar defesa, turno nem play por cima). Só volta a falar
-   depois que o lance do contra-ataque é resolvido. Sem contra-ataque,
-   fala normal. */
+/* Contra-ataque: narrador calado durante a janela, só a bola.
+   IMPORTANTE (causa do narrador mudo): NÃO usar speechSynthesis.cancel()
+   na rotina. No Android/WebView, cancelar trava a voz: as falas
+   seguintes ficam pendentes e nunca saem. Antes, quando funcionava,
+   o jogo falava direto, sem cancelar. Interromper aqui é só limpar a
+   fila do jogo; a frase curta que já está saindo termina sozinha. */
 let narratorSilentCounter=false;
 function endCounterSilence(){narratorSilentCounter=false}
 function silenceNarratorForCounter(){
   narratorSilentCounter=true;
   try{stopCleanAudios(["arbitro","torcida","ambiente","defesa","efeito"])}catch(e){} // contra-ataque: só a bola
   speechGen++;speechQueue=[];pendingSpeech=null;
-  speechSpeaking=false;currentSpeechItem=null;clearInterval(speechWatchdog);
-  try{if("speechSynthesis" in window)speechSynthesis.cancel()}catch(e){}
 }
 function speechChunks(text){
-  // Android/WebView: fala muito longa numa utterance só pode sumir ou
-  // travar a fila inteira (narrador "mudo" na partida). Quebra em frases.
+  // Frases curtas: fala longa some no Android e frase curta também
+  // deixa o contra-ataque quase só com a bola.
   const parts=String(text).match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[String(text)];
   const out=[];let cur="";
   for(const p of parts){const t=p.trim();if(!t)continue;
-    if((cur+" "+t).trim().length>170&&cur){out.push(cur.trim());cur=t}else cur=(cur+" "+t).trim();
-    while(cur.length>220){out.push(cur.slice(0,220));cur=cur.slice(220)}}
+    if((cur+" "+t).trim().length>95&&cur){out.push(cur.trim());cur=t}else cur=(cur+" "+t).trim();
+    while(cur.length>140){out.push(cur.slice(0,140));cur=cur.slice(140)}}
   if(cur.trim())out.push(cur.trim());
   return out.length?out:[String(text)];
 }
-function refreshVoice(){
-  try{
-    const vs=speechSynthesis.getVoices()||[];
-    if(voice&&vs.length&&vs.indexOf(voice)<0)voice=null; // voz sumiu do aparelho: volta para a padrão, não fica muda
-    if(!voice&&vs.length)pickVoice();
-  }catch(e){voice=null}
-}
 function pumpSpeech(){
-  if(speechSpeaking||!speechQueue.length||!speechUnlocked)return;
-  if(!("speechSynthesis" in window)){speechQueue=[];return}
+  if(speechSpeaking||!speechQueue.length)return;
+  if(!("speechSynthesis" in window)){speechQueue=[];statusEl.textContent="Narrador não disponível neste aparelho. Use o TalkBack nos menus.";return}
   const item=speechQueue.shift();
   if(item.hooks?.shouldStart&&!item.hooks.shouldStart()){pumpSpeech();return}
   speechSpeaking=true;speechStartedAt=Date.now();currentSpeechItem=item;item.started=false;
-  refreshVoice();
-  try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
-  const u=new SpeechSynthesisUtterance(item.text);u.lang="pt-BR";if(voice)u.voice=voice;
-  u.rate=voiceRates[voiceRateIndex].rate;
-  u.volume=Math.max(0,Math.min(1,item.volume*narratorVolumeFactor()));
-  lastUtterance=u; // segurar a referência: sem isso alguns aparelhos descartam a fala
+  const say=(useDefaultVoice)=>{
+    if(currentSpeechItem!==item)return;
+    try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
+    const u=new SpeechSynthesisUtterance(item.text);u.lang="pt-BR";
+    if(!useDefaultVoice&&voice)u.voice=voice;
+    u.rate=voiceRates[voiceRateIndex].rate;
+    const vol=item.volume*narratorVolumeFactor();
+    u.volume=vol>0?Math.min(1,vol):1;
+    lastUtterance=u;
+    u.onstart=()=>{item.started=true;speechStartedAt=Date.now()};
+    u.onend=()=>finish();
+    u.onerror=e=>{
+      const err=(e&&e.error)||"";
+      if(err==="interrupted"||err==="canceled"){finish();return}
+      if(!item.retried){item.retried=true;voice=null;setTimeout(()=>say(true),200);return}
+      finish();
+    };
+    try{speechSynthesis.speak(u)}catch(e){
+      if(!item.retried){item.retried=true;voice=null;setTimeout(()=>say(true),200)}else finish();
+    }
+  };
   let done=false;
-  const finish=()=>{if(done||currentSpeechItem!==item)return;done=true;clearInterval(speechWatchdog);
+  const finish=()=>{
+    if(done||currentSpeechItem!==item)return;done=true;clearInterval(speechWatchdog);
     speechSpeaking=false;currentSpeechItem=null;
     if(item.last&&item.hooks?.onend)try{item.hooks.onend()}catch(e){}
-    setTimeout(pumpSpeech,30)};
-  const retryOrFinish=()=>{
-    if(done||currentSpeechItem!==item)return;
-    try{speechSynthesis.cancel();speechSynthesis.resume()}catch(e){}
-    if(!item.retried&&(!item.hooks?.shouldStart||item.hooks.shouldStart())){
-      done=true;clearInterval(speechWatchdog);item.retried=true;
-      speechSpeaking=false;currentSpeechItem=null;speechQueue.unshift(item);
-      setTimeout(pumpSpeech,300);
-    }else finish();
+    setTimeout(pumpSpeech,30);
   };
-  u.onstart=()=>{item.started=true;speechStartedAt=Date.now()};
-  u.onend=finish;
-  u.onerror=e=>{
-    const err=(e&&e.error)||"";
-    if(err==="interrupted"||err==="canceled"){finish();return}
-    retryOrFinish();
-  };
-  try{speechSynthesis.speak(u)}catch(e){finish();return}
-  // Vigia repetido (não uma vez só): fala que nunca começa fica
-  // "pending" para sempre no Android/WebView e prendia a fila inteira,
-  // deixando o narrador mudo. Cancela, tenta a frase de novo uma vez e,
-  // se mesmo assim não começar, solta a fila para a próxima fala.
+  item.finish=finish;
+  say(false);
   clearInterval(speechWatchdog);
   speechWatchdog=setInterval(()=>{
     if(done||currentSpeechItem!==item){clearInterval(speechWatchdog);return}
     try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
     const elapsed=Date.now()-speechStartedAt;
-    if(!item.started){
-      if(elapsed>2800||(elapsed>1200&&!speechSynthesis.speaking&&!speechSynthesis.pending))retryOrFinish();
-    }else if(elapsed>Math.max(9000,item.text.length*220/Math.max(.5,u.rate)+4000)){
-      retryOrFinish(); // começou mas nunca terminou: destrava
+    if(!item.started&&elapsed>2500){
+      // Não começou: fala de novo com a voz padrão, SEM cancelar.
+      if(!item.retried){item.retried=true;voice=null;speechStartedAt=Date.now();say(true)}
+      else if(elapsed>6000)finish(); // solta a fila para a próxima
+    }else if(item.started&&elapsed>Math.max(9000,item.text.length*220/Math.max(.5,voiceRates[voiceRateIndex].rate)+5000)){
+      finish(); // começou e nunca terminou: segue para a próxima frase
     }
   },700);
 }
@@ -400,60 +399,29 @@ function speak(text,interrupt=true,volume=1,hooks=null){
   statusEl.textContent=text;
   if(typeof duckMusicForSpeech==="function")duckMusicForSpeech(text);
   if(streamPlaying)return; // transmissão do Evento ao vivo tocando
-  if(!("speechSynthesis" in window))return;
-  if(!speechUnlocked){
-    // Antes do primeiro toque o Android/WebView aceita a fala mas nunca
-    // fala, e ela prende todas as seguintes. Guarda só a fala atual
-    // (o menu) para falar no primeiro toque, sem enfileirar no sistema.
-    if(interrupt)pendingSpeech={text,volume,hooks};
-    else speechChunks(text).forEach((c,i,a)=>speechQueue.push({text:c,volume,hooks,last:i===a.length-1}));
-    return;
-  }
-  if(interrupt){
-    const gen=++speechGen;
-    speechQueue=[];
-    if(speechSpeaking||speechSynthesis.speaking||speechSynthesis.pending){
-      speechSpeaking=false;currentSpeechItem=null;clearInterval(speechWatchdog);
-      try{speechSynthesis.cancel()}catch(e){}
-      // cancelar e falar no mesmo instante faz a fala sumir em alguns
-      // aparelhos: espera um instante antes de enfileirar. A geração
-      // impede fala antiga atrasada de entrar depois da nova.
-      const chunks=speechChunks(text);
-      setTimeout(()=>{if(gen!==speechGen)return;chunks.forEach((c,i)=>speechQueue.push({text:c,volume,hooks,last:i===chunks.length-1}));pumpSpeech()},90);
-      return;
-    }
-  }
+  if(!("speechSynthesis" in window)){statusEl.textContent=text+" Narrador não disponível neste aparelho. Use o TalkBack nos menus.";return}
+  // Fala direto, como antes: sem esperar toque e sem cancelar nada.
+  if(interrupt){speechGen++;speechQueue=[]}
   const chunks=speechChunks(text);
   chunks.forEach((c,i)=>speechQueue.push({text:c,volume,hooks,last:i===chunks.length-1}));
   pumpSpeech();
 }
 function unlockAudio(){
-  // Primeiro toque/clique/tecla: é o gesto que libera o narrador.
-  // Cancela qualquer fala presa de antes do gesto e fala o menu atual.
   try{audio()}catch(e){}
   if(!speechUnlocked&&"speechSynthesis" in window){
     speechUnlocked=true;
-    try{speechSynthesis.cancel();speechSynthesis.resume()}catch(e){}
-    speechSpeaking=false;currentSpeechItem=null;clearInterval(speechWatchdog);
-    if(pendingSpeech){const p=pendingSpeech;pendingSpeech=null;speak(p.text,true,p.volume,p.hooks)}
-    else pumpSpeech();
-  }else if("speechSynthesis" in window){
+    // Destrava igual ao jeito antigo: uma fala silenciosa, sem cancelar.
+    try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;lastUtterance=u;speechSynthesis.speak(u)}catch(e){}
     try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
-    // Toque também serve de resgate: fila marcada como falando mas o
-    // sistema parado há mais de 3s é fala presa; tenta de novo.
-    if(speechSpeaking&&currentSpeechItem&&Date.now()-speechStartedAt>3000&&!speechSynthesis.speaking&&!speechSynthesis.pending){
-      const item=currentSpeechItem;speechSpeaking=false;currentSpeechItem=null;clearInterval(speechWatchdog);
-      try{speechSynthesis.cancel()}catch(e){}
-      if(!item.retried){item.retried=true;speechQueue.unshift(item)}
-      pumpSpeech();
-    }else if(!speechSpeaking&&speechQueue.length)pumpSpeech();
   }
+  if(!speechSpeaking&&speechQueue.length)pumpSpeech();
   try{primeBall()}catch(e){}
 }
 document.addEventListener("touchstart",unlockAudio,{passive:true});
 document.addEventListener("pointerdown",unlockAudio,{passive:true});
 document.addEventListener("click",unlockAudio);
 document.addEventListener("keydown",unlockAudio);
+document.addEventListener("focusin",unlockAudio);
 function queueSpeak(text){speak(text,false)}
 function speakReferee(text){speak(text,false,.84*refereeVolumeFactor())}
 /* Sons */
@@ -836,7 +804,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.21-2";
+const SITE_VERSION="2026.12.21-3";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Tem atualização nova do jogo. Toque para atualizar sem fechar o aplicativo. Sua conta, carreira e configurações ficam salvas.",action:applySiteUpdate};
@@ -3545,7 +3513,7 @@ function liveStreamScreen(link){
   // falar por cima do som da transmissão.
   liveStreamTimer=setTimeout(()=>{
     liveStreamTimer=null;
-    try{if("speechSynthesis" in window)speechSynthesis.cancel()}catch(e){}
+    speechQueue=[]; // sem cancelar: cancelar trava a voz no Android
     streamPlaying=true;
     const f=document.createElement("iframe");
     f.src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(link.videoId)+"?autoplay=1&playsinline=1&rel=0";
