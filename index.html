@@ -736,6 +736,66 @@ function entranceLines(myName,myPlayers,myCoach,oppName,oppPlayers,oppCoach){
   lines.push("A torcida faz festa e depois cala. Silêncio na quadra para o arremesso.");
   return lines;
 }
+
+/* Hinos dos países no Mundial (escolha de Kauã 26/12/2026): ativado por
+   padrão, desligável nas Configurações. Trechos curtos sintetizados no
+   próprio jogo, sem gravação de terceiros. País sem melodia conferida:
+   o narrador anuncia o hino e segue, sem inventar melodia errada. */
+let anthemEnabled=store.get("anthemEnabled",true);
+const ANTHEMS={
+ "Brasil":[[60,1],[60,1],[59,1],[60,1],[65,2],[65,1],[65,1],[64,1],[65,2],[69,1],[69,1],[69,1],[68,1],[69,2]],
+ "Canadá":[[69,2],[72,1],[72,1],[65,2],[67,1],[69,1],[70,1],[72,1],[74,2],[67,2],[69,1],[71,1],[71,1],[72,2]],
+ "Estados Unidos":[[67,1],[64,1],[60,1],[64,1],[67,1],[72,2],[71,1],[69,1],[67,1],[64,1],[66,1],[67,2]],
+ "Israel":[[64,1],[66,1],[67,1],[69,1],[71,2],[71,1],[72,1],[71,1],[72,1],[76,1],[71,2],[69,1],[69,1],[69,1],[67,1],[67,1],[66,1],[64,1],[66,1],[67,1],[64,2]],
+ "Alemanha":[[60,1],[62,1],[64,1],[62,1],[65,1],[64,1],[62,1],[59,1],[60,1],[69,1],[67,1],[65,1],[64,1],[62,1],[64,1],[60,2]],
+ "França":[[67,1],[72,1],[72,1],[74,1],[76,1],[76,1],[77,1],[74,1],[71,1],[67,1],[72,1],[72,1],[74,1],[76,2]],
+ "Japão":[[62,2],[64,2],[67,2],[69,2],[67,2],[64,2],[62,2],[59,2],[62,3]],
+ "China":[[67,1],[72,1],[72,1],[72,1],[67,1],[64,1],[67,1],[69,1],[67,2],[64,1],[62,1],[60,2]],
+ "Austrália":[[60,1],[64,1],[67,1],[72,1],[71,1],[69,1],[67,1],[69,1],[71,1],[72,2],[67,1],[64,1],[60,2]]
+};
+function anthemCountry(teamName){
+  const n=String(teamName||"").replace(/ de Base| Principal/g,"").trim();
+  return n;
+}
+function isAnthemCompetition(compName){return /Mundial|Paralimp/i.test(compName||"")}
+function playAnthemNotes(notes,done,token){
+  let i=0;const beat=420;
+  const step=()=>{
+    if(token!==entranceToken){return}
+    if(i>=notes.length){done();return}
+    const [midi,beats]=notes[i++];
+    const freq=440*Math.pow(2,(midi-69)/12);
+    try{tone(freq,beats*beat/1000*.92,0,.22,"triangle")}catch(e){}
+    setTimeout(step,beats*beat);
+  };
+  step();
+}
+function playAnthems(compName,teamA,teamB,done){
+  if(!anthemEnabled||!isAnthemCompetition(compName)){done();return}
+  const countries=[anthemCountry(teamA),anthemCountry(teamB)].filter((c,i,a)=>c&&a.indexOf(c)===i);
+  if(!countries.length){done();return}
+  const token=++entranceToken; entranceActive=true;
+  let finished=false;
+  const finish=()=>{if(finished||token!==entranceToken)return;finished=true;entranceActive=false;entranceDone=null;done()};
+  entranceDone=finish;
+  speak("Hinos dos países. Toque na tela para pular.",false);
+  let idx=0;
+  const next=()=>{
+    if(finished||token!==entranceToken)return;
+    if(idx>=countries.length){setTimeout(finish,300);return}
+    const country=countries[idx++];
+    const notes=ANTHEMS[country];
+    let started=false;
+    const startNotes=()=>{if(started||finished||token!==entranceToken)return;started=true;
+      if(notes)playAnthemNotes(notes,()=>setTimeout(next,500),token);
+      else setTimeout(next,600);};
+    speak("Hino de "+country+".",false,1,{onend:startNotes});
+    setTimeout(startNotes,2600); // se a voz não avisar o fim, o hino toca mesmo assim
+    // nunca trava a partida esperando o hino
+    setTimeout(()=>{if(!finished&&token===entranceToken&&idx===countries.length)finish()},45000);
+  };
+  setTimeout(next,1600);
+}
 function cancelWebThrow(){if(pendingWebThrow){clearTimeout(pendingWebThrow);pendingWebThrow=null}}
 function fireWebThrow(dx,dy){
   cancelWebThrow(); if(!touchStart)return;
@@ -862,7 +922,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.26-10";
+const SITE_VERSION="2026.12.26-11";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -1041,6 +1101,7 @@ function settingsMenu(){
     {label:"Apresentação dos times com torcida "+(entranceEnabled?"ligada":"desligada"),detail:"Antes da partida, o narrador apresenta os times e os titulares com a torcida gritando. Toque na tela pula.",action:()=>{entranceEnabled=!entranceEnabled;store.set("entranceEnabled",entranceEnabled);speak("Apresentação dos times com torcida "+(entranceEnabled?"ligada":"desligada")+".");if(entranceEnabled)noise(1.2,.3*crowdVolumeFactor());setTimeout(settingsMenu,700)}},
     {label:"Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas"),detail:"Na pausa e no intervalo, o técnico de IA lê o placar, o tempo e os lados dos lances e dá uma dica curta. Na pausa, a opção Ouvir dica do técnico de IA funciona mesmo com as dicas automáticas desligadas.",action:()=>{aiCoachEnabled=!aiCoachEnabled;store.set("aiCoachEnabled",aiCoachEnabled);speak("Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas")+".");setTimeout(settingsMenu,700)}},
     {label:"Falar com o jogo nos menus: "+(voiceMenuEnabled?"ativado":"desativado"),detail:"Desativado, os menus seguem no deslizar normal. Ativado, aparece a opção Falar com o jogo no menu principal e no menu do online: você fala o que quer, tipo criar mesa, e o jogo abre. O microfone só é pedido quando você usar, e nada é gravado nem mandado para servidor nosso.",action:()=>{voiceMenuEnabled=!voiceMenuEnabled;store.set("voiceMenuEnabled",voiceMenuEnabled);speak("Falar com o jogo nos menus "+(voiceMenuEnabled?"ativado. No menu principal, escolha Falar com o jogo e fale o que quer.":"desativado. Os menus seguem no deslizar normal."));setTimeout(settingsMenu,900)}},
+    {label:"Hinos dos países no Mundial: "+(anthemEnabled?"ativado":"desativado"),detail:"Ativado, antes do jogo no Mundial de base, no Mundial principal e na Paralimpíada, o narrador anuncia e toca um trecho do hino dos dois países, um de cada vez. Toque na tela pula. Desativado, a partida começa sem hinos.",action:()=>{anthemEnabled=!anthemEnabled;store.set("anthemEnabled",anthemEnabled);speak("Hinos dos países no Mundial "+(anthemEnabled?"ativado. Antes do jogo no Mundial, toca o hino dos dois países.":"desativado. A partida começa sem hinos."));setTimeout(settingsMenu,900)}},
     {label:"Tutorial: como jogar",detail:"Ouvir de novo como deslizar, arremessar, defender, pausar e jogar online.",action:()=>tutorialMenu(0,settingsMenu)},
     {label:"Sobre o jogo",detail:"Quem criou o jogo e créditos.",action:aboutMenu},
     {label:"Voltar ao menu principal",action:mainMenu},
@@ -1474,7 +1535,7 @@ function startOfflineNow(myTeam,bot=null){
     " Arbitragem: "+pickRefereesText()+". Dois dedos pausa"+(match.coachMode?" para substituição, tempo pedido e placar":"")+".");
   try{ensureSonsDados()}catch(e){}
   const beginMatch=()=>{if(match&&!match.paused&&match.phase==="intro")nextTurn(true)};
-  setTimeout(()=>teamEntrance(entranceLines(myTeam.name,match.myPlayers,match.coachMode?"você, no comando":myTeam.coach,opp.name,match.oppPlayers,opp.coach),beginMatch),entranceEnabled?3400:2600);
+  setTimeout(()=>playAnthems(DATA[compIdx].name,myTeam.name,opp.name,()=>teamEntrance(entranceLines(myTeam.name,match.myPlayers,match.coachMode?"você, no comando":myTeam.coach,opp.name,match.oppPlayers,opp.coach),beginMatch)),entranceEnabled?3400:2600);
 }
 function scoreText(){return "Placar: "+match.my.name+" "+match.myScore+", "+match.opp.name+" "+match.oppScore+"."}
 function scheduleClockTimeout(ms){
