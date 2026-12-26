@@ -27,7 +27,7 @@ button.opt.sel{border-color:#ffd60a;background:#166534;outline:3px solid #ffd60a
 #start{font-size:26px;padding:26px;border-radius:20px;border:0;background:#ffd60a;color:#111;font-weight:700;width:100%}
 form{display:flex;flex-direction:column;gap:12px}
 label{font-size:19px}
-input{font-size:22px;padding:16px;border-radius:14px;border:2px solid #fff;width:100%}
+input,textarea{font-size:22px;padding:16px;border-radius:14px;border:2px solid #fff;width:100%;font-family:inherit}textarea{min-height:140px;resize:vertical}
 .hint{font-size:16px;opacity:.9;text-align:center}
 #music-box{display:none;flex-direction:column;gap:8px;margin:0 0 12px}
 #music-box .music-title{font-size:18px;font-weight:700;text-align:center}
@@ -1205,6 +1205,7 @@ function mainMenu(){
     {label:"Evento ao vivo",detail:"Na semana do campeonato, a transmissão aparece aqui. Por enquanto, jogue o evento.",action:liveEventMenu},
     {label:"Música, colar link",detail:"Cole um link e a música toca no jogo. Só para quando você quiser.",action:musicMenu},
     {label:"Escolher jogador ou jogar com meu nome",detail:"Escolher uma pessoa real do elenco para jogar como ela, ou jogar com seu nome.",action:chooseMode},
+    {label:"Mandar ideia para o jogo",detail:"Escreva o que você queria que tivesse no jogo. Por enquanto, a ideia fica guardada neste aparelho.",action:ideaMenu},
     {label:"Configurações",detail:"Vibração, volumes e velocidade da voz.",action:settingsMenu},
     {label:"Trocar jogador atual",detail:"Jogador atual: "+profile+".",action:editProfile},
   ];
@@ -1218,7 +1219,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.26-15";
+const SITE_VERSION="2026.12.26-16";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -1294,6 +1295,7 @@ function voiceCommands(){
     {name:"meus amigos",keys:["meus amigos","amigos","abrir amigos"],run:()=>online()?fetchFriends():enterOnline()},
     {name:"quem está conectado",keys:["quem esta conectado","jogadores conectados","conectados","quem ta online","quem esta online"],run:()=>online()?fetchPlayers():enterOnline()},
     {name:"meu ranking",keys:["meu ranking","ranking","ver ranking","ranking dos jogadores"],run:()=>online()?fetchRanking():enterOnline()},
+    {name:"mandar ideia para o jogo",keys:["mandar ideia","mandar ideia para o jogo","caixa de ideias","quero mandar uma ideia"],run:()=>ideaMenu()},
     {name:"configurações",keys:["configuracoes","abrir configuracoes","ajustes"],run:()=>settingsMenu()},
     {name:"desafio do dia",keys:["desafio do dia","desafio"],run:()=>dailyChallengeMenu()},
     {name:"evento ao vivo",keys:["evento ao vivo","evento","transmissao","live"],run:()=>liveEventMenu()},
@@ -1576,6 +1578,86 @@ function musicMenu(){
   showMenu("Música, colar link",opts,
     "Música, colar link. "+(playing?"Uma música está tocando agora. ":"")+
     "Cole um link do YouTube ou de áudio direto e ela toca aqui dentro do jogo. Deslize para passar e toque duas vezes para escolher.",mainMenu);
+}
+
+/* Caixa de ideias (pedido de Kauã 26/12/2026): a pessoa escreve o que
+   queria que tivesse no jogo e confirma antes de guardar. As regras
+   atuais do Firebase não têm caminho privado e seguro para ideias
+   (chat é lido por quem está online), então, por enquanto, a ideia
+   fica guardada só neste aparelho, sem fingir envio, sem mostrar
+   ideia de ninguém para todo mundo e sem prometer resposta. */
+function savedIdeas(){
+  const list=store.get("gameIdeas",[]);
+  return Array.isArray(list)?list.filter(x=>x&&typeof x.text==="string"&&x.text.trim()):[];
+}
+function ideaMenu(){
+  const list=savedIdeas();
+  const opts=[
+    {label:"Escrever uma ideia",detail:"Abre o teclado do celular. Não precisa escrever seu nome.",action:()=>ideaForm("")},
+  ];
+  if(list.length)opts.push({label:"Minhas ideias guardadas neste aparelho: "+list.length,detail:"Ouvir só as ideias que você guardou neste aparelho.",action:myIdeasMenu});
+  opts.push({label:"Voltar ao menu principal",action:mainMenu});
+  showMenu("Mandar ideia para o jogo",opts,
+    "Mandar ideia para o jogo. Escreva o que você queria que tivesse no jogo. Por enquanto, a ideia fica guardada neste aparelho e não é enviada para ninguém. Não precisa escrever seu nome, e ninguém promete resposta. Deslize para passar e toque duas vezes para escolher.",mainMenu);
+}
+function ideaForm(prefill){
+  menu=null;optsEl.innerHTML="";
+  const f=document.createElement("form");
+  f.innerHTML='<label for="idea">Sua ideia para o jogo</label>'+
+   '<textarea id="idea" maxlength="500" autocomplete="off" placeholder="Queria que tivesse..."></textarea>'+
+   '<p class="hint">Por enquanto, a ideia fica guardada neste aparelho e não é enviada para ninguém. Não precisa escrever seu nome.</p>'+
+   '<button class="opt" type="submit">Ouvir e confirmar a ideia</button>'+
+   '<button class="opt" type="button" id="back">Voltar sem guardar</button>';
+  optsEl.appendChild(f);
+  const inp=f.querySelector("#idea");inp.value=prefill||"";
+  const text="Escreva sua ideia no teclado do celular. Por exemplo: queria que tivesse um torneio no sábado. Depois toque em Ouvir e confirmar a ideia.";
+  statusEl.textContent=text;speak(text);
+  try{inp.focus({preventScroll:true})}catch(e){}
+  f.querySelector("#back").onclick=ideaMenu;
+  f.onsubmit=e=>{e.preventDefault();
+    const idea=inp.value.trim().replace(/\s+/g," ");
+    if(idea.length<3){const t="Ideia muito curta. Escreva um pouquinho mais o que você queria que tivesse no jogo.";statusEl.textContent=t;speak(t);try{inp.focus()}catch(err){}return}
+    confirmIdea(idea);
+  };
+}
+function confirmIdea(idea){
+  showMenu("Confirmar a ideia",[
+    {label:"Confirmar e guardar a ideia",detail:"Sua ideia: "+idea,action:()=>saveIdea(idea)},
+    {label:"Corrigir a ideia",detail:"Volta ao teclado com o texto que você escreveu.",action:()=>ideaForm(idea)},
+    {label:"Cancelar, não guardar",action:ideaMenu},
+  ],"Confira sua ideia: "+idea+". Por enquanto, ela fica guardada neste aparelho e não é enviada para ninguém. Deslize e toque duas vezes em Confirmar e guardar a ideia, Corrigir a ideia ou Cancelar.",ideaMenu);
+}
+function saveIdea(idea){
+  const list=savedIdeas();
+  list.unshift({text:idea,ts:Date.now()});
+  store.set("gameIdeas",list.slice(0,50));
+  const ok=savedIdeas().some(x=>x.text===idea);
+  const text=ok
+    ?"Ideia guardada neste aparelho. Obrigado pela ideia. Por enquanto, ela não foi enviada para ninguém, então ninguém promete resposta."
+    :"Não consegui guardar a ideia neste aparelho agora. Tente de novo.";
+  showMenu("Mandar ideia para o jogo",[
+    {label:"Escrever outra ideia",action:()=>ideaForm("")},
+    {label:"Minhas ideias guardadas neste aparelho",action:myIdeasMenu},
+    {label:"Voltar ao menu principal",action:mainMenu},
+  ],text+" Deslize para passar e toque duas vezes para escolher.",mainMenu);
+}
+function myIdeasMenu(){
+  const list=savedIdeas();
+  if(!list.length){speak("Você ainda não guardou nenhuma ideia neste aparelho.");setTimeout(ideaMenu,800);return}
+  const opts=list.map((x,i)=>{
+    const when=x.ts?new Date(x.ts).toLocaleDateString("pt-BR"):"";
+    return {label:"Ideia "+(i+1)+": "+x.text,detail:(when?"Guardada neste aparelho em "+when+". ":"Guardada neste aparelho. ")+"Toque para ouvir de novo.",
+      action:()=>{speak("Ideia "+(i+1)+": "+x.text);setTimeout(myIdeasMenu,900)}};
+  });
+  opts.push({label:"Apagar minhas ideias guardadas",detail:"Apaga só as ideias guardadas neste aparelho.",action:()=>{
+    showMenu("Apagar ideias",[
+      {label:"Sim, apagar minhas ideias guardadas",action:()=>{store.set("gameIdeas",[]);speak("Ideias apagadas deste aparelho.");setTimeout(ideaMenu,800)}},
+      {label:"Não, manter minhas ideias",action:myIdeasMenu},
+    ],"Apagar as ideias guardadas neste aparelho? Deslize e toque duas vezes na opção certa.",myIdeasMenu);
+  }});
+  opts.push({label:"Voltar",action:ideaMenu});
+  showMenu("Minhas ideias guardadas",opts,
+    "Minhas ideias guardadas neste aparelho: "+list.length+". Só você vê estas ideias aqui. Deslize para ouvir cada uma e toque duas vezes para escolher.",ideaMenu);
 }
 
 function aboutMenu(){
