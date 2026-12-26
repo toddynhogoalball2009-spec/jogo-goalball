@@ -2632,7 +2632,115 @@ function startInviteWatcher(){
   inviteTimer=setInterval(checkInvitesAndFriendRequests,5000);
   setTimeout(checkInvitesAndFriendRequests,2500);
 }
-function checkInvitesAndFriendRequests(){ checkInvite(); checkFriendRequests(); }
+function checkInvitesAndFriendRequests(){ checkInvite(); checkFriendRequests(); checkFriendPresenceAndMessages(); flushEventAnnouncements(); }
+/* Avisos estilo Game Lounge (pedido de Kauã em 25/12/2026):
+   amigo que entra no online: "[nome] conectou-se"; amigo que sai:
+   "[nome] desconectou-se" (só amigos, nunca a si mesmo, sem anunciar
+   quem já estava online ao abrir e sem repetir em reconexão rápida).
+   Mensagem privada nova: barulhinho curto de aviso e fala
+   "Mensagem privada de [nome]: [mensagem]", uma vez só por mensagem,
+   sem falar mensagem antiga ao abrir. Em partida, os avisos esperam
+   na fila e saem no momento seguro, sem cobrir bola nem árbitro. */
+let presenceWatchInit=false, messageWatchInit=false, presenceMsgInFlight=false;
+let friendOnlinePrev={}, friendPresencePending={}, lastPresenceAnnounce={};
+let seenPrivateMessageIds=null, pendingEventAnnouncements=[];
+function eventAnnounceSafe(){ return !match&&!readerGate&&!narratorSilentCounter; }
+function queueEventAnnouncement(text,chime){
+  pendingEventAnnouncements.push({text,chime:!!chime});
+  flushEventAnnouncements();
+}
+function flushEventAnnouncements(){
+  if(!eventAnnounceSafe()||!pendingEventAnnouncements.length)return;
+  const items=pendingEventAnnouncements.splice(0,pendingEventAnnouncements.length);
+  if(items.some(i=>i.chime))privateMessageChime();
+  speak(items.map(i=>i.text).join(" "),false);
+}
+function privateMessageChime(){
+  try{
+    const ac=audio(),t=ac.currentTime;
+    [880,1318].forEach((f,i)=>{
+      const o=ac.createOscillator(),g=ac.createGain();
+      o.type="sine";o.frequency.value=f;
+      g.gain.setValueAtTime(.0001,t+i*.14);
+      g.gain.exponentialRampToValueAtTime(.22,t+i*.14+.02);
+      g.gain.exponentialRampToValueAtTime(.0001,t+i*.14+.16);
+      o.connect(g);g.connect(ac.destination);o.start(t+i*.14);o.stop(t+i*.14+.18);
+    });
+    buzz(80);
+  }catch(e){}
+}
+function seenMessagesLoad(){
+  const all=store.get("seenPrivateMessages",{})||{};
+  return new Set(all[fb.uid]||[]);
+}
+function seenMessagesSave(){
+  const all=store.get("seenPrivateMessages",{})||{};
+  all[fb.uid]=[...seenPrivateMessageIds].slice(-200);
+  store.set("seenPrivateMessages",all);
+}
+async function checkFriendPresenceAndMessages(){
+  if(!fb.uid||!fb.token||presenceMsgInFlight)return;
+  presenceMsgInFlight=true;
+  try{
+    const [fr,pres,msgs]=await Promise.all([
+      http("GET",dbUrl("/friends/"+fb.uid)).catch(()=>({data:null})),
+      http("GET",dbUrl("/presence")).catch(()=>({data:null})),
+      http("GET",dbUrl("/messages/"+fb.uid)).catch(()=>({data:null})),
+    ]);
+    const now=Date.now();
+    // --- presença de amigos ---
+    const friends=fr.data||{};
+    friendUids=new Set(Object.keys(friends));
+    const onlineNow={};
+    for(const uid of Object.keys(friends)){
+      if(uid===fb.uid)continue;
+      const p=(pres.data||{})[uid];
+      if(p&&now-(p.ts||0)<40000)
+        onlineNow[uid]=p.displayName||(friends[uid]&&friends[uid].displayName)||p.username||(friends[uid]&&friends[uid].username)||"Amigo";
+    }
+    if(!presenceWatchInit){
+      presenceWatchInit=true;friendOnlinePrev=onlineNow; // quem já estava online não é anunciado
+    }else{
+      const uids=new Set([...Object.keys(friendOnlinePrev),...Object.keys(onlineNow)]);
+      for(const uid of uids){
+        if(!friends[uid]){delete friendOnlinePrev[uid];delete friendPresencePending[uid];continue}
+        const was=!!friendOnlinePrev[uid], is=!!onlineNow[uid];
+        if(was===is){delete friendPresencePending[uid];continue}
+        // Confirma em duas leituras seguidas para não anunciar piscada/reconexão rápida.
+        const pend=friendPresencePending[uid];
+        if(!pend||pend.is!==is){friendPresencePending[uid]={is,count:1};continue}
+        pend.count++;
+        if(pend.count<2)continue;
+        delete friendPresencePending[uid];
+        const name=is?onlineNow[uid]:friendOnlinePrev[uid];
+        if(is)friendOnlinePrev[uid]=onlineNow[uid];else delete friendOnlinePrev[uid];
+        const key=uid+"|"+(is?"on":"off");
+        if(lastPresenceAnnounce[key]&&now-lastPresenceAnnounce[key]<60000)continue;
+        lastPresenceAnnounce[key]=now;
+        queueEventAnnouncement(name+(is?" conectou-se.":" desconectou-se."),false);
+      }
+      for(const uid of Object.keys(onlineNow))if(friendOnlinePrev[uid])friendOnlinePrev[uid]=onlineNow[uid];
+    }
+    // --- mensagens privadas novas ---
+    if(!seenPrivateMessageIds)seenPrivateMessageIds=seenMessagesLoad();
+    const list=Object.entries(msgs.data||{}).map(([id,m])=>({...m,id})).sort((a,b)=>(a.ts||0)-(b.ts||0));
+    if(!messageWatchInit){
+      messageWatchInit=true;
+      for(const m of list)seenPrivateMessageIds.add(m.id); // antiga não vira aviso novo
+      seenMessagesSave();
+    }else{
+      let changed=false;
+      for(const m of list){
+        if(seenPrivateMessageIds.has(m.id))continue;
+        seenPrivateMessageIds.add(m.id);changed=true;
+        if(m.fromUid===fb.uid)continue;
+        queueEventAnnouncement("Mensagem privada de "+spokenPerson(m.fromDisplayName,m.fromUser)+": "+(m.text||""),true);
+      }
+      if(changed)seenMessagesSave();
+    }
+  }catch(e){}
+  presenceMsgInFlight=false;
+}
 function returnFromInvitePrompt(msg){
   const back=inviteReturnMenu, backFn=inviteReturnBack;
   inviteReturnMenu=null; inviteReturnBack=null;
