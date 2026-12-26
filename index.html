@@ -821,7 +821,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.23-1";
+const SITE_VERSION="2026.12.25-1";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -1731,14 +1731,59 @@ function leaveOnline(){
 function profileSpoken(p){
   const st=(p&&p.stats)||{};
   const rel=p.kind==="friend"||friendUids.has(p.uid)?" Vocês já são amigos.":p.kind==="request"?" Essa pessoa mandou solicitação de amizade para você.":p.kind==="sent"?" Você já mandou solicitação de amizade para essa pessoa.":"";
-  return "Perfil de "+spokenPerson(p.displayName,p.username)+"."+rel+" Estatísticas: "+(st.matches||0)+" partidas, "+(st.wins||0)+" vitórias, "+(st.losses||0)+" derrotas, "+(st.draws||0)+" empates, "+(st.goals||0)+" gols e "+(st.defenses||0)+" defesas.";
+  const fav=isFavorite(p.uid)?" Está nos seus favoritos.":"";
+  return "Perfil de "+spokenPerson(p.displayName,p.username)+"."+rel+fav+" Estatísticas: "+(st.matches||0)+" partidas, "+(st.wins||0)+" vitórias, "+(st.losses||0)+" derrotas, "+(st.draws||0)+" empates, "+(st.goals||0)+" gols e "+(st.defenses||0)+" defesas.";
+}
+/* Favoritos do perfil (pedido de Kauã em 25/12/2026): fica salvo no
+   aparelho e no Firebase, dentro do próprio perfil
+   (/profiles/<meu uid>/favorites/<uid>), que as regras atuais já
+   permitem escrever só o dono. */
+function favoritesLocal(){
+  const all=store.get("favoritesByUid",{})||{};
+  return new Set(Object.keys(all[fb.uid]||{}));
+}
+function saveFavoritesLocal(set){
+  const all=store.get("favoritesByUid",{})||{};
+  all[fb.uid]={};for(const u of set)all[fb.uid][u]=true;
+  store.set("favoritesByUid",all);
+}
+let favoriteUids=null;
+function isFavorite(uid){
+  if(!uid||uid===fb.uid)return false;
+  if(!favoriteUids)favoriteUids=favoritesLocal();
+  return favoriteUids.has(uid);
+}
+async function toggleFavorite(p){
+  if(!favoriteUids)favoriteUids=favoritesLocal();
+  const name=spokenPerson(p.displayName,p.username);
+  if(favoriteUids.has(p.uid)){
+    favoriteUids.delete(p.uid);saveFavoritesLocal(favoriteUids);
+    await http("DELETE",dbUrl("/profiles/"+fb.uid+"/favorites/"+p.uid)).catch(()=>{});
+    speak(name+" saiu dos seus favoritos.");
+  }else{
+    favoriteUids.add(p.uid);saveFavoritesLocal(favoriteUids);
+    await http("PUT",dbUrl("/profiles/"+fb.uid+"/favorites/"+p.uid),{username:p.username||"",displayName:p.displayName||"",since:Date.now()}).catch(()=>{});
+    speak(name+" agora está nos seus favoritos.");
+  }
 }
 async function openProfile(base,back=onlineMenu,backIsMesa=false){
   profileTarget={...base};
   if(friendUids.has(base.uid))profileTarget.kind="friend";
+  if(!favoriteUids)favoriteUids=favoritesLocal();
+  // Dentro da mesa: veio de "Meus amigos" da mesa ou já está esperando
+  // numa mesa. Fora da mesa, o perfil é igual, só sem convidar para mesa.
+  const insideTable=()=>backIsMesa||!!(onlineMatch&&onlineMatch.waiting);
   const render=()=>{
     const p=profileTarget;
-    const opts=[{label:"Mandar mensagem privada",action:()=>messageForm(p)},{label:"Ver estatísticas",action:()=>{speak(profileSpoken(p));setTimeout(render,700)}}];
+    const opts=[];
+    if(p.uid===fb.uid){
+      opts.push({label:"Ver estatísticas",action:()=>{speak(profileSpoken(p));setTimeout(render,700)}});
+      opts.push({label:"Voltar",action:back});
+      showMenu("Perfil",opts,profileSpoken(p)+" Esse é o seu perfil. Ver estatísticas. Deslize para passar e toque duas vezes para escolher.",back);
+      return;
+    }
+    opts.push({label:"Mandar mensagem privada",action:()=>messageForm(p,back,backIsMesa)});
+    opts.push({label:"Ver estatísticas",action:()=>{speak(profileSpoken(p));setTimeout(render,700)}});
     if(p.kind==="request"){
       opts.push({label:"Aceitar solicitação de amizade",action:async()=>{
         await acceptFriendRequest(p);
@@ -1748,12 +1793,22 @@ async function openProfile(base,back=onlineMenu,backIsMesa=false){
         await http("DELETE",dbUrl("/friendRequests/"+fb.uid+"/"+p.uid)).catch(()=>{});
         speak("Solicitação recusada.");fetchFriends(backIsMesa?waitMenu:onlineMenu);
       }});
-    }else if(p.kind==="friend"||friendUids.has(p.uid)||p.kind==="sent"){
-      // Já amigo ou solicitação já enviada: não mostra convite de amigo de novo.
-      opts.push({label:"Convidar para a minha mesa",action:()=>{
-        if(onlineMatch&&onlineMatch.waiting){sendInvite(p.uid,p.username);waitMenu()}
-        else{speak("Para convidar, primeiro crie a sua mesa.");chooseOnlineCategory("invite",p.uid,p.username)}
+    }else if(p.kind==="friend"||friendUids.has(p.uid)){
+      opts.push({label:"Tirar como amigo",action:()=>{
+        showMenu("Tirar como amigo",[
+          {label:"Sim, tirar como amigo",action:async()=>{
+            const name=spokenPerson(p.displayName,p.username);
+            await http("DELETE",dbUrl("/friends/"+fb.uid+"/"+p.uid)).catch(()=>{});
+            await http("DELETE",dbUrl("/friends/"+p.uid+"/"+fb.uid)).catch(()=>{});
+            friendUids.delete(p.uid);p.kind="";profileTarget.kind="";
+            speak(name+" não é mais seu amigo.");
+            setTimeout(render,900);
+          }},
+          {label:"Não, voltar ao perfil",action:render},
+        ],"Tirar "+spokenPerson(p.displayName,p.username)+" como amigo? Sim, tirar como amigo. Deslize para passar e toque duas vezes para escolher.",render);
       }});
+    }else if(p.kind==="sent"){
+      opts.push({label:"Solicitação de amizade já enviada",action:()=>{speak("Você já mandou solicitação de amizade para "+spokenPerson(p.displayName,p.username)+".");setTimeout(render,700)}});
     }else{
       opts.push({label:"Mandar convite de amigo",action:async()=>{
         const r=await http("PUT",dbUrl("/friendRequests/"+p.uid+"/"+fb.uid),{fromUid:fb.uid,fromUser:fb.user,fromDisplayName:displayName(),ts:Date.now()}).catch(()=>({code:0}));
@@ -1761,25 +1816,32 @@ async function openProfile(base,back=onlineMenu,backIsMesa=false){
         speak(r.code>=200&&r.code<300?"Solicitação de amizade enviada para "+spokenPerson(p.displayName,p.username)+".":"Não consegui enviar a solicitação agora.");
         setTimeout(render,900);
       }});
+    }
+    opts.push({label:isFavorite(p.uid)?"Tirar dos favoritos":"Adicionar como favorito",action:async()=>{
+      await toggleFavorite(p);setTimeout(render,900);
+    }});
+    if(insideTable()){
       opts.push({label:"Convidar para a minha mesa",action:()=>{
         if(onlineMatch&&onlineMatch.waiting){sendInvite(p.uid,p.username);waitMenu()}
         else{speak("Para convidar, primeiro crie a sua mesa.");chooseOnlineCategory("invite",p.uid,p.username)}
       }});
     }
-    opts.push({label:backIsMesa?"Voltar":"Voltar",action:back});
+    opts.push({label:"Voltar",action:back});
     showMenu("Perfil",opts,profileSpoken(p)+" Mandar mensagem privada. Deslize para passar e toque duas vezes para escolher.",back);
   };
   render();
   // Confere a relação de verdade, venha de onde vier o perfil.
   try{
-    const [fr,sent,prof]=await Promise.all([
+    const [fr,sent,prof,fav]=await Promise.all([
       http("GET",dbUrl("/friends/"+fb.uid+"/"+base.uid)).catch(()=>({data:null})),
       http("GET",dbUrl("/friendRequests/"+base.uid+"/"+fb.uid)).catch(()=>({data:null})),
       http("GET",dbUrl("/profiles/"+base.uid)).catch(()=>({data:null})),
+      http("GET",dbUrl("/profiles/"+fb.uid+"/favorites/"+base.uid)).catch(()=>({data:null})),
     ]);
     if(!profileTarget||profileTarget.uid!==base.uid)return;
-    const kind=fr.data?"friend":(profileTarget.kind==="request"?"request":(sent.data?"sent":profileTarget.kind));
-    if(fr.data)friendUids.add(base.uid);
+    if(fav.data&&!favoriteUids.has(base.uid)){favoriteUids.add(base.uid);saveFavoritesLocal(favoriteUids)}
+    const kind=fr.data?"friend":(profileTarget.kind==="request"?"request":(sent.data?"sent":profileTarget.kind==="friend"?"":profileTarget.kind));
+    if(fr.data)friendUids.add(base.uid);else friendUids.delete(base.uid);
     profileTarget={...base,...(prof.data||{}),uid:base.uid,kind,state:base.state};
     if(menu&&menu.title==="Perfil")render();
   }catch(e){}
@@ -1790,20 +1852,20 @@ async function acceptFriendRequest(p){
   await http("DELETE",dbUrl("/friendRequests/"+fb.uid+"/"+p.uid)).catch(()=>{});
   friendUids.add(p.uid);
 }
-function messageForm(p){
+function messageForm(p,back=onlineMenu,backIsMesa=false){
   menu=null;optsEl.innerHTML="";
   const f=document.createElement("form");
   f.innerHTML='<label for="msg">Mensagem privada para '+spokenPerson(p.displayName,p.username)+'</label><input id="msg" autocomplete="off">'+
    '<button class="opt" type="submit">Enviar mensagem</button><button class="opt" type="button" id="back">Voltar</button>';
   optsEl.appendChild(f);
   speak("Mensagem privada para "+spokenPerson(p.displayName,p.username)+". Escreva no teclado normal e confirme.");
-  f.querySelector("#back").onclick=()=>openProfile(p);
+  f.querySelector("#back").onclick=()=>openProfile(p,back,backIsMesa);
   f.onsubmit=async e=>{e.preventDefault();
     const text=f.querySelector("#msg").value.trim();if(!text){speak("Mensagem vazia. Escreva alguma coisa.");return}
     const id=Date.now()+"-"+fb.uid.slice(0,6);
     const r=await http("PUT",dbUrl("/messages/"+p.uid+"/"+id),{fromUid:fb.uid,fromUser:fb.user,fromDisplayName:displayName(),text,ts:Date.now()}).catch(()=>({code:0}));
     speak(r.code>=200&&r.code<300?"Mensagem privada enviada para "+spokenPerson(p.displayName,p.username)+".":"Não consegui enviar a mensagem agora.");
-    setTimeout(()=>openProfile(p),900);
+    setTimeout(()=>openProfile(p,back,backIsMesa),900);
   };
 }
 const statOf=(p,k)=>((p&&p.stats)||{})[k]||0;
