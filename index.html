@@ -821,7 +821,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.25-4";
+const SITE_VERSION="2026.12.26-1";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -864,11 +864,16 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkSiteU
 window.addEventListener("focus",checkSiteUpdate);
 setInterval(checkSiteUpdate,60*1000);
 function offlineMenu(){
-  showMenu("Jogar offline",[
-    {label:"Partida offline, competições",detail:"Escolha a competição e o time, masculinos e femininos na mesma lista, e jogue uma partida.",action:()=>chooseCompetition(false)},
-    {label:"Modo carreira offline",detail:"Escolha um atleta real e jogue a temporada offline, com fase de grupos e mata-mata da competição.",action:careerMenu},
-    {label:"Voltar ao menu principal",action:mainMenu},
-  ],"Jogar offline. Partida ou carreira, sem internet.",mainMenu);
+  const saved=savedOfflineMatch(), league=leagueState();
+  const opts=[];
+  if(saved)opts.push({label:"Continuar partida salva: "+savedMatchLabel(saved),detail:"Continua do placar e do tempo onde você parou, neste aparelho.",action:resumeSavedMatch});
+  opts.push({label:league&&!league.finished?"Continuar campeonato offline de pontos: "+league.teamName+", "+league.compName:"Campeonato offline de pontos",
+    detail:"Pontos corridos contra os times da competição, tabela falada e progresso salvo neste aparelho.",action:leagueMenu});
+  opts.push({label:"Partida offline, competições",detail:"Escolha a competição e o time, masculinos e femininos na mesma lista, e jogue uma partida.",action:()=>chooseCompetition(false)});
+  opts.push({label:"Modo carreira offline",detail:"Escolha um atleta real e jogue a temporada offline, com fase de grupos e mata-mata da competição.",action:careerMenu});
+  if(saved)opts.push({label:"Apagar partida salva e recomeçar",detail:"Apaga o placar e o tempo guardados. Depois é só começar uma partida nova.",action:confirmDeleteSavedMatch});
+  opts.push({label:"Voltar ao menu principal",action:mainMenu});
+  showMenu("Jogar offline",opts,"Jogar offline. "+(saved?"Tem partida salva: "+savedMatchLabel(saved)+". A primeira opção continua essa partida. ":"")+"Campeonato de pontos, partida ou carreira, sem internet.",mainMenu);
 }
 function volumeOption(label,get,set,preview){
   return {label:label+": "+get()+" por cento. Toque para mudar",detail:"Cada toque diminui vinte e cinco por cento e toca uma prévia. Depois de zero, volta para cem por cento.",action:()=>{set(nextVolumePercent(get()));savePrefs();speak(label+": "+get()+" por cento.");setTimeout(preview,1100);setTimeout(settingsMenu,700)}};
@@ -1192,7 +1197,7 @@ function startOfflineNow(myTeam,bot=null){
   const myBench=solo?[]:myCandidates.filter(x=>!myPlayers.includes(x));
   const oppBench=solo?[]:opp.players.filter(x=>!oppPlayers.includes(x));
   match={my:myTeam,opp,myScore:0,oppScore:0,turn:0,half:1,phase:"intro",bot,solo,myPlayers,oppPlayers,myBench,oppBench,myRot:0,oppRot:0,
-    ai:bot? [0.34,0.54,0.74][bot.level] : 0.52, defenseZone:1, defensePos:4, counter:false, counterActive:false, career:pendingCareerMatch,event:pendingEventMatch}; pendingCareerMatch=false; pendingEventMatch=false;
+    ai:bot? [0.34,0.54,0.74][bot.level] : 0.52, defenseZone:1, defensePos:4, counter:false, counterActive:false, career:pendingCareerMatch,league:pendingLeagueMatch,event:pendingEventMatch}; pendingCareerMatch=false; pendingLeagueMatch=false; pendingEventMatch=false;
   menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>';
   $("#pause").onclick=pauseMenu;
   const who=mode===1&&person?(" Você joga como "+person+"."):"";
@@ -1412,7 +1417,7 @@ function botPhrase(botScored){
 function finishMatch(){
   narratorSilentCounter=false;if(match){match.counter=false;match.counterActive=false}
   if(!match||match.phase==="finished")return;
-  const m=match;clearTimeout(m.clockTimer);clearTimeout(m.intervalTimer);clearTimeout(m.defendTimer);match.phase="finished";whistle(3);
+  const m=match;clearTimeout(m.clockTimer);clearTimeout(m.intervalTimer);clearTimeout(m.defendTimer);match.phase="finished";if(!m.bot)clearSavedOfflineMatch();whistle(3);
   const res=m.myScore>m.oppScore?"Você venceu!":m.myScore<m.oppScore?"Você perdeu.":"Empate.";
   speak("Fim da partida. "+res+" Placar final: "+m.my.name+" "+m.myScore+", "+m.opp.name+" "+m.oppScore+".",false);
   menu=null;optsEl.innerHTML="";
@@ -1425,7 +1430,7 @@ function finishMatch(){
 
 function pauseMenu(){
   narratorSilentCounter=false; // pausou: narrador volta a falar no menu de pausa
-  if(match){match.paused=true;pauseMatchClock()}
+  if(match){match.paused=true;pauseMatchClock();saveOfflineMatch()}
   const score=match?scoreText():(onlineMatch&&onlineMatch.table?("Placar: "+onlineMatch.table.hostTeam+" "+onlineMatch.table.scoreHost+", "+onlineMatch.table.guestTeam+" "+onlineMatch.table.scoreGuest+"."):"");
   const opts=[
     {label:"Continuar partida",action:()=>{
@@ -1442,9 +1447,11 @@ function pauseMenu(){
   if(typeof musicPlayer!=="undefined"&&musicPlayer)opts.push({label:"Parar música",action:()=>{stopMusic();setTimeout(pauseMenu,600)}});
   if(match&&lastPlay)opts.push({label:"Ouvir replay sonoro do último lance, em ritmo lento",action:()=>{playReplay();setTimeout(pauseMenu,6500)}});
   if(onlineMatch)opts.push({label:voiceLabel(),action:()=>{toggleVoiceChat();setTimeout(pauseMenu,600)}});
-  opts.push({label:"Voltar aos menus",action:()=>{
+  opts.push({label:match&&!onlineMatch&&!match.bot?"Salvar partida e voltar aos menus":"Voltar aos menus",action:()=>{
     if(onlineMatch)leaveTable("Você voltou aos menus do online.");
-    else{if(match)clearTimeout(match.clockTimer);match=null;showResumeNotice(mainMenu)}
+    else{const savedNow=saveOfflineMatch();if(match)clearTimeout(match.clockTimer);match=null;
+      if(savedNow)speak("Partida salva neste aparelho. Para continuar, entre em Jogar offline e escolha Continuar partida salva.");
+      showResumeNotice(mainMenu)}
   }});
   showMenu("Pausa",opts,"Pausa. "+score+" Continuar partida. Deslize para passar e toque duas vezes para escolher.");
 }
@@ -1606,7 +1613,7 @@ function presenceState(){
 }
 async function publishProfile(){
   if(!fb.uid||!fb.token)return;
-  await http("PATCH",dbUrl("/profiles/"+fb.uid),{username:fb.user,displayName:profile,person:"",category,updated:Date.now()}).catch(()=>{});
+  await http("PATCH",dbUrl("/profiles/"+fb.uid),{username:fb.user,displayName:profile,person:"",category,updated:Date.now(),lastSeen:Date.now()}).catch(()=>{});
 }
 async function publishPresence(){
   if(!fb.uid||!fb.token)return;
@@ -1736,7 +1743,8 @@ function profileSpoken(p){
   const st=(p&&p.stats)||{};
   const rel=p.kind==="friend"||friendUids.has(p.uid)?" Vocês já são amigos.":p.kind==="request"?" Essa pessoa mandou solicitação de amizade para você.":p.kind==="sent"?" Você já mandou solicitação de amizade para essa pessoa.":"";
   const fav=isBlocked(p.uid)?" Você bloqueou essa pessoa.":isFavorite(p.uid)?" Está nos seus favoritos.":"";
-  return "Perfil de "+spokenPerson(p.displayName,p.username)+"."+rel+fav+" Estatísticas: "+(st.matches||0)+" partidas, "+(st.wins||0)+" vitórias, "+(st.losses||0)+" derrotas, "+(st.draws||0)+" empates, "+(st.goals||0)+" gols e "+(st.defenses||0)+" defesas.";
+  const seen=isBlocked(p.uid)?"":" "+lastSeenText(p);
+  return "Perfil de "+spokenPerson(p.displayName,p.username)+"."+rel+fav+seen+" Estatísticas: "+(st.matches||0)+" partidas, "+(st.wins||0)+" vitórias, "+(st.losses||0)+" derrotas, "+(st.draws||0)+" empates, "+(st.goals||0)+" gols e "+(st.defenses||0)+" defesas.";
 }
 /* Favoritos do perfil (pedido de Kauã em 25/12/2026): fica salvo no
    aparelho e no Firebase, dentro do próprio perfil
@@ -1975,10 +1983,16 @@ async function fetchFriends(back=onlineMenu){
   mergeBlockedRemote(blk.data);mergeFavoritesRemote(fav.data);
   const now=Date.now(), out=[];
   friendUids=new Set(Object.keys(fr.data||{}).filter(uid=>!isBlocked(uid)));
+  const profs={};
+  await Promise.all(Object.keys(fr.data||{}).filter(uid=>!isBlocked(uid)).map(async uid=>{
+    const r=await http("GET",dbUrl("/profiles/"+uid)).catch(()=>({data:null}));
+    if(r.data)profs[uid]=r.data;
+  }));
   for(const [uid,f] of Object.entries(fr.data||{})){
     if(isBlocked(uid))continue;
-    const p=(pres.data||{})[uid];
+    const p=(pres.data||{})[uid], prof=profs[uid]||{};
     out.push({uid,kind:"friend",username:f.username,displayName:f.displayName,favorite:isFavorite(uid),
+      lastSeen:prof.lastSeen||prof.updated||(p?p.ts:0),
       state:p&&now-p.ts<40000?p.state:"fora do online agora"});
   }
   // Favoritos primeiro na lista (pedido de Kauã), depois solicitações e os outros amigos.
@@ -1993,7 +2007,7 @@ async function fetchFriends(back=onlineMenu){
     ?"Solicitação de amizade de "+spokenPerson(f.displayName,f.username)+". Toque duas vezes para abrir o perfil e aceitar ou recusar."
     :f.kind==="blocked"
     ?"Pessoa bloqueada: "+spokenPerson(f.displayName,f.username)+". Toque duas vezes para abrir o perfil e desbloquear."
-    :(f.favorite?"Favorito. ":"")+"Amigo "+spokenPerson(f.displayName,f.username)+", "+f.state+". Toque duas vezes para abrir o perfil.";
+    :(f.favorite?"Favorito. ":"")+"Amigo "+spokenPerson(f.displayName,f.username)+". "+(f.state&&f.state!=="fora do online agora"?f.state+".":lastSeenText(f))+" Toque duas vezes para abrir o perfil.";
   showMenu("Meus amigos",out.map(f=>({label:spoken(f),action:()=>openProfile(f,()=>fetchFriends(back),back===waitMenu)}))
     .concat([{label:back===waitMenu?"Voltar para a mesa":"Voltar",action:back}]),
     (out.length?out.length+" amigos ou solicitações, favoritos primeiro. "+spoken(out[0]):"Meus amigos. Nenhum amigo ou solicitação agora.")+(back===waitMenu?" Você continua na mesa; voltar retorna para a mesa.":""),back);
@@ -3464,7 +3478,7 @@ window.addEventListener("beforeunload",()=>{if(fb.uid&&fb.token){
    1) Modo carreira offline  2) Replay sonoro  3) Desafio do dia
    4) Clima de som por competição
    5) Modo espectador narrado com ativar/desativar */
-let pendingOpponent=null, pendingCareerMatch=false, pendingEventMatch=false, lastPlay=null;
+let pendingOpponent=null, pendingCareerMatch=false, pendingLeagueMatch=false, pendingEventMatch=false, lastPlay=null;
 let climateEnabled=store.get("climateEnabled",true);
 const cleanSounds={bola:"sons/bola-rolando-limpa.mp3",gol:"sons/gol-torcida-limpo.mp3",festa:"sons/festa-torcida.mp3"};
 /* Sons reais limpos aprovados pelo Todynho em 2026-12-19 (quadra B das
@@ -3679,10 +3693,287 @@ function careerOnFinish(m){const st=careerState();if(!st||st.finished)return nul
   if(msg)setTimeout(()=>speak(msg.trim(),false),1800);
   return{label:st.finished?"Ver o fim da minha carreira":"Continuar o modo carreira",action:careerHub}}
 
+/* Última vez que o amigo entrou, partida offline salva e campeonato
+   offline de pontos (escolhas de Kauã em 26/12/2026: primeira, terceira
+   e quarta ideias da lista; mesa só para favoritos NÃO entrou). */
+function lastSeenText(p,now){
+  now=now||Date.now();
+  const ts=Number(p&&(p.lastSeen||p.updated))||0;
+  const state=(p&&p.state)||"";
+  if((state&&state!=="fora do online agora"&&state!=="fora do online")||(ts&&now-ts<45000))return "Online agora.";
+  if(!ts)return "Ainda não sei quando essa pessoa entrou pela última vez.";
+  const d=new Date(ts), hoje=new Date(now);
+  const dia=(x)=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime();
+  const dias=Math.round((dia(hoje)-dia(d))/86400000);
+  if(dias<=0){
+    const h=d.getHours();
+    if(h<6)return "Entrou hoje de madrugada.";
+    if(h<12)return "Entrou hoje cedo.";
+    if(h<18)return "Entrou hoje à tarde.";
+    return "Entrou hoje à noite.";
+  }
+  if(dias===1)return "Entrou ontem.";
+  if(dias<7)return "Entrou há "+dias+" dias.";
+  if(dias<30){const sem=Math.floor(dias/7);return "Entrou há "+sem+(sem===1?" semana.":" semanas.")}
+  const meses=Math.floor(dias/30);
+  return "Entrou há "+meses+(meses===1?" mês.":" meses.");
+}
+/* Partida offline salva neste aparelho: pausar ou voltar aos menus guarda
+   placar, tempo, período, times, pessoa, categoria e opções. Concluir a
+   partida apaga o salvo. Online e bot na mesa não usam este salvo. */
+function savedOfflineMatch(){const s=store.get("savedOfflineMatch",null);return s&&s.myTeam&&s.oppTeam?s:null}
+function clearSavedOfflineMatch(){store.set("savedOfflineMatch",null)}
+function savedClockText(ms){
+  const total=Math.max(0,Math.round((Number(ms)||0)/1000));
+  const min=Math.floor(total/60), seg=total%60;
+  if(min&&seg)return min+(min===1?" minuto":" minutos")+" e "+seg+(seg===1?" segundo":" segundos");
+  if(min)return min+(min===1?" minuto":" minutos");
+  return seg+(seg===1?" segundo":" segundos");
+}
+function savedMatchLabel(s){
+  return s.myTeam+" "+s.myScore+", "+s.oppTeam+" "+s.oppScore+", "+(s.clockHalf===2?"segundo tempo":"primeiro tempo")+
+    ", faltam "+savedClockText(s.clockRemainingMs)+" neste tempo, "+DATA[s.compIdx].name+", categoria "+s.category.toLowerCase()+
+    (s.league?", valendo pelo campeonato de pontos":s.career?", valendo pela carreira":"");
+}
+function saveOfflineMatch(){
+  if(!match||match.bot||onlineMatch||match.phase==="finished")return false;
+  let remaining=match.clockRemainingMs;
+  if(match.clockStarted&&!match.paused&&!match.inInterval&&match.clockDeadlineAt)
+    remaining=Math.max(0,match.clockDeadlineAt-Date.now());
+  if(!match.clockStarted||remaining===undefined||remaining===null)
+    remaining=matchHalfSeconds(matchDurationIndex)*1000;
+  const s={v:1,savedAt:Date.now(),compIdx,category,mode,person,solo:!!match.solo,
+    durationIndex:matchDurationIndex,myTeam:match.my.name,oppTeam:match.opp.name,
+    myScore:match.myScore,oppScore:match.oppScore,clockHalf:match.clockHalf||match.half||1,
+    clockRemainingMs:remaining,clockStarted:!!match.clockStarted,inInterval:!!match.inInterval,
+    nextMyAttack:match.nextMyAttack!==false,myPlayers:match.myPlayers,oppPlayers:match.oppPlayers,
+    myBench:match.myBench,oppBench:match.oppBench,myRot:match.myRot||0,oppRot:match.oppRot||0,
+    ai:match.ai,career:!!match.career,league:!!match.league,event:!!match.event};
+  store.set("savedOfflineMatch",s);
+  return true;
+}
+window.addEventListener("pagehide",()=>{try{saveOfflineMatch()}catch(e){}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)try{saveOfflineMatch()}catch(e){}});
+function confirmDeleteSavedMatch(){
+  const s=savedOfflineMatch();if(!s){offlineMenu();return}
+  showMenu("Apagar partida salva",[
+    {label:"Sim, apagar a partida salva",action:()=>{clearSavedOfflineMatch();speak("Partida salva apagada. Você pode começar uma partida nova.");setTimeout(offlineMenu,800)}},
+    {label:"Não, manter a partida salva",action:offlineMenu},
+  ],"Apagar a partida salva? "+savedMatchLabel(s)+". Sim, apagar a partida salva. Deslize para passar e toque duas vezes para escolher.",offlineMenu);
+}
+function resumeSavedMatch(){
+  const s=savedOfflineMatch();if(!s){offlineMenu();return}
+  showReaderNotice(()=>resumeSavedMatchNow(s),offlineMenu,"partida salva, "+savedMatchLabel(s));
+}
+function resumeSavedMatchNow(s){
+  compIdx=s.compIdx;category=s.category;mode=s.mode;person=s.person||"";
+  soloScenario=!!s.solo;matchDurationIndex=Math.max(0,Math.min(2,s.durationIndex??2));savePrefs();
+  const teams=pool();
+  const myTeam=teams.find(t=>t.name===s.myTeam), oppTeam=teams.find(t=>t.name===s.oppTeam);
+  if(!myTeam||!oppTeam){speak("Não achei os times da partida salva. Comece uma partida nova.");setTimeout(offlineMenu,900);return}
+  narratorSilentCounter=false;
+  match={my:myTeam,opp:oppTeam,myScore:s.myScore,oppScore:s.oppScore,turn:0,half:s.clockHalf||1,
+    phase:"wait",bot:null,solo:!!s.solo,myPlayers:s.myPlayers,oppPlayers:s.oppPlayers,
+    myBench:s.myBench||[],oppBench:s.oppBench||[],myRot:s.myRot||0,oppRot:s.oppRot||0,
+    ai:s.ai||0.52,defenseZone:1,defensePos:4,counter:false,counterActive:false,
+    career:!!s.career,league:!!s.league,event:!!s.event,nextMyAttack:s.nextMyAttack!==false,
+    clockStarted:!!s.clockStarted,clockHalf:s.clockHalf||1,inInterval:!!s.inInterval,
+    intervalAnnounced:(s.clockHalf||1)===2,timeExpired:false,
+    clockRemainingMs:Math.max(1000,s.clockRemainingMs||matchHalfSeconds()*1000)};
+  menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>';
+  $("#pause").onclick=pauseMenu;
+  speak("Partida salva retomada. "+savedMatchLabel(s)+". "+(mode===1&&person?"Você joga como "+person+". ":"")+"Dois dedos pausa.");
+  try{ensureSonsDados()}catch(e){}
+  if(match.inInterval){
+    match.intervalTimer=setTimeout(resumeAfterInterval,1600);
+    setTimeout(()=>{if(match&&!match.paused&&match.phase!=="finished")nextTurn(match.nextMyAttack)},2400);
+  }else if(match.clockStarted){
+    match.clockDeadlineAt=Date.now()+match.clockRemainingMs;
+    scheduleClockTimeout(match.clockRemainingMs);
+    setTimeout(()=>nextTurn(match.nextMyAttack),2200);
+  }else{
+    setTimeout(()=>nextTurn(match.nextMyAttack),2200);
+  }
+}
+/* Campeonato offline de pontos: turno único contra todos os times da
+   categoria na competição escolhida. Você joga os jogos do seu time;
+   os outros jogos da rodada são simulados pelo jogo e a tabela falada
+   mostra posição, pontos, vitórias, empates, derrotas e gols. */
+function leagueState(){const st=store.get("pointsLeague",null);return st&&st.table&&st.rounds?st:null}
+function leagueSave(st){store.set("pointsLeague",st)}
+function leagueSchedule(names){
+  const arr=names.slice();if(arr.length%2)arr.push(null);
+  const n=arr.length,rounds=[];let cur=arr.slice();
+  for(let r=0;r<n-1;r++){
+    const round=[];
+    for(let i=0;i<n/2;i++){const a=cur[i],b=cur[n-1-i];if(a&&b)round.push([a,b])}
+    rounds.push(round);
+    cur=[cur[0],cur[n-1],...cur.slice(1,n-1)];
+  }
+  return rounds;
+}
+function leagueApplyResult(table,a,b,ga,gb){
+  const A=table[a],B=table[b];if(!A||!B)return;
+  A.p++;B.p++;A.gf+=ga;A.ga+=gb;B.gf+=gb;B.ga+=ga;
+  if(ga>gb){A.w++;A.pts+=3;B.l++}else if(ga<gb){B.w++;B.pts+=3;A.l++}
+  else{A.d++;B.d++;A.pts++;B.pts++}
+}
+function leagueSorted(table){
+  return Object.keys(table).sort((x,y)=>{
+    const A=table[x],B=table[y];
+    return B.pts-A.pts||B.w-A.w||(B.gf-B.ga)-(A.gf-A.ga)||B.gf-A.gf||x.localeCompare(y);
+  });
+}
+function leagueTableText(st){
+  return leagueSorted(st.table).map((name,i)=>{
+    const t=st.table[name];
+    return (i+1)+"º "+name+(name===st.teamName?", seu time":"")+": "+t.pts+(t.pts===1?" ponto":" pontos")+
+      ", "+t.w+(t.w===1?" vitória":" vitórias")+", "+t.d+(t.d===1?" empate":" empates")+", "+t.l+(t.l===1?" derrota":" derrotas")+
+      ", "+t.gf+" gols feitos e "+t.ga+" sofridos, em "+t.p+(t.p===1?" jogo":" jogos");
+  }).join(". ")+".";
+}
+function leagueSimScore(st,a,b){
+  const diff=((st.strengths[a]||80)-(st.strengths[b]||80))/12;
+  const goals=(d)=>Math.max(0,Math.min(9,Math.round(2.6+d+(Math.random()*4.4-2.2))));
+  return [goals(diff),goals(-diff)];
+}
+function leagueUserFixture(st){
+  if(st.roundIdx>=st.rounds.length)return null;
+  return st.rounds[st.roundIdx].find(([a,b])=>a===st.teamName||b===st.teamName)||null;
+}
+function leagueSimulateRound(st,exceptUser){
+  const round=st.rounds[st.roundIdx]||[];
+  for(const [a,b] of round){
+    if(exceptUser&&(a===st.teamName||b===st.teamName))continue;
+    const [ga,gb]=leagueSimScore(st,a,b);
+    leagueApplyResult(st.table,a,b,ga,gb);
+  }
+}
+function leagueAdvanceByes(st){
+  while(!st.finished&&st.roundIdx<st.rounds.length&&!leagueUserFixture(st)){
+    leagueSimulateRound(st,false);st.roundIdx++;
+  }
+  if(st.roundIdx>=st.rounds.length&&!st.finished){
+    st.finished=true;st.champion=leagueSorted(st.table)[0];
+  }
+}
+function leagueMenu(){
+  const st=leagueState();
+  if(st){leagueHub();return}
+  showMenu("Campeonato offline de pontos",[
+    {label:"Começar um campeonato de pontos",detail:"Escolha a competição, a categoria pelo time e a pessoa. Turno único contra todos os times, tabela falada.",action:leagueChooseComp},
+    {label:"Voltar para Jogar offline",action:offlineMenu},
+  ],"Campeonato offline de pontos. Pontos corridos, tabela falada, progresso salvo neste aparelho. Começar um campeonato de pontos.",offlineMenu);
+}
+function leagueChooseComp(){
+  showMenu("Campeonato: competição",DATA.map((c,i)=>({label:c.name,
+    detail:(c.masc.length+c.fem.length)+" times masculinos e femininos no elenco do jogo.",
+    action:()=>{compIdx=i;savePrefs();leagueChooseTeam()}})).concat([{label:"Voltar",action:leagueMenu}]),
+  "Escolha a competição do campeonato de pontos.",leagueMenu);
+}
+function leagueChooseTeam(){
+  const choices=DATA[compIdx].masc.map(t=>({team:t,cat:"Masculino",label:t.name+", masculino"}))
+    .concat(DATA[compIdx].fem.map(t=>({team:t,cat:"Feminino",label:t.name+", feminino"})));
+  showMenu("Campeonato: seu time",choices.map(c=>({label:c.label,detail:"Técnico "+c.team.coach+".",
+    action:()=>{category=c.cat;savePrefs();
+      if(c.team.players.length)choosePerson(c.team,()=>leagueStart(c.team),leagueChooseTeam);
+      else leagueStart(c.team);
+    }})).concat([{label:"Voltar",action:leagueChooseComp}]),
+  "Escolha seu time em "+DATA[compIdx].name+". A categoria vem junto do time: masculino ou feminino.",leagueChooseComp);
+}
+function leagueStart(team){
+  const teams=pool();
+  if(teams.length<2){speak("Esta competição não tem times suficientes para campeonato de pontos. Escolha outra competição.");setTimeout(leagueChooseComp,900);return}
+  const table={},strengths={};
+  for(const t of teams){table[t.name]={p:0,w:0,d:0,l:0,gf:0,ga:0,pts:0};strengths[t.name]=t.strength||80}
+  const st={compIdx,compName:DATA[compIdx].name,category,teamName:team.name,
+    mode,person:mode===1?person:"",rounds:leagueSchedule(teams.map(t=>t.name)),
+    roundIdx:0,table,strengths,finished:false,champion:""};
+  leagueAdvanceByes(st);leagueSave(st);
+  speak("Campeonato de pontos criado! "+st.compName+", categoria "+category.toLowerCase()+", "+teams.length+" times. Você joga com o "+team.name+
+    (mode===1&&person?", como "+person:"")+". São "+st.rounds.length+" rodadas, um jogo contra cada time. Vitória vale três pontos, empate um. A tabela é falada aqui no campeonato.");
+  setTimeout(leagueHub,1400);
+}
+function leagueHub(){
+  const st=leagueState();if(!st){leagueMenu();return}
+  compIdx=st.compIdx;category=st.category;mode=st.mode;person=st.person||"";savePrefs();
+  leagueAdvanceByes(st);leagueSave(st);
+  const fixture=leagueUserFixture(st);
+  const oppName=fixture?(fixture[0]===st.teamName?fixture[1]:fixture[0]):"";
+  const pos=leagueSorted(st.table).indexOf(st.teamName)+1;
+  const mine=st.table[st.teamName];
+  const opts=[];
+  if(!st.finished&&fixture)opts.push({label:"Jogar a próxima rodada: "+st.teamName+" contra "+oppName,
+    detail:"Rodada "+(st.roundIdx+1)+" de "+st.rounds.length+". Partida offline valendo pelo campeonato.",
+    action:leaguePlayNext});
+  opts.push({label:"Ouvir a tabela do campeonato",detail:leagueTableText(st),
+    action:()=>{speak("Tabela do "+st.compName+". "+leagueTableText(st));setTimeout(leagueHub,1200)}});
+  opts.push({label:"Tempo da partida: "+matchDurationLabel()+". Toque para mudar",
+    detail:"Cinco, oito ou doze minutos de cada tempo.",
+    action:()=>{matchDurationIndex=(matchDurationIndex+1)%matchDurationLabels.length;savePrefs();speak("Tempo da partida: "+matchDurationLabel()+".");setTimeout(leagueHub,800)}});
+  if(st.finished)opts.push({label:"Começar um campeonato novo",action:()=>{leagueSave(null);leagueChooseComp()}});
+  opts.push({label:"Apagar o campeonato salvo",action:()=>{
+    showMenu("Apagar campeonato",[
+      {label:"Sim, apagar o campeonato salvo",action:()=>{leagueSave(null);speak("Campeonato apagado.");setTimeout(offlineMenu,800)}},
+      {label:"Não, manter o campeonato",action:leagueHub},
+    ],"Apagar o campeonato de pontos salvo? Sim, apagar o campeonato salvo. Deslize para passar e toque duas vezes para escolher.",leagueHub);
+  }});
+  opts.push({label:"Voltar para Jogar offline",action:offlineMenu});
+  const head=st.finished
+    ?(st.champion===st.teamName?"Campeão! O "+st.teamName+" levantou o troféu do campeonato de pontos! Imagem: troféu dourado com uma bola de goalball azul no meio."
+      :"Campeonato encerrado. Campeão: "+st.champion+". Seu time, "+st.teamName+", terminou em "+pos+"º lugar.")
+    :"Campeonato de pontos, "+st.compName+". Seu time: "+st.teamName+", "+pos+"º lugar, "+mine.pts+" pontos. Rodada "+(st.roundIdx+1)+" de "+st.rounds.length+
+      (fixture?". Próximo jogo contra "+oppName+".":".");
+  showMenu("Campeonato de pontos",opts,head+" Deslize para passar e toque duas vezes para escolher.",offlineMenu);
+}
+function leaguePlayNext(){
+  const st=leagueState();if(!st)return;
+  compIdx=st.compIdx;category=st.category;mode=st.mode;person=st.person||"";savePrefs();
+  leagueAdvanceByes(st);
+  const fixture=leagueUserFixture(st);
+  if(st.finished||!fixture){leagueSave(st);leagueHub();return}
+  const oppName=fixture[0]===st.teamName?fixture[1]:fixture[0];
+  const myTeam=pool().find(t=>t.name===st.teamName);
+  const oppTeam=pool().find(t=>t.name===oppName);
+  if(!myTeam||!oppTeam){speak("Não achei os times do campeonato. Comece um campeonato novo.");setTimeout(leagueMenu,900);return}
+  soloScenario=false;
+  pendingOpponent=oppTeam;pendingLeagueMatch=true;
+  speak("Rodada "+(st.roundIdx+1)+" do campeonato de pontos: "+st.teamName+" contra "+oppName+".");
+  setTimeout(()=>startOffline(myTeam),1000);
+}
+function leagueOnFinish(m){
+  const st=leagueState();if(!st||st.finished)return null;
+  leagueAdvanceByes(st);
+  const fixture=leagueUserFixture(st);
+  if(!fixture){leagueSave(st);return{label:"Ver o campeonato de pontos",action:leagueHub}}
+  const home=fixture[0],away=fixture[1];
+  if(home===st.teamName)leagueApplyResult(st.table,home,away,m.myScore,m.oppScore);
+  else leagueApplyResult(st.table,home,away,m.oppScore,m.myScore);
+  leagueSimulateRound(st,true);
+  st.roundIdx++;
+  leagueAdvanceByes(st);
+  leagueSave(st);
+  const pos=leagueSorted(st.table).indexOf(st.teamName)+1;
+  let msg;
+  if(st.finished){
+    msg=st.champion===st.teamName
+      ?"Campeão! O "+st.teamName+" levantou o troféu do campeonato de pontos! Imagem: troféu dourado com uma bola de goalball azul no meio."
+      :"Campeonato encerrado. Campeão: "+st.champion+". Seu time terminou em "+pos+"º lugar, com "+st.table[st.teamName].pts+" pontos.";
+    if(st.champion===st.teamName)setTimeout(()=>{try{playClean(cleanSounds.festa,.9*crowdVolumeFactor(),1,"torcida")}catch(e){}},2600);
+  }else{
+    const next=leagueUserFixture(st);
+    const nextOpp=next?(next[0]===st.teamName?next[1]:next[0]):"";
+    msg="Rodada encerrada. Seu time está em "+pos+"º lugar, com "+st.table[st.teamName].pts+" pontos."+(nextOpp?" Próximo jogo contra "+nextOpp+".":"");
+  }
+  setTimeout(()=>speak(msg,false),2000);
+  return{label:st.finished?"Ver o fim do campeonato de pontos":"Continuar o campeonato de pontos",action:leagueHub};
+}
+
 /* Fim de partida: desafio + carreira */
 function finishHooks(m){const id=todayChallenge().id;
   if(id==="vencer"&&m.myScore>m.oppScore)challengeAdd(1);
   if(id==="sem-sofrer"&&m.myScore>m.oppScore&&m.oppScore===0)challengeAdd(1);
+  if(m.league)return leagueOnFinish(m);
   if(m.career)return careerOnFinish(m);
   if(m.event)return{label:"Voltar ao Evento ao vivo",action:liveEventMenu};
   return null}
