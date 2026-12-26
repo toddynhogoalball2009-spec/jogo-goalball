@@ -646,7 +646,8 @@ function showMenu(title,options,prompt,back){
   // junto e a próxima opção parecia não existir. Focar a primeira opção da
   // tela nova deixa o próximo passo alcançável deslizando/toque duplo.
   try{const first=optsEl.querySelector("button.opt");if(first)first.focus({preventScroll:true})}catch(e){}
-  speak(prompt||(title+". "+options[0].label+". Deslize para passar as opções e toque duas vezes para escolher."));
+  lastMenuPrompt=prompt||(title+". "+options[0].label+". Deslize para passar as opções e toque duas vezes para escolher.");
+  speak(lastMenuPrompt);
   if(typeof checkSiteUpdate==="function")setTimeout(checkSiteUpdate,400);
 }
 function renderOpts(){
@@ -851,6 +852,7 @@ function mainMenu(){
     {label:"Configurações",detail:"Vibração, volumes e velocidade da voz.",action:settingsMenu},
     {label:"Trocar jogador atual",detail:"Jogador atual: "+profile+".",action:editProfile},
   ];
+  if(voiceMenuEnabled)mainOpts.unshift(voiceMenuOption());
   if(updateAvailable)mainOpts.unshift(updateMenuOption());
   showMenu("Menu principal",mainOpts,"Menu principal. "+(updateAvailable?"Tem atualização nova do jogo. A primeira opção é Atualizar o jogo agora. ":"")+"Jogar online. Deslize para passar pelas opções e toque duas vezes para escolher.");
   setTimeout(checkSiteUpdate,800);
@@ -860,7 +862,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.26-8";
+const SITE_VERSION="2026.12.26-9";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -913,6 +915,116 @@ function offlineMenu(){
   opts.push({label:"Voltar ao menu principal",action:mainMenu});
   showMenu("Jogar offline",opts,"Jogar offline. Campeonato de pontos, partida, carreira ou modo técnico, sem internet.",mainMenu);
 }
+
+/* Falar com o jogo nos menus (escolha de Kauã 26/12/2026): tecnologia
+   de voz nos menus, DESATIVADO por padrão. A pessoa ativa nas
+   Configurações; desativado, menus seguem no deslizar normal.
+   Reconhecimento de voz do aparelho/navegador (Web Speech API), em
+   português. Microfone só quando a pessoa usar; nada é gravado nem
+   mandado para servidor nosso. Na partida nada muda. */
+let voiceMenuEnabled=store.get("voiceMenuEnabled",false);
+let voiceRec=null, voiceListening=false, lastMenuPrompt="";
+function voiceMenuOption(){
+  return {label:"Falar com o jogo",detail:"Fale o que quer: jogar online, criar mesa, meus amigos, configurações. O jogo entende e abre.",action:listenVoiceCommand};
+}
+function normVoice(t){return (t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim()}
+function voiceCommands(){
+  const online=()=>fb&&fb.uid&&fb.token;
+  return [
+    {name:"jogar online",keys:["jogar online","quero jogar online","abrir online","online"],run:()=>enterOnline()},
+    {name:"jogar offline",keys:["jogar offline","quero jogar offline","offline","jogar sem internet"],run:()=>offlineMenu()},
+    {name:"criar mesa",keys:["criar mesa","cria mesa","nova mesa","abrir mesa"],run:()=>online()?chooseOnlineCategory("create"):enterOnline()},
+    {name:"entrar numa mesa",keys:["entrar numa mesa","entrar em uma mesa","entrar na mesa","ver mesas","mesas abertas"],run:()=>online()?fetchTables():enterOnline()},
+    {name:"meus amigos",keys:["meus amigos","amigos","abrir amigos"],run:()=>online()?fetchFriends():enterOnline()},
+    {name:"quem está conectado",keys:["quem esta conectado","jogadores conectados","conectados","quem ta online","quem esta online"],run:()=>online()?fetchPlayers():enterOnline()},
+    {name:"meu ranking",keys:["meu ranking","ranking","ver ranking","ranking dos jogadores"],run:()=>online()?fetchRanking():enterOnline()},
+    {name:"configurações",keys:["configuracoes","abrir configuracoes","ajustes"],run:()=>settingsMenu()},
+    {name:"desafio do dia",keys:["desafio do dia","desafio"],run:()=>dailyChallengeMenu()},
+    {name:"evento ao vivo",keys:["evento ao vivo","evento","transmissao","live"],run:()=>liveEventMenu()},
+    {name:"voltar",keys:["voltar","volta","menu principal"],run:()=>{const b=currentBack;if(b&&menu&&menu.title!=="Menu principal")b();else mainMenu()}},
+    {name:"repetir",keys:["repetir","repete","ouvir de novo","fala de novo"],run:()=>{speak(lastMenuPrompt||statusEl.textContent||"Menu principal.")}},
+  ];
+}
+function matchVoiceCommand(text){
+  const t=normVoice(text); if(!t)return {kind:"none"};
+  const cmds=voiceCommands();
+  const exact=cmds.filter(c=>c.keys.some(k=>t===k||t.includes(k)));
+  if(exact.length===1)return {kind:"one",cmd:exact[0]};
+  if(exact.length>1)return {kind:"many",cmds:exact};
+  // parcial/ambíguo: palavra-chave solta, ex. "mesa"
+  const words=t.split(" ");
+  const partial=cmds.filter(c=>c.keys.some(k=>k.split(" ").some(w=>w.length>3&&words.includes(w))));
+  if(partial.length===1)return {kind:"confirm",cmd:partial[0]};
+  if(partial.length>1)return {kind:"many",cmds:partial};
+  return {kind:"none"};
+}
+function runVoiceCommand(cmd){
+  speak("Abrindo "+cmd.name+".");
+  setTimeout(()=>{try{cmd.run()}catch(e){speak("Não deu para abrir "+cmd.name+". Continue deslizando, sem problema.");setTimeout(mainMenu,900)}},500);
+}
+function confirmVoiceCommand(cmd,candidates){
+  if(candidates&&candidates.length>1){
+    showMenu("Você quis dizer o quê?",
+      candidates.map(c=>({label:c.name,action:()=>runVoiceCommand(c)}))
+        .concat([{label:"Falar de novo",action:()=>listenVoiceCommand()},{label:"Voltar ao menu principal",action:mainMenu}]),
+      "Você quis dizer "+candidates.map(c=>c.name).join(" ou ")+"? Deslize e toque duas vezes na certa.",mainMenu);
+    return;
+  }
+  showMenu("Confirmar comando",[
+    {label:"Sim, "+cmd.name,action:()=>runVoiceCommand(cmd)},
+    {label:"Não, falar de novo",action:()=>listenVoiceCommand()},
+    {label:"Voltar ao menu principal",action:mainMenu},
+  ],"Você quis dizer "+cmd.name+"? Toque em sim ou não, ou fale sim ou não.",mainMenu);
+  listenVoiceYesNo(cmd);
+}
+function listenVoiceYesNo(cmd){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR)return;
+  try{
+    const rec=new SR(); rec.lang="pt-BR"; rec.interimResults=false; rec.maxAlternatives=1;
+    rec.onresult=e=>{
+      const t=normVoice(e.results[0][0].transcript);
+      if(/\bsim\b/.test(t))runVoiceCommand(cmd);
+      else if(/\bnao\b/.test(t))listenVoiceCommand();
+    };
+    rec.onerror=()=>{}; rec.start();
+  }catch(e){}
+}
+function listenVoiceCommand(){
+  if(match||onlineMatch){speak("Na partida o comando de voz fica desligado, para não cobrir a bola nem o árbitro.");return}
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){
+    speak("Este aparelho não tem reconhecimento de voz no navegador. Sem problema: continue deslizando pelas opções, do jeito normal.");
+    return;
+  }
+  if(voiceListening)return;
+  try{
+    voiceRec=new SR();
+    voiceRec.lang="pt-BR"; voiceRec.interimResults=false; voiceRec.maxAlternatives=3;
+    voiceListening=true;
+    speak("Pode falar. Por exemplo: criar mesa, jogar online, meus amigos ou configurações.");
+    voiceRec.onresult=e=>{
+      voiceListening=false;
+      const alts=[]; for(let i=0;i<e.results[0].length;i++)alts.push(e.results[0][i].transcript);
+      let best={kind:"none"};
+      for(const a of alts){const m=matchVoiceCommand(a); if(m.kind==="one"){best=m;break} if(best.kind==="none"&&m.kind!=="none")best=m}
+      if(best.kind==="one")runVoiceCommand(best.cmd);
+      else if(best.kind==="confirm")confirmVoiceCommand(best.cmd);
+      else if(best.kind==="many")confirmVoiceCommand(best.cmds[0],best.cmds);
+      else speak("Não entendi. Fale de novo tocando em Falar com o jogo, ou continue deslizando, sem problema.");
+    };
+    voiceRec.onerror=e=>{
+      voiceListening=false;
+      if(e&&e.error==="not-allowed")speak("O microfone não foi liberado. Sem problema: continue deslizando pelas opções, do jeito normal.");
+      else speak("Não consegui ouvir agora. Continue deslizando, sem problema.");
+    };
+    voiceRec.onend=()=>{voiceListening=false};
+    voiceRec.start();
+  }catch(e){
+    voiceListening=false;
+    speak("Não consegui ligar o microfone agora. Continue deslizando, sem problema.");
+  }
+}
 function volumeOption(label,get,set,preview){
   return {label:label+": "+get()+" por cento. Toque para mudar",detail:"Cada toque diminui vinte e cinco por cento e toca uma prévia. Depois de zero, volta para cem por cento.",action:()=>{set(nextVolumePercent(get()));savePrefs();speak(label+": "+get()+" por cento.");setTimeout(preview,1100);setTimeout(settingsMenu,700)}};
 }
@@ -928,6 +1040,7 @@ function settingsMenu(){
     {label:"Clima de som por competição "+(climateEnabled?"ligado":"desligado"),detail:"Cada competição com seu ambiente de ginásio e torcida, usando os sons limpos de quadra.",action:()=>{climateEnabled=!climateEnabled;store.set("climateEnabled",climateEnabled);speak("Clima de som por competição "+(climateEnabled?"ligado. "+climateName(): "desligado."));if(climateEnabled)setTimeout(()=>climatePreview(),1200);setTimeout(settingsMenu,900)}},
     {label:"Apresentação dos times com torcida "+(entranceEnabled?"ligada":"desligada"),detail:"Antes da partida, o narrador apresenta os times e os titulares com a torcida gritando. Toque na tela pula.",action:()=>{entranceEnabled=!entranceEnabled;store.set("entranceEnabled",entranceEnabled);speak("Apresentação dos times com torcida "+(entranceEnabled?"ligada":"desligada")+".");if(entranceEnabled)noise(1.2,.3*crowdVolumeFactor());setTimeout(settingsMenu,700)}},
     {label:"Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas"),detail:"Na pausa e no intervalo, o técnico de IA lê o placar, o tempo e os lados dos lances e dá uma dica curta. Na pausa, a opção Ouvir dica do técnico de IA funciona mesmo com as dicas automáticas desligadas.",action:()=>{aiCoachEnabled=!aiCoachEnabled;store.set("aiCoachEnabled",aiCoachEnabled);speak("Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas")+".");setTimeout(settingsMenu,700)}},
+    {label:"Falar com o jogo nos menus: "+(voiceMenuEnabled?"ativado":"desativado"),detail:"Desativado, os menus seguem no deslizar normal. Ativado, aparece a opção Falar com o jogo no menu principal e no menu do online: você fala o que quer, tipo criar mesa, e o jogo abre. O microfone só é pedido quando você usar, e nada é gravado nem mandado para servidor nosso.",action:()=>{voiceMenuEnabled=!voiceMenuEnabled;store.set("voiceMenuEnabled",voiceMenuEnabled);speak("Falar com o jogo nos menus "+(voiceMenuEnabled?"ativado. No menu principal, escolha Falar com o jogo e fale o que quer.":"desativado. Os menus seguem no deslizar normal."));setTimeout(settingsMenu,900)}},
     {label:"Tutorial: como jogar",detail:"Ouvir de novo como deslizar, arremessar, defender, pausar e jogar online.",action:()=>tutorialMenu(0,settingsMenu)},
     {label:"Sobre o jogo",detail:"Quem criou o jogo e créditos.",action:aboutMenu},
     {label:"Voltar ao menu principal",action:mainMenu},
@@ -1997,6 +2110,7 @@ function onlineMenu(){
   opts.push({label:chatLabel("sala principal"),action:()=>openTextChat("lobby")});
   if(savedOnline)opts.push({label:"Apagar partida online salva",detail:"Apaga o placar e o tempo guardados da partida online.",action:confirmDeleteSavedOnlineMatch});
   opts.push({label:"Sair do online",action:leaveOnline});
+  if(voiceMenuEnabled)opts.unshift(voiceMenuOption());
   showMenu("Menu do online",opts,"Menu do online, conta "+spokenPerson(displayName(),fb.user)+". "+(savedOnline?"Tem partida online salva: "+savedOnlineLabel(savedOnline)+". A primeira opção continua essa partida. ":"Criar mesa. ")+"Deslize para passar e toque duas vezes para escolher.",mainMenu);
 }
 async function toggleOnlineHistory(){
