@@ -419,6 +419,7 @@ function speak(text,interrupt=true,volume=1,hooks=null){
   // Fala direto, como antes: sem esperar toque e sem cancelar nada.
   if(interrupt){speechGen++;speechQueue=[];abandonStuckSpeech(true)}
   const chunks=speechChunks(text);
+  if(!interrupt&&speechQueue.length>6)speechQueue=speechQueue.slice(-6); // sem pilha de anúncio velho cobrindo o lance
   chunks.forEach((c,i)=>speechQueue.push({text:c,volume,hooks,last:i===chunks.length-1}));
   pumpSpeech();
 }
@@ -554,7 +555,7 @@ function playBallClip(zone,force){
   if(ballPan)try{ballPan.pan.value=panOf(zone)}catch(e){}
   const a=ballPool[ballPoolIdx++%ballPool.length];
   a.volume=Math.max(0,Math.min(1,(force===2?1:force===0?.85:.95)*ballVolumeFactor()));
-  try{a.playbackRate=force===2?1.15:force===0?.92:1}catch(e){}
+  try{a.playbackRate=1}catch(e){} /* ritmo normal sempre: forte/devagar muda só o volume, nunca a velocidade da bola */
   try{a.pause();a.currentTime=0}catch(e){}
   const pr=a.play();
   if(pr&&pr.catch)pr.catch(()=>setTimeout(()=>{try{a.play()}catch(e){}},200));
@@ -590,8 +591,10 @@ function defenseCue(zone,force=1,type=1){ /* bola vindo, no lado certo */
   ballSound(zone,force,type);
   buzz(zone===1?[60,40,60]:90);
 }
-let lastDefenseRealAt=0;
+let lastDefenseRealAt=0,lastDefenseThudAt=0,lastDefenseThudZone=-1;
 function defenseThud(zone){ /* barulho do corpo parando a bola, um som só */
+  if(zone===lastDefenseThudZone&&Date.now()-lastDefenseThudAt<2500)return; // mesmo lance: toque e resultado não dobram o som
+  lastDefenseThudAt=Date.now();lastDefenseThudZone=zone;
   const pan=panOf(zone);
   stopCleanAudios(["defesa","bola","ambiente"]);
   const synth=()=>{noise(.38,.55*ballVolumeFactor(),pan);tone(92,.38,pan,.65*ballVolumeFactor(),"sine")};
@@ -857,7 +860,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.26-4";
+const SITE_VERSION="2026.12.26-5";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -924,6 +927,7 @@ function settingsMenu(){
     {label:"Velocidade da voz: "+voiceRates[voiceRateIndex].label+". Toque para mudar",detail:"Cada toque passa para a próxima velocidade: lenta, normal, rápida e muito rápida.",action:()=>{voiceRateIndex=(voiceRateIndex+1)%voiceRates.length;savePrefs();speak("Velocidade da voz: "+voiceRates[voiceRateIndex].label+".");setTimeout(settingsMenu,900)}},
     {label:"Clima de som por competição "+(climateEnabled?"ligado":"desligado"),detail:"Cada competição com seu ambiente de ginásio e torcida, usando os sons limpos de quadra.",action:()=>{climateEnabled=!climateEnabled;store.set("climateEnabled",climateEnabled);speak("Clima de som por competição "+(climateEnabled?"ligado. "+climateName(): "desligado."));if(climateEnabled)setTimeout(()=>climatePreview(),1200);setTimeout(settingsMenu,900)}},
     {label:"Apresentação dos times com torcida "+(entranceEnabled?"ligada":"desligada"),detail:"Antes da partida, o narrador apresenta os times e os titulares com a torcida gritando. Toque na tela pula.",action:()=>{entranceEnabled=!entranceEnabled;store.set("entranceEnabled",entranceEnabled);speak("Apresentação dos times com torcida "+(entranceEnabled?"ligada":"desligada")+".");if(entranceEnabled)noise(1.2,.3*crowdVolumeFactor());setTimeout(settingsMenu,700)}},
+    {label:"Tutorial: como jogar",detail:"Ouvir de novo como deslizar, arremessar, defender, pausar e jogar online.",action:()=>tutorialMenu(0,settingsMenu)},
     {label:"Sobre o jogo",detail:"Quem criou o jogo e créditos.",action:aboutMenu},
     {label:"Voltar ao menu principal",action:mainMenu},
   ],"Configurações. Vibração, volumes e velocidade da voz.");
@@ -1104,9 +1108,46 @@ function musicMenu(){
 
 function aboutMenu(){
   showMenu("Sobre o jogo",[
+    {label:"Tutorial: como jogar",detail:"Ouvir de novo como deslizar, arremessar, defender, pausar e jogar online.",action:()=>tutorialMenu(0,aboutMenu)},
     {label:"Voltar às configurações",detail:aboutGameText,action:settingsMenu},
-  ],aboutGameText+" Toque duas vezes para voltar às configurações.");
+  ],aboutGameText+" Deslize para ouvir o tutorial ou voltar às configurações, e toque duas vezes para escolher.");
 }
+/* Tutorial falado para quem entra pela primeira vez (escolha de Kauã
+   26/12/2026: jogo redondo, sem travar). Nos menus quem fala é o
+   TalkBack/VoiceOver, então cada passo é uma tela de menu com o texto
+   curto no aviso e nas opções. Pular é fácil e quem já joga nunca fica
+   preso nele: só aparece sozinho se não houver nada salvo no aparelho. */
+const tutorialSteps=[
+ "Bem-vindo ao Jogo de Goalball, versão dois mil e vinte e sete. Este tutorial é rapidinho e dá para pular quando quiser. Nos menus, deslize para passar pelas opções ouvindo cada uma, e toque duas vezes para escolher.",
+ "Nos menus, quem fala é o leitor de tela do seu celular, o TalkBack ou o VoiceOver, do jeito normal. Só na hora da partida o jogo avisa para suspender o leitor de tela. Aí o narrador do jogo assume e fala tudo: placar, quem arremessa e para onde a bola vai. Quando a partida acaba, o jogo avisa para reativar o leitor de tela e voltar aos menus.",
+ "Para arremessar, espere o árbitro falar Quiet please, apitar e falar Play. A torcida cala antes do arremesso. Deslize o dedo para a esquerda ou para a direita para bola lisa, que rola no chão. Toque no lado para bola quicada, que bate quicando. O barulho das duas é bem diferente.",
+ "Para defender, ouça de que lado a bola vem, com fone fica melhor: esquerda, centro ou direita. Toque naquele lado da tela para defender. A defesa é do mesmo jeito para bola lisa e para bola quicada. Você tem alguns segundos, sem pressa.",
+ "Durante a partida, toque com dois dedos para pausar. Na pausa dá para continuar, ouvir o placar, salvar a partida online para continuar depois e voltar aos menus. Toque com três dedos para entrar ou sair da voz ao vivo no online.",
+ "No Jogar online, você cria sua conta com nome de usuário e senha. Dá para criar uma mesa aberta ou privada, entrar numa mesa que já existe, convidar amigos e adicionar bot na sua mesa. Em Meus amigos, o jogo avisa quando um amigo entra no online e fala as mensagens privadas que chegarem.",
+ "No Jogar offline não precisa de internet: partida nas competições, campeonato de pontos, modo carreira e modo técnico. Empatou, tem prorrogação de gol de ouro de seis minutos e, se não sair gol, decisão por penalidades. Pronto: bom jogo! Este tutorial fica guardado nas Configurações, em Tutorial: como jogar."
+];
+function tutorialDoneMark(){store.set("tutorialDone",true)}
+function tutorialMenu(step=0,back){
+  step=Math.max(0,Math.min(tutorialSteps.length-1,step));
+  const last=step===tutorialSteps.length-1;
+  const opts=[];
+  opts.push({label:last?"Terminar o tutorial e ir ao menu principal":"Ouvir o próximo passo do tutorial",
+    detail:"Passo "+(step+1)+" de "+tutorialSteps.length+".",
+    action:()=>{if(last){tutorialDoneMark();mainMenu()}else tutorialMenu(step+1,back)}});
+  opts.push({label:"Ouvir este passo de novo",action:()=>tutorialMenu(step,back)});
+  if(step>0)opts.push({label:"Voltar ao passo anterior",action:()=>tutorialMenu(step-1,back)});
+  if(!last)opts.push({label:"Pular o tutorial e ir ao menu principal",detail:"Ele fica guardado nas Configurações.",action:()=>{tutorialDoneMark();mainMenu()}});
+  showMenu("Tutorial: como jogar, passo "+(step+1)+" de "+tutorialSteps.length,opts,
+    "Tutorial, passo "+(step+1)+" de "+tutorialSteps.length+". "+tutorialSteps[step]+" Deslize para passar pelas opções e toque duas vezes para escolher.",
+    back||mainMenu);
+}
+function bootGame(){
+  if(store.get("tutorialDone",false)){mainMenu();return}
+  const jaJoga=store.get("profile",null)||store.get("person","")||store.get("online",null)||store.get("pointsLeague",null)||store.get("career",null);
+  if(jaJoga){tutorialDoneMark();mainMenu();return} // quem já joga não fica preso no tutorial
+  tutorialMenu(0,mainMenu);
+}
+
 function chooseMode(){
   showMenu("Modo",[
     {label:"Jogar com meu nome de usuário",action:()=>{mode=0;savePrefs();speak("Você joga com seu nome, "+profile+".");setTimeout(mainMenu,700)}},
@@ -1446,7 +1487,7 @@ function matchAttack(zone,force,type=1){
   if(!match||match.phase!=="attack")return;
   match.phase="wait";
   ballSound(zone,force,type);
-  setTimeout(()=>speak("Arremessou "+throwTypes[type]+" para a "+sides[zone]+".",false),900);
+  setTimeout(()=>speak("Arremessou "+throwTypes[type]+" para a "+sides[zone]+".",false),1500);
   setTimeout(()=>resolveShot(true,zone,force,aiDefendZone(zone)),force===2?2050:force===0?2350:2200);
 }
 function aiDefendZone(zone){
@@ -1483,7 +1524,7 @@ function matchDefend(zone){
   const wasCounterDef=!!match.counterActive;
   if(zone===match.defenseZone&&!wasCounterDef)silenceNarratorForCounter(); // defendeu lance normal: contra-ataque vem aí, narrador cala já
   if(!wasCounterDef)defenseThud(zone); // no contra-ataque, só a bola
-  setTimeout(()=>speak("Você defendeu na "+sides[zone]+".",false),500);
+  setTimeout(()=>speak("Você defendeu na "+sides[zone]+".",false),1200);
   setTimeout(()=>resolveShot(false,match.defenseZone,match.oppForce,zone),2100);
 }
 function resolveShot(mine,zone,force,defZone){
@@ -3587,7 +3628,7 @@ function onlineTouch(x,dx,dy,adx,ady){
     onlineMatch.phase="wait";ballSound(zone,force,type);
     if(onlineMatch.host)hostAttackFromSeat(onlineMatch.table.attackerSeat??onlineMatch.seat,zone,force,type,false);
     else{sendOnlineAction("attack",zone,force,type);
-      setTimeout(()=>speak("Você arremessou para a "+sides[zone]+". Esperando a defesa.",false),900);}
+      setTimeout(()=>speak("Você arremessou para a "+sides[zone]+". Esperando a defesa.",false),1500);}
   }else if(onlineMatch.phase==="referee"){
     buzz(40);statusEl.textContent="Espera o play do árbitro para arremessar.";return;
   }else if(onlineMatch.phase==="defend"){
@@ -3595,7 +3636,7 @@ function onlineTouch(x,dx,dy,adx,ady){
     if(zone===onlineMatch.defenseZone&&!onlineMatch.counterActive)silenceNarratorForCounter(); // defendeu lance normal: contra-ataque, narrador cala
     if(!onlineMatch.counterActive)defenseThud(zone); // contra-ataque: só a bola
     if(onlineMatch.host)hostResolve(zone);
-    else{sendOnlineAction("defend",zone,1,1);setTimeout(()=>speak("Você defendeu na "+sides[zone]+".",false),500)}
+    else{sendOnlineAction("defend",zone,1,1);setTimeout(()=>speak("Você defendeu na "+sides[zone]+".",false),1200)}
   }else speak("Esperando o lance. Toque com dois dedos para pausar e voltar aos menus. Toque com três dedos para entrar na voz ao vivo ou silenciar o microfone.");
 }
 function hostPlayerAction(uid,a){
@@ -4497,7 +4538,7 @@ function liveEventChooseTeam(){
    declarações, para nunca dar ReferenceError de variável let/const
    ainda não inicializada. O primeiro toque no menu destrava o som
    (unlockAudio em todo toque). */
-mainMenu();
+bootGame();
 </script>
 <footer style="font-size:12px;opacity:.75;text-align:center;padding:8px">Bola, gol, torcida e árbitro</footer></body>
 </html>
