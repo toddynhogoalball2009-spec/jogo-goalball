@@ -1219,7 +1219,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.26-18";
+const SITE_VERSION="2026.12.26-19";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -1426,6 +1426,73 @@ function confirmVoiceBot(d){
   ],summary+". Confirmar? Fale sim ou não, ou toque.",waitMenu);
   listenVoiceYesNoGeneric(()=>{pendingBotCount=d.count;addBotsToTable(d.cat,d.theme,d.names,d.level)},waitMenu);
 }
+
+/* Arrumar a mesa toda por voz (Kauã 26/12/2026): categoria,
+   aberta/privada, tempo, um ou três titulares, tirar bot, começar
+   partida e sair da mesa, confirmando antes. */
+function parseVoiceTableAction(text){
+  const t=normVoice(text);
+  if(/^(comecar|iniciar|comeca) (a )?partida/.test(t)||t==="comecar")return {kind:"start",label:"Começar a partida"};
+  if(/^(sair|cancelar|fechar) (da |a )?mesa/.test(t))return {kind:"leave",label:"Sair da mesa"};
+  if(/(tirar|remover|tirar o|remover o) bot/.test(t))return {kind:"removeBot",label:"Tirar um bot da mesa"};
+  if(/categoria (masculina|masculino)/.test(t)||t==="mesa masculina")return {kind:"category",value:"Masculino",label:"Categoria masculina"};
+  if(/categoria (feminina|feminino)/.test(t)||t==="mesa feminina")return {kind:"category",value:"Feminino",label:"Categoria feminina"};
+  if(/mesa (privada|fechada)|deixar (a mesa )?privada|fechar a mesa para convidados/.test(t))return {kind:"private",value:true,label:"Deixar a mesa privada, só convidados"};
+  if(/mesa (aberta|publica)|deixar (a mesa )?aberta|abrir a mesa para todo mundo/.test(t))return {kind:"private",value:false,label:"Deixar a mesa aberta para todo mundo"};
+  if(/tempo (de )?(cinco|5)( minutos)?/.test(t)||/(cinco|5) minutos de cada tempo/.test(t))return {kind:"duration",value:0,label:"Tempo de cinco minutos de cada tempo"};
+  if(/tempo (de )?(oito|8)( minutos)?/.test(t)||/(oito|8) minutos de cada tempo/.test(t))return {kind:"duration",value:1,label:"Tempo de oito minutos de cada tempo"};
+  if(/tempo (de )?(doze|12)( minutos)?/.test(t)||/(doze|12) minutos de cada tempo/.test(t))return {kind:"duration",value:2,label:"Tempo de doze minutos de cada tempo"};
+  if(/jogar (so )?com um|so um de cada lado|um titular/.test(t))return {kind:"solo",value:true,label:"Jogar só com um de cada lado"};
+  if(/tres titulares|com os tres|jogar com tres/.test(t))return {kind:"solo",value:false,label:"Jogar com os três titulares de cada lado"};
+  return null;
+}
+function confirmVoiceTableAction(a){
+  if(!onlineMatch||!onlineMatch.waiting){speak("Isso é dentro da mesa. Crie ou entre numa mesa primeiro.");return}
+  showMenu("Confirmar por voz",[
+    {label:"Sim, "+a.label.toLowerCase(),action:()=>runVoiceTableAction(a)},
+    {label:"Não, voltar para a mesa",action:waitMenu},
+  ],a.label+". Confirmar? Fale sim ou não, ou toque.",waitMenu);
+  listenVoiceYesNoGeneric(()=>runVoiceTableAction(a),waitMenu);
+}
+async function runVoiceTableAction(a){
+  if(!onlineMatch||!onlineMatch.waiting){speak("Você não está numa mesa esperando agora.");return}
+  const t=onlineMatch.table;
+  if(a.kind==="start"){if(!onlineMatch.host){speak("Quem começa a partida é quem criou a mesa.");setTimeout(waitMenu,700);return}startTableMatch();return}
+  if(a.kind==="leave"){leaveTable("Você saiu da mesa por voz. Voltou aos menus do online.");return}
+  if(!onlineMatch.host){speak("Isso quem arruma é quem criou a mesa.");setTimeout(waitMenu,700);return}
+  if(a.kind==="category"){
+    if(tableCategoryPool(t)===a.value){speak("A mesa já está na categoria "+a.value.toLowerCase()+".");setTimeout(waitMenu,700);return}
+    changeTableCategoryInsideMesa();return;
+  }
+  if(a.kind==="private"){
+    t.visibility=a.value?"private":"public";t.privateTable=a.value;
+    await http("PATCH",dbUrl("/tables/"+onlineMatch.id),{visibility:t.visibility,privateTable:a.value,updated:Date.now()}).catch(()=>{});
+    speak(a.value?"Pronto: mesa privada, só entra quem você convidar.":"Pronto: mesa aberta para todo mundo, aparece na lista.");
+    setTimeout(waitMenu,700);return;
+  }
+  if(a.kind==="duration"){
+    t.matchDurationIndex=a.value;t.matchDurationV=3;matchDurationIndex=a.value;savePrefs();
+    await http("PATCH",dbUrl("/tables/"+onlineMatch.id),{matchDurationIndex:a.value,matchDurationV:3,updated:Date.now()}).catch(()=>{});
+    speak("Pronto: tempo da mesa, "+matchDurationLabel(a.value)+".");
+    setTimeout(waitMenu,700);return;
+  }
+  if(a.kind==="solo"){
+    t.matchSolo=a.value;
+    await http("PATCH",dbUrl("/tables/"+onlineMatch.id),{matchSolo:a.value,updated:Date.now()}).catch(()=>{});
+    speak(a.value?"Pronto: jogar só com um de cada lado.":"Pronto: jogar com os três titulares de cada lado.");
+    setTimeout(waitMenu,700);return;
+  }
+  if(a.kind==="removeBot"){
+    let seat=-1;for(let i=5;i>=0;i--){const st=seatAt(t,i);if(st&&st.bot){seat=i;break}}
+    if(seat<0){speak("Não tem bot na sua mesa para tirar.");setTimeout(waitMenu,700);return}
+    const name=seatAt(t,seat).displayName||"bot";
+    const patch={playerCount:seatCount(t)-1,updated:Date.now()};patch["seats/"+seat]=null;
+    const r=await http("PATCH",dbUrl("/tables/"+onlineMatch.id),patch).catch(()=>({code:0}));
+    if(r.code>=200&&r.code<300){if(t.seats)delete t.seats[String(seat)];speak("Pronto: tirei o bot "+name+" da mesa. Agora são "+seatCount(t)+" de 6 jogadores.")}
+    else speak("Não consegui tirar o bot agora.");
+    setTimeout(waitMenu,700);return;
+  }
+}
 function matchVoiceCommand(text){
   const t=normVoice(text); if(!t)return {kind:"none"};
   const cmds=voiceCommands();
@@ -1487,7 +1554,8 @@ function listenVoiceCommand(){
     voiceRec.onresult=e=>{
       voiceListening=false;
       const alts=[]; for(let i=0;i<e.results[0].length;i++)alts.push(e.results[0][i].transcript);
-      for(const a of alts){const inv=parseVoiceInvite(a); if(inv){voiceInviteByName(inv);return}
+      for(const a of alts){const act=parseVoiceTableAction(a); if(act&&onlineMatch&&onlineMatch.waiting){confirmVoiceTableAction(act);return}
+        const inv=parseVoiceInvite(a); if(inv){voiceInviteByName(inv);return}
         const vb=parseVoiceBot(a); if(vb){confirmVoiceBot(vb);return}
         const vt=parseVoiceTable(a); if(vt){confirmVoiceTable(vt);return}}
       let best={kind:"none"};
