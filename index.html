@@ -1205,7 +1205,7 @@ function mainMenu(){
     {label:"Evento ao vivo",detail:"Na semana do campeonato, a transmissão aparece aqui. Por enquanto, jogue o evento.",action:liveEventMenu},
     {label:"Música, colar link",detail:"Cole um link e a música toca no jogo. Só para quando você quiser.",action:musicMenu},
     {label:"Escolher jogador ou jogar com meu nome",detail:"Escolher uma pessoa real do elenco para jogar como ela, ou jogar com seu nome.",action:chooseMode},
-    {label:"Mandar ideia para o jogo",detail:"Escreva o que você queria que tivesse no jogo. Por enquanto, a ideia fica guardada neste aparelho.",action:ideaMenu},
+    {label:"Ideias para o jogo",detail:"Ideias públicas de quem joga, com voto de apoio. Escreva a sua e apoie as que você gostar.",action:ideaMenu},
     {label:"Configurações",detail:"Vibração, volumes e velocidade da voz.",action:settingsMenu},
     {label:"Trocar jogador atual",detail:"Jogador atual: "+profile+".",action:editProfile},
   ];
@@ -1219,7 +1219,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.26-16";
+const SITE_VERSION="2026.12.26-17";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -1580,66 +1580,142 @@ function musicMenu(){
     "Cole um link do YouTube ou de áudio direto e ela toca aqui dentro do jogo. Deslize para passar e toque duas vezes para escolher.",mainMenu);
 }
 
-/* Caixa de ideias (pedido de Kauã 26/12/2026): a pessoa escreve o que
-   queria que tivesse no jogo e confirma antes de guardar. As regras
-   atuais do Firebase não têm caminho privado e seguro para ideias
-   (chat é lido por quem está online), então, por enquanto, a ideia
-   fica guardada só neste aparelho, sem fingir envio, sem mostrar
-   ideia de ninguém para todo mundo e sem prometer resposta. */
+/* Caixa de ideias pública com voto de apoio (pedido de Kauã
+   26/12/2026, igual Game Lounge): pessoa logada no online manda a
+   ideia, ela aparece para todo mundo com o nome escolhido, outras
+   pessoas apoiam com um voto por pessoa e a lista completa aparece
+   ordenada das mais apoiadas para as menos apoiadas, deslizando por
+   todas, sem corte. Regra do Firebase só para ideias/votos: ler
+   logado, criar só a própria, apagar só a própria, votar só com o
+   próprio voto. Limite de tamanho e sem link. */
 function savedIdeas(){
   const list=store.get("gameIdeas",[]);
   return Array.isArray(list)?list.filter(x=>x&&typeof x.text==="string"&&x.text.trim()):[];
 }
-function ideaMenu(){
+async function ensureIdeaAuth(){
+  if(fb.token&&fb.uid)return true;
+  const saved=store.get("online",null);
+  if(saved&&saved.refresh){fb={uid:saved.uid,token:"",refresh:saved.refresh,user:saved.user};return await refreshToken().catch(()=>false)}
+  return false;
+}
+function ideaLoginMenu(){
+  showMenu("Ideias para o jogo",[
+    {label:"Entrar na conta do online",detail:"As ideias são públicas e precisam da sua conta, com seu nome escolhido.",action:()=>enterOnline()},
+    {label:"Voltar ao menu principal",action:mainMenu},
+  ],"Ideias para o jogo. Para ver, mandar e apoiar ideias, entre na conta do online. Assim a ideia aparece com seu nome escolhido e cada pessoa apoia uma vez. Deslize e toque duas vezes para escolher.",mainMenu);
+}
+async function ideaMenu(){
+  speak("Ideias para o jogo. Um momento.",false);
+  if(!await ensureIdeaAuth()){ideaLoginMenu();return}
   const list=savedIdeas();
   const opts=[
-    {label:"Escrever uma ideia",detail:"Abre o teclado do celular. Não precisa escrever seu nome.",action:()=>ideaForm("")},
+    {label:"Ver todas as ideias e apoiar",detail:"Lista completa, das mais apoiadas para as menos apoiadas. Deslize por todas.",action:publicIdeasMenu},
+    {label:"Escrever uma ideia pública",detail:"Aparece para todo mundo com seu nome escolhido, "+profile+". Sem link, até duzentos e oitenta letras.",action:()=>ideaForm("")},
   ];
-  if(list.length)opts.push({label:"Minhas ideias guardadas neste aparelho: "+list.length,detail:"Ouvir só as ideias que você guardou neste aparelho.",action:myIdeasMenu});
+  if(list.length)opts.push({label:"Minhas ideias antigas guardadas neste aparelho: "+list.length,detail:"Ideias de antes, que ficaram só neste aparelho.",action:myIdeasMenu});
   opts.push({label:"Voltar ao menu principal",action:mainMenu});
-  showMenu("Mandar ideia para o jogo",opts,
-    "Mandar ideia para o jogo. Escreva o que você queria que tivesse no jogo. Por enquanto, a ideia fica guardada neste aparelho e não é enviada para ninguém. Não precisa escrever seu nome, e ninguém promete resposta. Deslize para passar e toque duas vezes para escolher.",mainMenu);
+  showMenu("Ideias para o jogo",opts,
+    "Ideias para o jogo. Ver todas as ideias e apoiar, ou escrever uma ideia pública com seu nome escolhido. Deslize para passar e toque duas vezes para escolher.",mainMenu);
+}
+const ideaVotes=x=>x&&x.votes?Object.keys(x.votes).length:0;
+async function fetchPublicIdeas(){
+  const r=await http("GET",dbUrl("/ideas")).catch(()=>({code:0,data:null}));
+  if(r.code<200||r.code>=300)return null;
+  return Object.entries(r.data||{}).map(([id,x])=>({id,...x}))
+    .filter(x=>x&&typeof x.text==="string"&&x.text.trim())
+    .sort((a,b)=>ideaVotes(b)-ideaVotes(a)||(b.ts||0)-(a.ts||0));
+}
+async function publicIdeasMenu(){
+  speak("Buscando todas as ideias. Um momento.",false);
+  const ideas=await fetchPublicIdeas();
+  if(!ideas){showMenu("Ideias para o jogo",[
+    {label:"Tentar de novo",action:publicIdeasMenu},
+    {label:"Voltar",action:ideaMenu},
+  ],"Não consegui buscar as ideias agora. Confira a internet e tente de novo. Deslize e toque duas vezes para escolher.",ideaMenu);return}
+  if(!ideas.length){showMenu("Ideias para o jogo",[
+    {label:"Escrever a primeira ideia pública",action:()=>ideaForm("")},
+    {label:"Voltar",action:ideaMenu},
+  ],"Ainda não tem nenhuma ideia pública. Seja a primeira pessoa a mandar uma ideia para o jogo. Deslize e toque duas vezes para escolher.",ideaMenu);return}
+  const opts=ideas.map((x,i)=>{
+    const n=ideaVotes(x),mine=x.votes&&x.votes[fb.uid];
+    const spoken="Ideia "+(i+1)+" de "+ideas.length+", de "+spokenPerson(x.authorName,x.authorUser)+": "+x.text+". "+n+(n===1?" apoio":" apoios")+(mine?", e você já apoia esta ideia":"")+". Toque duas vezes para abrir e apoiar.";
+    return {label:"Ideia "+(i+1)+" de "+ideas.length+": "+x.text+" ("+n+(n===1?" apoio":" apoios")+")",detail:spoken,action:()=>ideaDetail(x.id)};
+  });
+  opts.push({label:"Escrever uma ideia pública",action:()=>ideaForm("")});
+  opts.push({label:"Voltar",action:ideaMenu});
+  showMenu("Todas as ideias, mais apoiadas primeiro",opts,
+    "Todas as ideias: "+ideas.length+", das mais apoiadas para as menos apoiadas. Deslize para ouvir cada uma, todas, e toque duas vezes para abrir e apoiar.",ideaMenu);
+}
+async function ideaDetail(id){
+  const ideas=await fetchPublicIdeas();
+  const x=ideas&&ideas.find(y=>y.id===id);
+  if(!x){speak("Esta ideia não está mais aqui. Voltando para a lista de ideias.");setTimeout(publicIdeasMenu,800);return}
+  const n=ideaVotes(x),mine=!!(x.votes&&x.votes[fb.uid]),own=x.authorUid===fb.uid;
+  const opts=[];
+  opts.push(mine
+    ?{label:"Tirar meu apoio desta ideia",detail:"Você já apoia esta ideia. Toque para tirar seu apoio.",action:()=>toggleIdeaVote(x,false)}
+    :{label:"Apoiar esta ideia",detail:"Um voto seu de apoio. Dá para tirar depois.",action:()=>toggleIdeaVote(x,true)});
+  if(own)opts.push({label:"Apagar minha ideia",detail:"Apaga sua ideia pública para todo mundo.",action:()=>confirmDeleteIdea(x)});
+  opts.push({label:"Voltar para todas as ideias",action:publicIdeasMenu});
+  showMenu("Ideia de "+spokenPerson(x.authorName,x.authorUser),opts,
+    "Ideia de "+spokenPerson(x.authorName,x.authorUser)+": "+x.text+". "+n+(n===1?" apoio":" apoios")+(mine?", e você já apoia esta ideia":"")+". Deslize e toque duas vezes para apoiar, tirar o apoio ou voltar.",publicIdeasMenu);
+}
+async function toggleIdeaVote(x,support){
+  speak(support?"Apoiando a ideia. Um momento.":"Tirando seu apoio. Um momento.",false);
+  const r=support
+    ?await http("PUT",dbUrl("/ideas/"+x.id+"/votes/"+fb.uid),true).catch(()=>({code:0}))
+    :await http("DELETE",dbUrl("/ideas/"+x.id+"/votes/"+fb.uid)).catch(()=>({code:0}));
+  if(r.code>=200&&r.code<300){speak(support?"Você apoiou esta ideia. Obrigado pelo apoio.":"Apoio tirado desta ideia.");setTimeout(()=>ideaDetail(x.id),900)}
+  else{speak("Não consegui "+(support?"apoiar":"tirar o apoio")+" agora. Confira a internet e tente de novo.");setTimeout(()=>ideaDetail(x.id),900)}
+}
+function confirmDeleteIdea(x){
+  showMenu("Apagar minha ideia",[
+    {label:"Sim, apagar minha ideia",action:async()=>{
+      const r=await http("DELETE",dbUrl("/ideas/"+x.id)).catch(()=>({code:0}));
+      speak(r.code>=200&&r.code<300?"Sua ideia foi apagada.":"Não consegui apagar agora. Tente de novo.");
+      setTimeout(publicIdeasMenu,900);
+    }},
+    {label:"Não, manter minha ideia",action:()=>ideaDetail(x.id)},
+  ],"Apagar sua ideia pública: "+x.text+"? Deslize e toque duas vezes na opção certa.",()=>ideaDetail(x.id));
 }
 function ideaForm(prefill){
   menu=null;optsEl.innerHTML="";
   const f=document.createElement("form");
-  f.innerHTML='<label for="idea">Sua ideia para o jogo</label>'+
-   '<textarea id="idea" maxlength="500" autocomplete="off" placeholder="Queria que tivesse..."></textarea>'+
-   '<p class="hint">Por enquanto, a ideia fica guardada neste aparelho e não é enviada para ninguém. Não precisa escrever seu nome.</p>'+
+  f.innerHTML='<label for="idea">Sua ideia pública para o jogo</label>'+
+   '<textarea id="idea" maxlength="280" autocomplete="off" placeholder="Queria que tivesse..."></textarea>'+
+   '<p class="hint">A ideia aparece para todo mundo com seu nome escolhido. Sem link, até 280 letras.</p>'+
    '<button class="opt" type="submit">Ouvir e confirmar a ideia</button>'+
-   '<button class="opt" type="button" id="back">Voltar sem guardar</button>';
+   '<button class="opt" type="button" id="back">Voltar sem mandar</button>';
   optsEl.appendChild(f);
   const inp=f.querySelector("#idea");inp.value=prefill||"";
-  const text="Escreva sua ideia no teclado do celular. Por exemplo: queria que tivesse um torneio no sábado. Depois toque em Ouvir e confirmar a ideia.";
+  const text="Escreva sua ideia pública no teclado do celular. Por exemplo: queria que tivesse um torneio no sábado. Sem link. Depois toque em Ouvir e confirmar a ideia.";
   statusEl.textContent=text;speak(text);
   try{inp.focus({preventScroll:true})}catch(e){}
   f.querySelector("#back").onclick=ideaMenu;
   f.onsubmit=e=>{e.preventDefault();
     const idea=inp.value.trim().replace(/\s+/g," ");
     if(idea.length<3){const t="Ideia muito curta. Escreva um pouquinho mais o que você queria que tivesse no jogo.";statusEl.textContent=t;speak(t);try{inp.focus()}catch(err){}return}
+    if(/https?:|www\.|\.com\b|\.br\b/i.test(idea)){const t="Ideia sem link, por favor. Tire o link e escreva só a ideia.";statusEl.textContent=t;speak(t);try{inp.focus()}catch(err){}return}
     confirmIdea(idea);
   };
 }
 function confirmIdea(idea){
-  showMenu("Confirmar a ideia",[
-    {label:"Confirmar e guardar a ideia",detail:"Sua ideia: "+idea,action:()=>saveIdea(idea)},
+  showMenu("Confirmar a ideia pública",[
+    {label:"Confirmar e mandar a ideia pública",detail:"Sua ideia: "+idea+". Aparece com seu nome escolhido, "+profile+".",action:()=>saveIdea(idea)},
     {label:"Corrigir a ideia",detail:"Volta ao teclado com o texto que você escreveu.",action:()=>ideaForm(idea)},
-    {label:"Cancelar, não guardar",action:ideaMenu},
-  ],"Confira sua ideia: "+idea+". Por enquanto, ela fica guardada neste aparelho e não é enviada para ninguém. Deslize e toque duas vezes em Confirmar e guardar a ideia, Corrigir a ideia ou Cancelar.",ideaMenu);
+    {label:"Cancelar, não mandar",action:ideaMenu},
+  ],"Confira sua ideia pública: "+idea+". Ela aparece para todo mundo com seu nome escolhido, "+profile+", e as pessoas podem apoiar com voto. Deslize e toque duas vezes em Confirmar e mandar, Corrigir ou Cancelar.",ideaMenu);
 }
-function saveIdea(idea){
-  const list=savedIdeas();
-  list.unshift({text:idea,ts:Date.now()});
-  store.set("gameIdeas",list.slice(0,50));
-  const ok=savedIdeas().some(x=>x.text===idea);
-  const text=ok
-    ?"Ideia guardada neste aparelho. Obrigado pela ideia. Por enquanto, ela não foi enviada para ninguém, então ninguém promete resposta."
-    :"Não consegui guardar a ideia neste aparelho agora. Tente de novo.";
-  showMenu("Mandar ideia para o jogo",[
-    {label:"Escrever outra ideia",action:()=>ideaForm("")},
-    {label:"Minhas ideias guardadas neste aparelho",action:myIdeasMenu},
+async function saveIdea(idea){
+  speak("Mandando sua ideia pública. Um momento.",false);
+  const id="i"+Date.now().toString(36)+fb.uid.slice(0,8);
+  const r=await http("PUT",dbUrl("/ideas/"+id),{text:idea,authorUid:fb.uid,authorName:profile,authorUser:fb.user,ts:Date.now()}).catch(()=>({code:0}));
+  const ok=r.code>=200&&r.code<300;
+  showMenu("Ideias para o jogo",[
+    {label:"Ver todas as ideias e apoiar",action:publicIdeasMenu},
+    {label:"Escrever outra ideia pública",action:()=>ideaForm("")},
     {label:"Voltar ao menu principal",action:mainMenu},
-  ],text+" Deslize para passar e toque duas vezes para escolher.",mainMenu);
+  ],(ok?"Ideia pública mandada. Obrigado pela ideia. Ela já aparece na lista para todo mundo apoiar.":"Não consegui mandar a ideia agora. Confira a internet e tente de novo.")+" Deslize para passar e toque duas vezes para escolher.",mainMenu);
 }
 function myIdeasMenu(){
   const list=savedIdeas();
@@ -2544,6 +2620,7 @@ function onlineMenu(){
     {label:"Jogadores conectados",action:fetchPlayers},
     {label:"Ranking dos jogadores",detail:"Vitórias, gols e defesas de quem joga online.",action:fetchRanking},
     {label:"Meus amigos",action:fetchFriends},
+    {label:"Ideias para o jogo",detail:"Ideias públicas com voto de apoio, da mais apoiada para a menos apoiada.",action:ideaMenu},
     {label:"Histórico",detail:onlineHistoryVisible?"Aperte de novo para ocultar o histórico.":"Aperte para mostrar o histórico.",action:toggleOnlineHistory}
   );
   if(onlineHistoryVisible){
