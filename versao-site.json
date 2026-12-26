@@ -1,4 +1,4 @@
 {
-  "versao": "2026.12.26-13",
+  "versao": "2026.12.26-14",
   "descricao": "Versao atual do site do jogo. O jogo compara com a versao embutida no index.html (SITE_VERSION) e avisa quem esta com o aplicativo aberto. Subir este numero e o SITE_VERSION juntos a cada publicacao. Nao confundir com update.json, que e a versao do aplicativo Android (APK)."
 }
