@@ -62,6 +62,9 @@ body.app-mode #trophy{width:min(92vw,420px)}
 #flag-stage figure.active{opacity:1;transform:scale(1.045)}
 #flag-stage svg{width:100%;height:auto;display:block;border-radius:8px;border:2px solid #ffffff88;box-shadow:0 6px 18px #0008}
 #flag-stage figcaption{font-size:19px;font-weight:700;margin-top:5px;text-shadow:0 2px 6px #000}
+#flag-stage .kit{width:min(46vw,170px);margin:8px auto 0}
+#flag-stage .kit svg{border:0;box-shadow:none;border-radius:0}
+#flag-stage .kit-desc{display:block;font-size:15px;font-weight:600;line-height:1.35;margin-top:3px}
 body.match-court{background:linear-gradient(180deg,#06231b 0%,#0b3d2e 34%,#0a4a63 72%,#083b52 100%)}
 body.match-court #app{position:relative;z-index:1}
 #court-bg{display:none;position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
@@ -809,9 +812,11 @@ function teamEntrance(lines,done){
 function entranceLines(myName,myPlayers,myCoach,oppName,oppPlayers,oppCoach){
   const lines=["Entrada dos times, com a torcida gritando!"];
   lines.push("Primeiro, "+myName+"!");
+  if(typeof uniformDesc==="function"&&uniformDesc(myName))lines.push("Uniforme bonito: "+uniformDesc(myName)+".");
   (myPlayers||[]).forEach((n,i)=>lines.push("Titular "+(i+1)+": "+n+"."));
   if(myCoach)lines.push("Técnico do "+myName+": "+myCoach+".");
   lines.push("Agora, "+oppName+"!");
+  if(typeof uniformDesc==="function"&&uniformDesc(oppName))lines.push("Uniforme bonito: "+uniformDesc(oppName)+".");
   (oppPlayers||[]).forEach((n,i)=>lines.push("Titular "+(i+1)+": "+n+"."));
   if(oppCoach)lines.push("Técnico do "+oppName+": "+oppCoach+".");
   lines.push("A torcida faz festa e depois cala. Silêncio na quadra para o arremesso.");
@@ -854,12 +859,65 @@ function flagSvg(country){
   const art=FLAG_ART[country]||('<rect width="60" height="40" fill="#14532d"/><rect y="26" width="60" height="14" fill="#0a4a63"/><circle cx="30" cy="17" r="9" fill="#1457d9"/><g fill="#ffd60a"><circle cx="26" cy="14" r="1.8"/><circle cx="33" cy="13" r="1.8"/><circle cx="30" cy="20" r="1.8"/></g><text x="30" y="37" text-anchor="middle" font-family="Arial,sans-serif" font-size="8" font-weight="bold" fill="#fff">'+String(country||"").slice(0,10)+'</text>');
   return '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false">'+art+'</svg>';
 }
+
+/* Uniforme bonito de cada seleção (escolha de Kauã 26/12/2026): desenho
+   próprio simples de camiseta e calção em SVG, com as cores de cada
+   seleção, sem escudo nem marca de federação. Aparece junto das bandeiras
+   na escolha do time, nos hinos, na apresentação e na partida do Mundial,
+   com nome da seleção e cores falados na descrição acessível. */
+const UNIFORM_ART={
+ "Brasil":{shirt:"#fedd00",shorts:"#009739",trim:"#012169",desc:"camiseta amarela com gola azul, calção verde"},
+ "Canadá":{shirt:"#d80621",shorts:"#ffffff",trim:"#ffffff",desc:"camiseta vermelha com gola branca, calção branco"},
+ "Israel":{shirt:"#ffffff",shorts:"#0038b8",trim:"#0038b8",desc:"camiseta branca com gola azul, calção azul"},
+ "Alemanha":{shirt:"#ffffff",shorts:"#000000",trim:"#dd0000",desc:"camiseta branca com gola vermelha, calção preto"},
+ "França":{shirt:"#0055a4",shorts:"#ffffff",trim:"#ef4135",desc:"camiseta azul com gola vermelha, calção branco"},
+ "Japão":{shirt:"#00247d",shorts:"#ffffff",trim:"#bc002d",desc:"camiseta azul-marinho com gola vermelha, calção branco"},
+ "China":{shirt:"#de2910",shorts:"#de2910",trim:"#ffde00",desc:"camiseta vermelha com gola amarela, calção vermelho"},
+ "Austrália":{shirt:"#ffcd00",shorts:"#00843d",trim:"#00843d",desc:"camiseta amarela com gola verde, calção verde"},
+ "Estados Unidos":{shirt:"#ffffff",shorts:"#3c3b6e",trim:"#b22234",desc:"camiseta branca com gola vermelha, calção azul-marinho"},
+ "Turquia":{shirt:"#e30a17",shorts:"#ffffff",trim:"#ffffff",desc:"camiseta vermelha com gola branca, calção branco"},
+ "Polônia":{shirt:"#ffffff",shorts:"#dc143c",trim:"#dc143c",desc:"camiseta branca com gola vermelha, calção vermelho"},
+ "Coreia do Sul":{shirt:"#cd2e3a",shorts:"#0047a0",trim:"#ffffff",desc:"camiseta vermelha com gola branca, calção azul"},
+ "Índia":{shirt:"#2a5caa",shorts:"#ff9932",trim:"#ff9932",desc:"camiseta azul com gola laranja, calção laranja"},
+ "Suécia":{shirt:"#fecc00",shorts:"#006aa7",trim:"#006aa7",desc:"camiseta amarela com gola azul, calção azul"},
+ "Espanha":{shirt:"#aa151b",shorts:"#aa151b",trim:"#f1bf00",desc:"camiseta vermelha com gola amarela, calção vermelho"},
+ "Kuwait":{shirt:"#007a3d",shorts:"#ffffff",trim:"#ce1126",desc:"camiseta verde com gola vermelha, calção branco"},
+ "Tailândia":{shirt:"#2d2a4a",shorts:"#a51931",trim:"#ffffff",desc:"camiseta azul-marinho com gola branca, calção vermelho"},
+ "Ucrânia":{shirt:"#ffd500",shorts:"#005bbb",trim:"#005bbb",desc:"camiseta amarela com gola azul, calção azul"},
+ "Irã":{shirt:"#ffffff",shorts:"#239f40",trim:"#da0000",desc:"camiseta branca com gola vermelha, calção verde"},
+ "Egito":{shirt:"#ce1126",shorts:"#000000",trim:"#ffffff",desc:"camiseta vermelha com gola branca, calção preto"},
+ "Argentina":{shirt:"#74acdf",shorts:"#ffffff",trim:"#ffffff",desc:"camiseta azul-celeste com gola branca, calção branco"},
+ "Argélia":{shirt:"#ffffff",shorts:"#006233",trim:"#006233",desc:"camiseta branca com gola verde, calção verde"},
+ "Finlândia":{shirt:"#ffffff",shorts:"#002f6c",trim:"#002f6c",desc:"camiseta branca com gola azul, calção azul"},
+ "Cazaquistão":{shirt:"#00afca",shorts:"#fec50c",trim:"#fec50c",desc:"camiseta azul-clara com gola amarela, calção amarelo"}
+};
+function uniformFor(country){return UNIFORM_ART[flagCountryName(country)]||null}
+function uniformDesc(country){
+  const u=uniformFor(country);
+  return u?("uniforme de "+flagCountryName(country)+": "+u.desc):"";
+}
+function uniformSvg(country){
+  const u=uniformFor(country); if(!u)return "";
+  return '<svg viewBox="0 0 100 104" aria-hidden="true" focusable="false">'
+   +'<path d="M34 8 L14 18 L6 38 L24 44 L24 66 L76 66 L76 44 L94 38 L86 18 L66 8 Q50 20 34 8z" fill="'+u.shirt+'" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round"/>'
+   +'<path d="M34 8 Q50 20 66 8 L62 16 Q50 25 38 16z" fill="'+u.trim+'"/>'
+   +'<rect x="24" y="56" width="52" height="7" fill="'+u.trim+'" opacity=".9"/>'
+   +'<circle cx="50" cy="38" r="9" fill="#1457d9" stroke="#0b2f73" stroke-width="2"/>'
+   +'<g fill="#ffd60a"><circle cx="46" cy="34" r="1.8"/><circle cx="53" cy="33" r="1.8"/><circle cx="50" cy="41" r="1.8"/></g>'
+   +'<path d="M24 68 L76 68 L80 98 L56 98 L50 80 L44 98 L20 98z" fill="'+u.shorts+'" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round"/>'
+   +'<rect x="24" y="68" width="52" height="6" fill="'+u.trim+'"/>'
+   +'</svg>';
+}
 function showCountryFlags(teamA,teamB,activeIdx=-1){
   const stage=document.querySelector("#flag-stage"); if(!stage)return;
   const countries=[flagCountryName(teamA),flagCountryName(teamB)].filter((c,i,a)=>c&&a.indexOf(c)===i);
   if(!countries.length){hideCountryFlags();return}
-  stage.innerHTML=countries.map((c,i)=>'<figure class="'+(i===activeIdx?"active":"")+'">'+flagSvg(c)+'<figcaption>'+c+'</figcaption></figure>').join("");
-  stage.setAttribute("aria-label",countries.length>1?("Bandeiras de "+countries[0]+" e "+countries[1]+", lado a lado.") : ("Bandeira de "+countries[0]+"."));
+  stage.innerHTML=countries.map((c,i)=>'<figure class="'+(i===activeIdx?"active":"")+'">'+flagSvg(c)
+    +(uniformFor(c)?'<div class="kit">'+uniformSvg(c)+'</div>':"")
+    +'<figcaption>'+c+(uniformFor(c)?'<span class="kit-desc">Uniforme: '+uniformFor(c).desc+'.</span>':"")+'</figcaption></figure>').join("");
+  const kits=countries.map(c=>uniformDesc(c)).filter(Boolean);
+  stage.setAttribute("aria-label",(countries.length>1?("Bandeiras de "+countries[0]+" e "+countries[1]+", lado a lado.") : ("Bandeira de "+countries[0]+"."))
+    +(kits.length?(" Uniformes bonitos das seleções: "+kits.join("; ")+"."):""));
   stage.classList.add("show");
 }
 function highlightCountryFlag(idx){
@@ -914,7 +972,9 @@ function playAnthems(compName,teamA,teamB,done){
   const finish=()=>{if(finished||token!==entranceToken)return;finished=true;entranceActive=false;entranceDone=null;done()};
   entranceDone=finish;
   showCountryFlags(countries[0],countries[1]);
-  speak("Hinos dos países. Bandeiras de "+countries.join(" e ")+", lado a lado. Toque na tela para pular.",false);
+  speak("Hinos dos países. Bandeiras de "+countries.join(" e ")+", lado a lado. "
+    +(countries.map(c=>uniformDesc(c)).filter(Boolean).length?("Uniformes: "+countries.map(c=>uniformDesc(c)).filter(Boolean).join("; ")+". "):"")
+    +"Toque na tela para pular.",false);
   let idx=0;
   const next=()=>{
     if(finished||token!==entranceToken)return;
@@ -1058,7 +1118,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.26-12";
+const SITE_VERSION="2026.12.26-13";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -1493,7 +1553,8 @@ function chooseTeam(online,after,joinTableData=null){
       .concat(DATA[compIdx].fem.map(t=>({team:t,cat:"Feminino",label:t.name+", feminino"})));
   }
   if(!choices.length){speak("Sem times nesta competição.");setTimeout(online?onlineMenu:mainMenu,900);return}
-  showMenu("Time",choices.map(c=>({label:c.label,detail:"Técnico "+c.team.coach+". "+(c.team.players[0]||"")+(c.team.players[1]?", "+c.team.players[1]:"")+".",
+  showMenu("Time",choices.map(c=>({label:c.label,detail:"Técnico "+c.team.coach+". "+(c.team.players[0]||"")+(c.team.players[1]?", "+c.team.players[1]:"")+"."
+      +((typeof isAnthemCompetition==="function"&&isAnthemCompetition(DATA[compIdx].name)&&typeof uniformDesc==="function"&&uniformDesc(c.team.name))?(" Uniforme bonito: "+uniformDesc(c.team.name)+"."):""),
     action:()=>{
       category=c.cat;savePrefs();
       const advance=()=>{try{if(after)after(c.team);else openTableOptions(c.team,()=>chooseTeam(online,after))}
