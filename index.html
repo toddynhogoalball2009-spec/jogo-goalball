@@ -65,6 +65,17 @@ body.app-mode #trophy{width:min(92vw,420px)}
 #flag-stage .kit{width:min(46vw,170px);margin:8px auto 0}
 #flag-stage .kit svg{border:0;box-shadow:none;border-radius:0}
 #flag-stage .kit-desc{display:block;font-size:15px;font-weight:600;line-height:1.35;margin-top:3px}
+#photo-stage{display:none;gap:12px;justify-content:center;align-items:stretch;margin:10px auto 4px;max-width:640px;width:100%}
+#photo-stage.show{display:flex}
+#photo-stage .photo-team{flex:1;background:#052e16cc;border:2px solid #facc15;border-radius:14px;padding:10px 6px;text-align:center;box-shadow:0 8px 22px #0009}
+#photo-stage .photo-team h3{margin:4px 0 6px;font-size:20px}
+#photo-stage .photo-flag{width:min(34vw,150px);margin:0 auto}
+#photo-stage .photo-flag svg{width:100%;height:auto;display:block;border-radius:7px;border:2px solid #ffffff88}
+#photo-stage .photo-players{display:flex;gap:4px;justify-content:center;align-items:flex-start}
+#photo-stage .photo-player{flex:1;max-width:110px}
+#photo-stage .photo-player svg{width:100%;height:auto;display:block}
+#photo-stage .photo-player span{display:block;font-size:13px;font-weight:700;line-height:1.25}
+#photo-stage.flash{filter:brightness(2.2)}
 body.match-court{background:linear-gradient(180deg,#06231b 0%,#0b3d2e 34%,#0a4a63 72%,#083b52 100%)}
 body.match-court #app{position:relative;z-index:1}
 #court-bg{display:none;position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
@@ -140,6 +151,7 @@ body.match-court button.opt{background:#0b3d2ee8}
 </div>
 <p id="trophy-caption">Quadra de mundial à noite, com refletores, bandeirinhas de vários países e, no meio, o troféu dourado do World Goalball Championship 2027, com uma bola azul de pontinhos amarelos no centro.</p>
 <div id="flag-stage" role="img" aria-label=""></div>
+<div id="photo-stage" role="img" aria-label=""></div>
 <div id="status" role="status">Versão web para iPhone e Android, sem instalar. Antes de jogar, use o VoiceOver normalmente nos menus. Só na hora da partida aparece o aviso escrito para suspender o VoiceOver. Use fone para ouvir esquerda, centro e direita.</div>
 <div id="chief" role="status" style="display:none;font-weight:bold;text-align:center;padding:8px"></div>
 <div id="music-box" aria-label="Música por link"></div>
@@ -824,6 +836,93 @@ function entranceLines(myName,myPlayers,myCoach,oppName,oppPlayers,oppCoach){
 }
 
 
+
+/* Foto oficial do time (escolha de Kauã 26/12/2026): antes da partida,
+   os dois times lado a lado em desenho próprio, com uniforme e bandeira
+   quando seleção, titulares falados um por um e som de câmera com flash.
+   Sem foto real do lote guardado. Toque pula. Ativada por padrão, com
+   opção nas Configurações, e respeita a apresentação dos times: se ela
+   estiver desligada, a foto oficial também não aparece. */
+let officialPhotoEnabled=store.get("officialPhotoEnabled",true);
+let photoActive=false, photoDone=null, photoToken=0;
+function escapePhotoText(t){return String(t||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function photoKitColors(teamName){
+  const u=(typeof uniformFor==="function")?uniformFor(teamName):null;
+  if(u)return{shirt:u.shirt,shorts:u.shorts,trim:u.trim};
+  const palette=[["#14532d","#ffffff","#facc15"],["#1d4ed8","#ffffff","#facc15"],["#b91c1c","#111827","#ffffff"],["#facc15","#14532d","#1d4ed8"],["#7c3aed","#ffffff","#facc15"],["#0f766e","#ffffff","#facc15"]];
+  let h=0; const name=String(teamName||""); for(let i=0;i<name.length;i++)h=(h*31+name.charCodeAt(i))>>>0;
+  const c=palette[h%palette.length]; return{shirt:c[0],shorts:c[1],trim:c[2]};
+}
+function photoPlayerSvg(teamName){
+  const k=photoKitColors(teamName);
+  return '<svg viewBox="0 0 100 150" aria-hidden="true" focusable="false">'
+   +'<circle cx="50" cy="18" r="13" fill="#f2c79b" stroke="#7c4a21" stroke-width="2"/>'
+   +'<path d="M36 14 Q50 2 64 14 L64 10 Q50 0 36 10z" fill="#1f2937"/>'
+   +'<rect x="34" y="24" width="32" height="9" rx="4" fill="#111827"/>'
+   +'<path d="M34 38 L16 46 L10 66 L26 70 L26 92 L74 92 L74 70 L90 66 L84 46 L66 38 Q50 48 34 38z" fill="'+k.shirt+'" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round"/>'
+   +'<path d="M34 38 Q50 48 66 38 L62 46 Q50 53 38 46z" fill="'+k.trim+'"/>'
+   +'<circle cx="50" cy="66" r="8" fill="#1457d9" stroke="#0b2f73" stroke-width="2"/>'
+   +'<g fill="#ffd60a"><circle cx="46" cy="62" r="1.7"/><circle cx="53" cy="61" r="1.7"/><circle cx="50" cy="69" r="1.7"/></g>'
+   +'<path d="M26 94 L74 94 L78 122 L56 122 L50 106 L44 122 L22 122z" fill="'+k.shorts+'" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round"/>'
+   +'<path d="M34 122 L32 142 M66 122 L68 142" stroke="#f2c79b" stroke-width="8" stroke-linecap="round"/>'
+   +'<path d="M24 144 L40 144 M60 144 L76 144" stroke="#111827" stroke-width="6" stroke-linecap="round"/>'
+   +'</svg>';
+}
+function photoTeamHtml(teamName,players){
+  const country=(typeof flagCountryName==="function")?flagCountryName(teamName):"";
+  const hasFlag=typeof FLAG_ART!=="undefined"&&!!FLAG_ART[country];
+  const list=(players&&players.length?players:[teamName]).slice(0,3);
+  return '<div class="photo-team">'
+   +(hasFlag?'<div class="photo-flag">'+flagSvg(country)+'</div>':"")
+   +'<h3>'+escapePhotoText(teamName)+'</h3>'
+   +'<div class="photo-players">'+list.map(n=>'<div class="photo-player">'+photoPlayerSvg(teamName)+'<span>'+escapePhotoText(n)+'</span></div>').join("")+'</div>'
+   +'</div>';
+}
+function cameraClick(when=0){
+  try{tone(1900,.05,0,.20,"square",when);tone(900,.07,0,.16,"square",when+.07);noise(.08,.12,0,when)}catch(e){}
+}
+function hideOfficialPhoto(){
+  const stage=document.querySelector("#photo-stage"); if(!stage)return;
+  stage.classList.remove("show","flash"); stage.innerHTML=""; stage.setAttribute("aria-label","");
+}
+function skipOfficialPhoto(){
+  if(!photoActive)return false;
+  speechQueue=[]; hideOfficialPhoto();
+  const d=photoDone; photoDone=null; photoActive=false; photoToken++;
+  speak("Foto oficial pulada.",false);
+  if(d)d();
+  return true;
+}
+function officialTeamPhoto(myName,myPlayers,oppName,oppPlayers,done){
+  if(!officialPhotoEnabled||!entranceEnabled){done();return}
+  const token=++photoToken; photoActive=true;
+  let finished=false;
+  const finish=()=>{if(finished||token!==photoToken)return;finished=true;photoActive=false;photoDone=null;hideOfficialPhoto();done()};
+  photoDone=finish;
+  const stage=document.querySelector("#photo-stage");
+  const desc="Foto oficial do time. "+myName+" e "+oppName+" lado a lado, de uniforme"
+    +((typeof uniformDesc==="function"&&(uniformDesc(myName)||uniformDesc(oppName)))?", com as bandeiras das seleções":"")
+    +", titulares enfileirados para a câmera, flash acendendo.";
+  if(stage){
+    stage.innerHTML=photoTeamHtml(myName,myPlayers)+photoTeamHtml(oppName,oppPlayers);
+    stage.setAttribute("aria-label",desc);
+    stage.classList.add("show");
+    setTimeout(()=>{if(token===photoToken)stage.classList.add("flash")},900);
+    setTimeout(()=>{if(token===photoToken)stage.classList.remove("flash")},1250);
+    setTimeout(()=>{if(token===photoToken)stage.classList.add("flash")},2600);
+    setTimeout(()=>{if(token===photoToken)stage.classList.remove("flash")},2950);
+  }
+  cameraClick(.9); cameraClick(2.6);
+  const lines=[desc];
+  lines.push("Titulares do "+myName+", um por um:");
+  (myPlayers||[]).forEach((n,i)=>lines.push((i+1)+": "+n+"."));
+  lines.push("Titulares do "+oppName+", um por um:");
+  (oppPlayers||[]).forEach((n,i)=>lines.push((i+1)+": "+n+"."));
+  lines.push("Sorriam para a câmera. Foto oficial tirada! Toque na tela para pular a foto oficial.");
+  speak(lines.join(" "),false,1,{onend:()=>setTimeout(finish,350)});
+  setTimeout(finish,30000); // nunca trava a partida esperando a foto
+}
+
 /* Bandeiras dos países (escolha de Kauã 26/12/2026): desenho próprio
    simples em SVG, sem copiar imagem de terceiros. No Mundial, as duas
    bandeiras dos dois países aparecem juntas, lado a lado, junto dos
@@ -1029,6 +1128,7 @@ document.addEventListener("touchend",e=>{
   }
   if(e.target.closest("input,form button,#music-box"))return;
   const t=e.changedTouches[0]; if(!touchStart)return;
+  if(photoActive){skipOfficialPhoto();touchStart=null;return}
   if(entranceActive){skipEntrance();touchStart=null;return}
   const dx=t.clientX-touchStart.x, dy=t.clientY-touchStart.y, adx=Math.abs(dx), ady=Math.abs(dy);
   if(match && match.phase==="referee"){cancelWebThrow();buzz(40);statusEl.textContent="Espera o play do árbitro para arremessar.";touchStart=null;return}
@@ -1118,7 +1218,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.26-13";
+const SITE_VERSION="2026.12.26-14";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -1295,6 +1395,7 @@ function settingsMenu(){
     {label:"Velocidade da voz: "+voiceRates[voiceRateIndex].label+". Toque para mudar",detail:"Cada toque passa para a próxima velocidade: lenta, normal, rápida e muito rápida.",action:()=>{voiceRateIndex=(voiceRateIndex+1)%voiceRates.length;savePrefs();speak("Velocidade da voz: "+voiceRates[voiceRateIndex].label+".");setTimeout(settingsMenu,900)}},
     {label:"Clima de som por competição "+(climateEnabled?"ligado":"desligado"),detail:"Cada competição com seu ambiente de ginásio e torcida, usando os sons limpos de quadra.",action:()=>{climateEnabled=!climateEnabled;store.set("climateEnabled",climateEnabled);speak("Clima de som por competição "+(climateEnabled?"ligado. "+climateName(): "desligado."));if(climateEnabled)setTimeout(()=>climatePreview(),1200);setTimeout(settingsMenu,900)}},
     {label:"Apresentação dos times com torcida "+(entranceEnabled?"ligada":"desligada"),detail:"Antes da partida, o narrador apresenta os times e os titulares com a torcida gritando. Toque na tela pula.",action:()=>{entranceEnabled=!entranceEnabled;store.set("entranceEnabled",entranceEnabled);speak("Apresentação dos times com torcida "+(entranceEnabled?"ligada":"desligada")+".");if(entranceEnabled)noise(1.2,.3*crowdVolumeFactor());setTimeout(settingsMenu,700)}},
+    {label:"Foto oficial do time "+(officialPhotoEnabled?"ligada":"desligada"),detail:"Antes da partida, os dois times lado a lado de uniforme, com bandeira quando seleção, titulares falados um por um e som de câmera com flash. Toque na tela pula. Se a apresentação dos times estiver desligada, a foto oficial também não aparece.",action:()=>{officialPhotoEnabled=!officialPhotoEnabled;store.set("officialPhotoEnabled",officialPhotoEnabled);speak("Foto oficial do time "+(officialPhotoEnabled?"ligada. Antes da partida, os dois times posam para a foto oficial.":"desligada. A partida começa sem foto oficial."));if(officialPhotoEnabled)cameraClick(0);setTimeout(settingsMenu,900)}},
     {label:"Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas"),detail:"Na pausa e no intervalo, o técnico de IA lê o placar, o tempo e os lados dos lances e dá uma dica curta. Na pausa, a opção Ouvir dica do técnico de IA funciona mesmo com as dicas automáticas desligadas.",action:()=>{aiCoachEnabled=!aiCoachEnabled;store.set("aiCoachEnabled",aiCoachEnabled);speak("Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas")+".");setTimeout(settingsMenu,700)}},
     {label:"Falar com o jogo nos menus: "+(voiceMenuEnabled?"ativado":"desativado"),detail:"Desativado, os menus seguem no deslizar normal. Ativado, aparece a opção Falar com o jogo no menu principal e no menu do online: você fala o que quer, tipo criar mesa, e o jogo abre. O microfone só é pedido quando você usar, e nada é gravado nem mandado para servidor nosso.",action:()=>{voiceMenuEnabled=!voiceMenuEnabled;store.set("voiceMenuEnabled",voiceMenuEnabled);speak("Falar com o jogo nos menus "+(voiceMenuEnabled?"ativado. No menu principal, escolha Falar com o jogo e fale o que quer.":"desativado. Os menus seguem no deslizar normal."));setTimeout(settingsMenu,900)}},
     {label:"Hinos dos países no Mundial: "+(anthemEnabled?"ativado":"desativado"),detail:"Ativado, antes do jogo no Mundial de base, no Mundial principal e na Paralimpíada, o narrador anuncia e toca um trecho do hino dos dois países, um de cada vez. Toque na tela pula. Desativado, a partida começa sem hinos.",action:()=>{anthemEnabled=!anthemEnabled;store.set("anthemEnabled",anthemEnabled);speak("Hinos dos países no Mundial "+(anthemEnabled?"ativado. Antes do jogo no Mundial, toca o hino dos dois países.":"desativado. A partida começa sem hinos."));setTimeout(settingsMenu,900)}},
@@ -1734,7 +1835,7 @@ function startOfflineNow(myTeam,bot=null){
     " Arbitragem: "+pickRefereesText()+". Dois dedos pausa"+(match.coachMode?" para substituição, tempo pedido e placar":"")+".");
   try{ensureSonsDados()}catch(e){}
   const beginMatch=()=>{if(match&&!match.paused&&match.phase==="intro")nextTurn(true)};
-  setTimeout(()=>playAnthems(DATA[compIdx].name,myTeam.name,opp.name,()=>teamEntrance(entranceLines(myTeam.name,match.myPlayers,match.coachMode?"você, no comando":myTeam.coach,opp.name,match.oppPlayers,opp.coach),beginMatch)),entranceEnabled?3400:2600);
+  setTimeout(()=>playAnthems(DATA[compIdx].name,myTeam.name,opp.name,()=>teamEntrance(entranceLines(myTeam.name,match.myPlayers,match.coachMode?"você, no comando":myTeam.coach,opp.name,match.oppPlayers,opp.coach),()=>officialTeamPhoto(myTeam.name,match.myPlayers,opp.name,match.oppPlayers,beginMatch))),entranceEnabled?3400:2600);
 }
 function scoreText(){return "Placar: "+match.my.name+" "+match.myScore+", "+match.opp.name+" "+match.oppScore+"."}
 function scheduleClockTimeout(ms){
@@ -3816,7 +3917,7 @@ async function startTableMatch(){
       const beginOnline=()=>{scheduleOnlineClock();
         hostEvent("attack",nextAttackSeat(0),"Começa a partida online. "+t.hostTeam+" contra "+t.guestTeam+". "+mesaText+" Tempo: "+matchDurationLabel(t.matchDurationIndex??matchDurationIndex)+". Arbitragem: "+refereesText+". Jogadores: "+tablePlayersSpoken(t)+".");};
       const seatNames=side=>[0,1,2].map(i=>seatAt(t,side*3+i)).filter(Boolean).map(st=>st.displayName);
-      setTimeout(()=>teamEntrance(entranceLines(t.hostTeam,seatNames(0),"",t.guestTeam,seatNames(1),""),beginOnline),entranceEnabled?3400:0);
+      setTimeout(()=>teamEntrance(entranceLines(t.hostTeam,seatNames(0),"",t.guestTeam,seatNames(1),""),()=>officialTeamPhoto(t.hostTeam,seatNames(0),t.guestTeam,seatNames(1),beginOnline)),entranceEnabled?3400:0);
     }
   },waitMenu,resuming?"partida online salva":"partida online");
 }
@@ -3873,7 +3974,7 @@ async function pollTable(){
         onlineMatch.waiting=false;onlineMatch.lastEvent=-1;renderOnlineMatchButtons();publishPresence();
         speak("A partida começou na mesa "+t.name+". "+(t.matchSolo?"Jogar só com um de cada lado.":"Três titulares de cada lado. Com bots, você joga pelos três.")+" Tempo: "+matchDurationLabel(t.matchDurationIndex??2)+". Toque com dois dedos para pausar e voltar aos menus. Toque com três dedos para entrar na voz ao vivo ou silenciar o microfone.");
         const seatNames=side=>[0,1,2].map(i=>seatAt(t,side*3+i)).filter(Boolean).map(st=>st.displayName);
-        setTimeout(()=>teamEntrance(entranceLines(t.hostTeam,seatNames(0),"",t.guestTeam,seatNames(1),""),()=>pollTable()),entranceEnabled?3400:0);
+        setTimeout(()=>teamEntrance(entranceLines(t.hostTeam,seatNames(0),"",t.guestTeam,seatNames(1),""),()=>officialTeamPhoto(t.hostTeam,seatNames(0),t.guestTeam,seatNames(1),()=>pollTable())),entranceEnabled?3400:0);
         if(!entranceEnabled)pollTable();
       },()=>leaveTable("Você saiu da mesa antes de começar."),"partida online");
       return;
