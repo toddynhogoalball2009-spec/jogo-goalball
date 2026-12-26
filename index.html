@@ -821,7 +821,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.25-1";
+const SITE_VERSION="2026.12.25-2";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -1714,7 +1714,7 @@ async function toggleOnlineHistory(){
   if(onlineHistoryVisible){onlineHistoryVisible=false;speak("Histórico ocultado.");onlineMenu();return}
   speak("Buscando o histórico.");
   const r=await http("GET",dbUrl("/messages/"+fb.uid)).catch(()=>({data:null}));
-  const msgs=Object.entries(r.data||{}).map(([id,m])=>({...m,id})).sort((a,b)=>b.ts-a.ts);
+  const msgs=Object.entries(r.data||{}).map(([id,m])=>({...m,id})).filter(m=>!isBlocked(m.fromUid)).sort((a,b)=>b.ts-a.ts);
   onlineHistoryMessages=msgs.map(m=>"Mensagem de "+spokenPerson(m.fromDisplayName,m.fromUser)+": "+m.text);
   onlineHistoryVisible=true;
   speak(msgs.length?"Histórico aberto. "+msgs.length+" mensagens. Deslize para ouvir. Aperte em Histórico de novo para ocultar.":"Histórico aberto. Nenhuma mensagem agora. Aperte em Histórico de novo para ocultar.");
@@ -1731,7 +1731,7 @@ function leaveOnline(){
 function profileSpoken(p){
   const st=(p&&p.stats)||{};
   const rel=p.kind==="friend"||friendUids.has(p.uid)?" Vocês já são amigos.":p.kind==="request"?" Essa pessoa mandou solicitação de amizade para você.":p.kind==="sent"?" Você já mandou solicitação de amizade para essa pessoa.":"";
-  const fav=isFavorite(p.uid)?" Está nos seus favoritos.":"";
+  const fav=isBlocked(p.uid)?" Você bloqueou essa pessoa.":isFavorite(p.uid)?" Está nos seus favoritos.":"";
   return "Perfil de "+spokenPerson(p.displayName,p.username)+"."+rel+fav+" Estatísticas: "+(st.matches||0)+" partidas, "+(st.wins||0)+" vitórias, "+(st.losses||0)+" derrotas, "+(st.draws||0)+" empates, "+(st.goals||0)+" gols e "+(st.defenses||0)+" defesas.";
 }
 /* Favoritos do perfil (pedido de Kauã em 25/12/2026): fica salvo no
@@ -1753,6 +1753,60 @@ function isFavorite(uid){
   if(!favoriteUids)favoriteUids=favoritesLocal();
   return favoriteUids.has(uid);
 }
+/* Bloqueados (pedido de Kauã em 25/12/2026): salvo no aparelho e no
+   Firebase em /profiles/<meu uid>/blocked/<uid>, igual aos favoritos.
+   Quem está bloqueado não manda mensagem privada nem convite de
+   amigo/mesa para mim, não gera aviso de conectou/desconectou nem
+   barulhinho, e sai dos amigos e dos favoritos. */
+function blockedLocal(){
+  const all=store.get("blockedByUid",{})||{};
+  return new Set(Object.keys(all[fb.uid]||{}));
+}
+function saveBlockedLocal(set){
+  const all=store.get("blockedByUid",{})||{};
+  all[fb.uid]={};for(const u of set)all[fb.uid][u]=true;
+  store.set("blockedByUid",all);
+}
+let blockedUids=null;
+function isBlocked(uid){
+  if(!uid||uid===fb.uid)return false;
+  if(!blockedUids)blockedUids=blockedLocal();
+  return blockedUids.has(uid);
+}
+function mergeBlockedRemote(data){
+  if(!blockedUids)blockedUids=blockedLocal();
+  let changed=false;
+  for(const uid of Object.keys(data||{}))if(!blockedUids.has(uid)){blockedUids.add(uid);changed=true}
+  if(changed)saveBlockedLocal(blockedUids);
+}
+function mergeFavoritesRemote(data){
+  if(!favoriteUids)favoriteUids=favoritesLocal();
+  let changed=false;
+  for(const uid of Object.keys(data||{}))if(!blockedUids||!blockedUids.has(uid)){if(!favoriteUids.has(uid)){favoriteUids.add(uid);changed=true}}
+  if(changed)saveFavoritesLocal(favoriteUids);
+}
+async function blockPerson(p){
+  if(!blockedUids)blockedUids=blockedLocal();
+  if(!favoriteUids)favoriteUids=favoritesLocal();
+  const name=spokenPerson(p.displayName,p.username);
+  blockedUids.add(p.uid);saveBlockedLocal(blockedUids);
+  favoriteUids.delete(p.uid);saveFavoritesLocal(favoriteUids);
+  friendUids.delete(p.uid);
+  await http("PUT",dbUrl("/profiles/"+fb.uid+"/blocked/"+p.uid),{username:p.username||"",displayName:p.displayName||"",since:Date.now()}).catch(()=>{});
+  await http("DELETE",dbUrl("/friends/"+fb.uid+"/"+p.uid)).catch(()=>{});
+  await http("DELETE",dbUrl("/friends/"+p.uid+"/"+fb.uid)).catch(()=>{});
+  await http("DELETE",dbUrl("/friendRequests/"+fb.uid+"/"+p.uid)).catch(()=>{});
+  await http("DELETE",dbUrl("/friendRequests/"+p.uid+"/"+fb.uid)).catch(()=>{});
+  await http("DELETE",dbUrl("/profiles/"+fb.uid+"/favorites/"+p.uid)).catch(()=>{});
+  speak(name+" foi bloqueado. Essa pessoa não consegue mais mandar mensagem privada nem convite para você.");
+}
+async function unblockPerson(p){
+  if(!blockedUids)blockedUids=blockedLocal();
+  const name=spokenPerson(p.displayName,p.username);
+  blockedUids.delete(p.uid);saveBlockedLocal(blockedUids);
+  await http("DELETE",dbUrl("/profiles/"+fb.uid+"/blocked/"+p.uid)).catch(()=>{});
+  speak(name+" foi desbloqueado.");
+}
 async function toggleFavorite(p){
   if(!favoriteUids)favoriteUids=favoritesLocal();
   const name=spokenPerson(p.displayName,p.username);
@@ -1770,6 +1824,7 @@ async function openProfile(base,back=onlineMenu,backIsMesa=false){
   profileTarget={...base};
   if(friendUids.has(base.uid))profileTarget.kind="friend";
   if(!favoriteUids)favoriteUids=favoritesLocal();
+  if(!blockedUids)blockedUids=blockedLocal();
   // Dentro da mesa: veio de "Meus amigos" da mesa ou já está esperando
   // numa mesa. Fora da mesa, o perfil é igual, só sem convidar para mesa.
   const insideTable=()=>backIsMesa||!!(onlineMatch&&onlineMatch.waiting);
@@ -1780,6 +1835,13 @@ async function openProfile(base,back=onlineMenu,backIsMesa=false){
       opts.push({label:"Ver estatísticas",action:()=>{speak(profileSpoken(p));setTimeout(render,700)}});
       opts.push({label:"Voltar",action:back});
       showMenu("Perfil",opts,profileSpoken(p)+" Esse é o seu perfil. Ver estatísticas. Deslize para passar e toque duas vezes para escolher.",back);
+      return;
+    }
+    if(isBlocked(p.uid)){
+      opts.push({label:"Ver estatísticas",action:()=>{speak(profileSpoken(p));setTimeout(render,700)}});
+      opts.push({label:"Desbloquear pessoa",action:async()=>{await unblockPerson(p);setTimeout(render,900)}});
+      opts.push({label:"Voltar",action:back});
+      showMenu("Perfil",opts,profileSpoken(p)+" Ver estatísticas. Deslize para passar e toque duas vezes para escolher.",back);
       return;
     }
     opts.push({label:"Mandar mensagem privada",action:()=>messageForm(p,back,backIsMesa)});
@@ -1820,6 +1882,15 @@ async function openProfile(base,back=onlineMenu,backIsMesa=false){
     opts.push({label:isFavorite(p.uid)?"Tirar dos favoritos":"Adicionar como favorito",action:async()=>{
       await toggleFavorite(p);setTimeout(render,900);
     }});
+    opts.push({label:"Bloquear pessoa",action:()=>{
+      showMenu("Bloquear pessoa",[
+        {label:"Sim, bloquear pessoa",action:async()=>{
+          await blockPerson(p);p.kind="";profileTarget.kind="";
+          setTimeout(render,900);
+        }},
+        {label:"Não, voltar ao perfil",action:render},
+      ],"Bloquear "+spokenPerson(p.displayName,p.username)+"? Essa pessoa sai dos seus amigos e favoritos e não consegue mais mandar mensagem privada nem convite para você. Sim, bloquear pessoa. Deslize para passar e toque duas vezes para escolher.",render);
+    }});
     if(insideTable()){
       opts.push({label:"Convidar para a minha mesa",action:()=>{
         if(onlineMatch&&onlineMatch.waiting){sendInvite(p.uid,p.username);waitMenu()}
@@ -1832,16 +1903,18 @@ async function openProfile(base,back=onlineMenu,backIsMesa=false){
   render();
   // Confere a relação de verdade, venha de onde vier o perfil.
   try{
-    const [fr,sent,prof,fav]=await Promise.all([
+    const [fr,sent,prof,fav,blk]=await Promise.all([
       http("GET",dbUrl("/friends/"+fb.uid+"/"+base.uid)).catch(()=>({data:null})),
       http("GET",dbUrl("/friendRequests/"+base.uid+"/"+fb.uid)).catch(()=>({data:null})),
       http("GET",dbUrl("/profiles/"+base.uid)).catch(()=>({data:null})),
       http("GET",dbUrl("/profiles/"+fb.uid+"/favorites/"+base.uid)).catch(()=>({data:null})),
+      http("GET",dbUrl("/profiles/"+fb.uid+"/blocked/"+base.uid)).catch(()=>({data:null})),
     ]);
     if(!profileTarget||profileTarget.uid!==base.uid)return;
-    if(fav.data&&!favoriteUids.has(base.uid)){favoriteUids.add(base.uid);saveFavoritesLocal(favoriteUids)}
+    if(blk.data&&!blockedUids.has(base.uid)){blockedUids.add(base.uid);saveBlockedLocal(blockedUids)}
+    if(fav.data&&!isBlocked(base.uid)&&!favoriteUids.has(base.uid)){favoriteUids.add(base.uid);saveFavoritesLocal(favoriteUids)}
     const kind=fr.data?"friend":(profileTarget.kind==="request"?"request":(sent.data?"sent":profileTarget.kind==="friend"?"":profileTarget.kind));
-    if(fr.data)friendUids.add(base.uid);else friendUids.delete(base.uid);
+    if(fr.data&&!isBlocked(base.uid))friendUids.add(base.uid);else friendUids.delete(base.uid);
     profileTarget={...base,...(prof.data||{}),uid:base.uid,kind,state:base.state};
     if(menu&&menu.title==="Perfil")render();
   }catch(e){}
@@ -1853,6 +1926,7 @@ async function acceptFriendRequest(p){
   friendUids.add(p.uid);
 }
 function messageForm(p,back=onlineMenu,backIsMesa=false){
+  if(isBlocked(p.uid)){speak("Você bloqueou essa pessoa. Desbloqueie no perfil para mandar mensagem.");openProfile(p,back,backIsMesa);return}
   menu=null;optsEl.innerHTML="";
   const f=document.createElement("form");
   f.innerHTML='<label for="msg">Mensagem privada para '+spokenPerson(p.displayName,p.username)+'</label><input id="msg" autocomplete="off">'+
@@ -1887,25 +1961,38 @@ async function fetchRanking(){
 }
 async function fetchFriends(back=onlineMenu){
   speak("Buscando meus amigos e solicitações.");
-  const [fr,req,pres]=await Promise.all([
+  const [fr,req,pres,fav,blk]=await Promise.all([
     http("GET",dbUrl("/friends/"+fb.uid)).catch(()=>({data:null})),
     http("GET",dbUrl("/friendRequests/"+fb.uid)).catch(()=>({data:null})),
     http("GET",dbUrl("/presence")).catch(()=>({data:null})),
+    http("GET",dbUrl("/profiles/"+fb.uid+"/favorites")).catch(()=>({data:null})),
+    http("GET",dbUrl("/profiles/"+fb.uid+"/blocked")).catch(()=>({data:null})),
   ]);
-  const now=Date.now(), out=[]; friendUids=new Set(Object.keys(fr.data||{}));
-  for(const [uid,r] of Object.entries(req.data||{}))
-    out.push({uid,kind:"request",username:r.fromUser,displayName:r.fromDisplayName});
+  mergeBlockedRemote(blk.data);mergeFavoritesRemote(fav.data);
+  const now=Date.now(), out=[];
+  friendUids=new Set(Object.keys(fr.data||{}).filter(uid=>!isBlocked(uid)));
   for(const [uid,f] of Object.entries(fr.data||{})){
+    if(isBlocked(uid))continue;
     const p=(pres.data||{})[uid];
-    out.push({uid,kind:"friend",username:f.username,displayName:f.displayName,
+    out.push({uid,kind:"friend",username:f.username,displayName:f.displayName,favorite:isFavorite(uid),
       state:p&&now-p.ts<40000?p.state:"fora do online agora"});
   }
+  // Favoritos primeiro na lista (pedido de Kauã), depois solicitações e os outros amigos.
+  out.sort((a,b)=>(b.favorite?1:0)-(a.favorite?1:0));
+  for(const [uid,r] of Object.entries(req.data||{})){
+    if(isBlocked(uid))continue;
+    out.push({uid,kind:"request",username:r.fromUser,displayName:r.fromDisplayName});
+  }
+  for(const [uid,b] of Object.entries(blk.data||{}))
+    out.push({uid,kind:"blocked",username:b.username,displayName:b.displayName});
   const spoken=f=>f.kind==="request"
     ?"Solicitação de amizade de "+spokenPerson(f.displayName,f.username)+". Toque duas vezes para abrir o perfil e aceitar ou recusar."
-    :"Amigo "+spokenPerson(f.displayName,f.username)+", "+f.state+". Toque duas vezes para abrir o perfil.";
+    :f.kind==="blocked"
+    ?"Pessoa bloqueada: "+spokenPerson(f.displayName,f.username)+". Toque duas vezes para abrir o perfil e desbloquear."
+    :(f.favorite?"Favorito. ":"")+"Amigo "+spokenPerson(f.displayName,f.username)+", "+f.state+". Toque duas vezes para abrir o perfil.";
   showMenu("Meus amigos",out.map(f=>({label:spoken(f),action:()=>openProfile(f,()=>fetchFriends(back),back===waitMenu)}))
     .concat([{label:back===waitMenu?"Voltar para a mesa":"Voltar",action:back}]),
-    (out.length?out.length+" amigos ou solicitações. "+spoken(out[0]):"Meus amigos. Nenhum amigo ou solicitação agora.")+(back===waitMenu?" Você continua na mesa; voltar retorna para a mesa.":""),back);
+    (out.length?out.length+" amigos ou solicitações, favoritos primeiro. "+spoken(out[0]):"Meus amigos. Nenhum amigo ou solicitação agora.")+(back===waitMenu?" Você continua na mesa; voltar retorna para a mesa.":""),back);
 }
 /* Chat ÚNICO da sala principal e da mesa (correção de Kauã): é o
    mesmo chat; a pessoa escolhe falar na voz ao vivo ou escrever em
@@ -2646,13 +2733,14 @@ let friendOnlinePrev={}, friendPresencePending={}, lastPresenceAnnounce={};
 let seenPrivateMessageIds=null, pendingEventAnnouncements=[];
 function eventAnnounceSafe(){ return !match&&!readerGate&&!narratorSilentCounter; }
 function queueEventAnnouncement(text,chime){
-  pendingEventAnnouncements.push({text,chime:!!chime});
+  pendingEventAnnouncements.push({text,chime:chime===true?"private":(chime||"")});
   flushEventAnnouncements();
 }
 function flushEventAnnouncements(){
   if(!eventAnnounceSafe()||!pendingEventAnnouncements.length)return;
   const items=pendingEventAnnouncements.splice(0,pendingEventAnnouncements.length);
-  if(items.some(i=>i.chime))privateMessageChime();
+  if(items.some(i=>i.chime==="favorite"))favoriteConnectChime();
+  else if(items.some(i=>i.chime==="private"))privateMessageChime();
   speak(items.map(i=>i.text).join(" "),false);
 }
 function privateMessageChime(){
@@ -2669,6 +2757,22 @@ function privateMessageChime(){
     buzz(80);
   }catch(e){}
 }
+/* Barulhinho do favorito conectando: três tons subindo, diferente do
+   barulhinho de mensagem privada (dois tons) e sem fala para amigo comum. */
+function favoriteConnectChime(){
+  try{
+    const ac=audio(),t=ac.currentTime;
+    [523,784,1046].forEach((f,i)=>{
+      const o=ac.createOscillator(),g=ac.createGain();
+      o.type="triangle";o.frequency.value=f;
+      g.gain.setValueAtTime(.0001,t+i*.13);
+      g.gain.exponentialRampToValueAtTime(.25,t+i*.13+.02);
+      g.gain.exponentialRampToValueAtTime(.0001,t+i*.13+.2);
+      o.connect(g);g.connect(ac.destination);o.start(t+i*.13);o.stop(t+i*.13+.22);
+    });
+    buzz([60,40,60]);
+  }catch(e){}
+}
 function seenMessagesLoad(){
   const all=store.get("seenPrivateMessages",{})||{};
   return new Set(all[fb.uid]||[]);
@@ -2682,14 +2786,18 @@ async function checkFriendPresenceAndMessages(){
   if(!fb.uid||!fb.token||presenceMsgInFlight)return;
   presenceMsgInFlight=true;
   try{
-    const [fr,pres,msgs]=await Promise.all([
+    const [fr,pres,msgs,fav,blk]=await Promise.all([
       http("GET",dbUrl("/friends/"+fb.uid)).catch(()=>({data:null})),
       http("GET",dbUrl("/presence")).catch(()=>({data:null})),
       http("GET",dbUrl("/messages/"+fb.uid)).catch(()=>({data:null})),
+      http("GET",dbUrl("/profiles/"+fb.uid+"/favorites")).catch(()=>({data:null})),
+      http("GET",dbUrl("/profiles/"+fb.uid+"/blocked")).catch(()=>({data:null})),
     ]);
+    mergeBlockedRemote(blk.data);mergeFavoritesRemote(fav.data);
     const now=Date.now();
     // --- presença de amigos ---
-    const friends=fr.data||{};
+    const friends={};
+    for(const [uid,f] of Object.entries(fr.data||{}))if(!isBlocked(uid))friends[uid]=f;
     friendUids=new Set(Object.keys(friends));
     const onlineNow={};
     for(const uid of Object.keys(friends)){
@@ -2717,7 +2825,7 @@ async function checkFriendPresenceAndMessages(){
         const key=uid+"|"+(is?"on":"off");
         if(lastPresenceAnnounce[key]&&now-lastPresenceAnnounce[key]<60000)continue;
         lastPresenceAnnounce[key]=now;
-        queueEventAnnouncement(name+(is?" conectou-se.":" desconectou-se."),false);
+        queueEventAnnouncement(name+(is?" conectou-se.":" desconectou-se."),is&&isFavorite(uid)?"favorite":false);
       }
       for(const uid of Object.keys(onlineNow))if(friendOnlinePrev[uid])friendOnlinePrev[uid]=onlineNow[uid];
     }
@@ -2733,7 +2841,7 @@ async function checkFriendPresenceAndMessages(){
       for(const m of list){
         if(seenPrivateMessageIds.has(m.id))continue;
         seenPrivateMessageIds.add(m.id);changed=true;
-        if(m.fromUid===fb.uid)continue;
+        if(m.fromUid===fb.uid||isBlocked(m.fromUid))continue;
         queueEventAnnouncement("Mensagem privada de "+spokenPerson(m.fromDisplayName,m.fromUser)+": "+(m.text||""),true);
       }
       if(changed)seenMessagesSave();
@@ -2755,6 +2863,7 @@ async function checkInvite(){
   try{
     const r=await http("GET",dbUrl("/invites/"+fb.uid));
     const inv=r.data;if(!inv)return;
+    if(isBlocked(inv.fromUid)){http("DELETE",dbUrl("/invites/"+fb.uid)).catch(()=>{});return}
     if(Date.now()-inv.ts>90000){http("DELETE",dbUrl("/invites/"+fb.uid)).catch(()=>{});return}
     const key=(inv.fromUid||"")+"|"+inv.ts+"|"+inv.tableId;
     if(key===snoozedInviteKey&&Date.now()<snoozedInviteUntil)return;
@@ -2794,7 +2903,7 @@ async function checkFriendRequests(){
   try{
     const r=await http("GET",dbUrl("/friendRequests/"+fb.uid));
     const reqs=Object.entries(r.data||{}).map(([uid,x])=>({uid,kind:"request",username:x.fromUser,displayName:x.fromDisplayName,ts:x.ts||0}))
-      .filter(x=>!friendUids.has(x.uid)).sort((a,b)=>b.ts-a.ts);
+      .filter(x=>!friendUids.has(x.uid)&&!isBlocked(x.uid)).sort((a,b)=>b.ts-a.ts);
     const req=reqs.find(x=>!((x.uid+"|"+x.ts)===snoozedFriendKey&&Date.now()<snoozedFriendUntil));
     if(!req||!canShowInvitePrompt())return;
     pendingFriendRequest=req; inviteReturnMenu=menu; inviteReturnBack=currentBack;
