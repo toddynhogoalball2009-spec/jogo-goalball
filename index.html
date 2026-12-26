@@ -1219,7 +1219,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.26-17";
+const SITE_VERSION="2026.12.26-18";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -1303,6 +1303,129 @@ function voiceCommands(){
     {name:"repetir",keys:["repetir","repete","ouvir de novo","fala de novo"],run:()=>{speak(lastMenuPrompt||statusEl.textContent||"Menu principal.")}},
   ];
 }
+
+/* Criar mesa por voz falando e o jogo arrumando a mesa (Kauã
+   26/12/2026): dentro do falar com o jogo, desativado por padrão.
+   Entende categoria, aberta/privada e tempo falados, confirma
+   ouvindo de volta e cria a mesa já com essas escolhas. */
+function parseVoiceTable(text){
+  const t=normVoice(text);
+  if(!/(criar|cria|nova|abrir|montar|arrumar) (uma )?mesa/.test(t))return null;
+  const d={category:null,privateTable:null,durationIndex:null};
+  if(/\b(feminina|feminino|mulheres|meninas)\b/.test(t))d.category="Feminino";
+  else if(/\b(masculina|masculino|homens|meninos)\b/.test(t))d.category="Masculino";
+  if(/\b(privada|privado|fechada|so convidados)\b/.test(t))d.privateTable=true;
+  else if(/\b(aberta|aberto|publica|publico|para todo mundo)\b/.test(t))d.privateTable=false;
+  if(/\b(cinco|5) minutos?\b/.test(t)||/\brapidinho\b/.test(t))d.durationIndex=0;
+  else if(/\b(oito|8) minutos?\b/.test(t))d.durationIndex=1;
+  else if(/\b(doze|12) minutos?\b/.test(t)||/\bnormal\b/.test(t))d.durationIndex=2;
+  return d;
+}
+function voiceTableSummary(d){
+  const parts=["Mesa"];
+  if(d.category)parts.push(d.category.toLowerCase());
+  if(d.privateTable===true)parts.push("privada");
+  else if(d.privateTable===false)parts.push("aberta");
+  if(d.durationIndex!==null)parts.push(["cinco minutos","oito minutos","doze minutos"][d.durationIndex]+" de cada tempo");
+  return parts.join(" ");
+}
+function confirmVoiceTable(d){
+  const summary=voiceTableSummary(d);
+  showMenu("Confirmar mesa por voz",[
+    {label:"Sim, criar "+summary.toLowerCase(),action:()=>createVoiceTable(d)},
+    {label:"Não, falar de novo",action:()=>listenVoiceCommand()},
+    {label:"Voltar ao menu principal",action:mainMenu},
+  ],summary+". Confirmar? Fale sim ou não, ou toque em sim ou não.",mainMenu);
+  listenVoiceYesNoGeneric(()=>createVoiceTable(d),()=>listenVoiceCommand());
+}
+function createVoiceTable(d){
+  if(!(fb&&fb.uid&&fb.token)){speak("Para criar a mesa, primeiro entre na sua conta do online. Depois fale criar mesa de novo.");setTimeout(enterOnline,600);return}
+  if(d.category){category=d.category}
+  if(d.durationIndex!==null){matchDurationIndex=d.durationIndex}
+  savePrefs();
+  speak("Arrumando sua mesa. Escolha a competição, e eu crio a mesa já do seu jeito. Time e pessoa você escolhe dentro da mesa.");
+  chooseCompetition(true,()=>createTable("Mesa de "+(fb.user||profile||"jogador"),null,"","",d.privateTable===true));
+}
+function listenVoiceYesNoGeneric(onYes,onNo){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR)return;
+  try{
+    const rec=new SR(); rec.lang="pt-BR"; rec.interimResults=false; rec.maxAlternatives=1;
+    rec.onresult=e=>{
+      const t=normVoice(e.results[0][0].transcript);
+      if(/\bsim\b/.test(t)||/\bconfirmar\b/.test(t)||/\bpode\b/.test(t))onYes();
+      else if(/\bnao\b/.test(t))onNo();
+    };
+    rec.onerror=()=>{}; rec.start();
+  }catch(e){}
+}
+
+/* Voz dentro da mesa (Kauã 26/12/2026): convidar pelo nome e
+   botar bot, só dentro da mesa, confirmando antes. */
+function parseVoiceInvite(text){
+  const t=normVoice(text);
+  const m=t.match(/^(?:convidar|convida|chamar|chama) (.+?)(?: para a mesa| pra mesa| para minha mesa| pra minha mesa)?$/);
+  if(!m)return null;
+  const name=m[1].trim();
+  if(!name||name==="jogador"||name==="alguem")return null;
+  return name;
+}
+async function voiceInviteByName(name){
+  if(!onlineMatch||!onlineMatch.waiting){speak("Convite por voz é dentro da mesa. Crie ou entre numa mesa primeiro.");return}
+  speak("Procurando "+name+" entre amigos e jogadores conectados.");
+  const [pres,fr]=await Promise.all([
+    http("GET",dbUrl("/presence")).catch(()=>({data:null})),
+    http("GET",dbUrl("/friends/"+fb.uid)).catch(()=>({data:null})),
+  ]);
+  const now=Date.now(),cands=[];
+  for(const [uid,v] of Object.entries(pres.data||{}))
+    if(uid!==fb.uid&&now-v.ts<40000&&!isBlocked(uid))cands.push({uid,username:v.username,displayName:v.displayName});
+  for(const [uid,v] of Object.entries(fr.data||{}))
+    if(uid!==fb.uid&&!isBlocked(uid)&&!cands.some(c=>c.uid===uid))cands.push({uid,username:v.username,displayName:v.displayName});
+  const q=normVoice(name);
+  const hits=cands.filter(c=>normVoice(c.displayName||"").includes(q)||normVoice(c.username||"").includes(q)||q.includes(normVoice(c.displayName||""))&&normVoice(c.displayName||"").length>2);
+  if(!hits.length){speak("Não achei "+name+" entre amigos e conectados agora. Continue deslizando, sem problema.");setTimeout(waitMenu,900);return}
+  const confirmOne=c=>{
+    showMenu("Confirmar convite",[
+      {label:"Sim, convidar "+spokenPerson(c.displayName,c.username)+" para a mesa",action:()=>{sendInvite(c.uid,c.username);setTimeout(waitMenu,700)}},
+      {label:"Não, voltar para a mesa",action:waitMenu},
+    ],"Convidar "+spokenPerson(c.displayName,c.username)+" para a sua mesa? Fale sim ou não, ou toque.",waitMenu);
+    listenVoiceYesNoGeneric(()=>{sendInvite(c.uid,c.username);setTimeout(waitMenu,700)},waitMenu);
+  };
+  if(hits.length===1)confirmOne(hits[0]);
+  else showMenu("Qual pessoa?",hits.map(c=>({label:spokenPerson(c.displayName,c.username),action:()=>confirmOne(c)}))
+    .concat([{label:"Voltar para a mesa",action:waitMenu}]),
+    "Achei "+hits.length+" pessoas com esse nome. Deslize e toque na certa.",waitMenu);
+}
+function parseVoiceBot(text){
+  const t=normVoice(text);
+  if(!/(botar|adicionar|colocar|por) (um |dois |tres |quatro |cinco )?(bot|robo)/.test(t)&&!/^bot\b/.test(t))return null;
+  let count=1;
+  if(/\bdois\b|\b2\b/.test(t))count=2; else if(/\btres\b|\b3\b/.test(t))count=3;
+  else if(/\bquatro\b|\b4\b/.test(t))count=4; else if(/\bcinco\b|\b5\b/.test(t))count=5;
+  let level=1;
+  if(/\bfacil\b/.test(t))level=0; else if(/\bdificil\b/.test(t))level=2;
+  // nome, tema ou categoria falados
+  for(const [cat,themes] of bots)for(const [theme,names] of themes){
+    for(const n of names)if(t.includes(normVoice(n)))return {cat,theme,names:[n],level,count,label:n};
+  }
+  for(const [cat,themes] of bots)for(const [theme,names] of themes){
+    if(theme&&t.includes(normVoice(theme)))return {cat,theme,names,level,count,label:botThemeLabel(cat,theme)};
+    if(t.includes(normVoice(cat)))return {cat,theme,names,level,count,label:cat};
+  }
+  const first=bots[0];
+  return {cat:first[0],theme:first[1][0][0],names:first[1][0][1],level,count,label:first[0]};
+}
+function confirmVoiceBot(d){
+  if(!onlineMatch||!onlineMatch.host||!onlineMatch.waiting){speak("Bot só entra na sua mesa, antes de começar. Crie a sua mesa primeiro.");return}
+  const names=[];for(let i=0;i<d.count;i++)names.push(d.names[i%d.names.length]);
+  const summary=(d.count===1?"Botar um bot":"Botar "+d.count+" bots")+": "+names.join(", ")+", "+d.label+", nível "+levels[d.level];
+  showMenu("Confirmar bot por voz",[
+    {label:"Sim, "+summary.toLowerCase(),action:()=>{pendingBotCount=d.count;addBotsToTable(d.cat,d.theme,d.names,d.level)}},
+    {label:"Não, voltar para a mesa",action:waitMenu},
+  ],summary+". Confirmar? Fale sim ou não, ou toque.",waitMenu);
+  listenVoiceYesNoGeneric(()=>{pendingBotCount=d.count;addBotsToTable(d.cat,d.theme,d.names,d.level)},waitMenu);
+}
 function matchVoiceCommand(text){
   const t=normVoice(text); if(!t)return {kind:"none"};
   const cmds=voiceCommands();
@@ -1360,10 +1483,13 @@ function listenVoiceCommand(){
     voiceRec=new SR();
     voiceRec.lang="pt-BR"; voiceRec.interimResults=false; voiceRec.maxAlternatives=3;
     voiceListening=true;
-    speak("Pode falar. Por exemplo: criar mesa, jogar online, meus amigos ou configurações.");
+    speak("Pode falar. Por exemplo: criar mesa masculina aberta de cinco minutos, jogar online, meus amigos ou configurações.");
     voiceRec.onresult=e=>{
       voiceListening=false;
       const alts=[]; for(let i=0;i<e.results[0].length;i++)alts.push(e.results[0][i].transcript);
+      for(const a of alts){const inv=parseVoiceInvite(a); if(inv){voiceInviteByName(inv);return}
+        const vb=parseVoiceBot(a); if(vb){confirmVoiceBot(vb);return}
+        const vt=parseVoiceTable(a); if(vt){confirmVoiceTable(vt);return}}
       let best={kind:"none"};
       for(const a of alts){const m=matchVoiceCommand(a); if(m.kind==="one"){best=m;break} if(best.kind==="none"&&m.kind!=="none")best=m}
       if(best.kind==="one")runVoiceCommand(best.cmd);
@@ -3356,6 +3482,7 @@ function waitMenu(){
   opts.push({label:chatLabel("mesa"),action:()=>openTextChat(onlineMatch.id)});
   opts.push({label:"Ouvir quem está na mesa",action:()=>{speak(tableSpoken(onlineMatch.table));setTimeout(waitMenu,900)}});
   opts.push({label:onlineMatch.host?"Cancelar mesa e voltar aos menus":"Sair da mesa e voltar aos menus",action:()=>leaveTable("Você voltou aos menus do online.")});
+  if(voiceMenuEnabled)opts.unshift(voiceMenuOption());
   showMenu("Sua mesa",opts,tableSpoken(onlineMatch.table)+" "+(opts[0]?opts[0].label:"")+". Deslize para passar e toque duas vezes para escolher.",()=>leaveTable("Você voltou aos menus do online."));
 }
 function botThemeLabel(cat,theme){return cat+(theme?", "+theme:"")}
