@@ -857,7 +857,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.26-3";
+const SITE_VERSION="2026.12.26-4";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -1264,7 +1264,7 @@ function coachClockText(){
   if(!match||!match.clockStarted)return "O relógio ainda não começou.";
   const ms=match.paused?Math.max(0,match.clockRemainingMs||0):Math.max(0,(match.clockDeadlineAt||Date.now())-Date.now());
   const sec=Math.ceil(ms/1000),min=Math.floor(sec/60),rest=sec%60;
-  return "Tempo: "+((match.half||1)===2?"segundo tempo":"primeiro tempo")+", faltam "+min+(min===1?" minuto":" minutos")+(rest?" e "+rest+(rest===1?" segundo":" segundos"):"")+".";
+  return "Tempo: "+(match.tiebreak==="golden"?"prorrogação de gol de ouro":match.tiebreak==="penalties"?"decisão por penalidades":(match.half||1)===2?"segundo tempo":"primeiro tempo")+", faltam "+min+(min===1?" minuto":" minutos")+(rest?" e "+rest+(rest===1?" segundo":" segundos"):"")+".";
 }
 function coachSubOut(){
   const opts=match.myPlayers.map((name,i)=>({label:"Sai "+name,personName:name,detail:"Tirar "+name+" da quadra do "+match.my.name+".",
@@ -1309,7 +1309,7 @@ function startOfflineNow(myTeam,bot=null){
   const myBench=solo?[]:(coachStarters?myTeam.players:leaguePlayers?leaguePlayers.mine:myCandidates).filter(x=>!myPlayers.includes(x));
   const oppBench=solo?[]:(leaguePlayers?leaguePlayers.opp:opp.players).filter(x=>!oppPlayers.includes(x));
   match={my:myTeam,opp,myScore:0,oppScore:0,turn:0,half:1,phase:"intro",bot,solo,myPlayers,oppPlayers,myBench,oppBench,myRot:0,oppRot:0,
-    ai:bot? [0.34,0.54,0.74][bot.level] : 0.52, defenseZone:1, defensePos:4, counter:false, counterActive:false, coachMode:!!coachStarters, coachTimeouts:0, career:pendingCareerMatch,league:pendingLeagueMatch,event:pendingEventMatch}; pendingCareerMatch=false; pendingLeagueMatch=false; pendingEventMatch=false;
+    ai:bot? [0.34,0.54,0.74][bot.level] : 0.52, defenseZone:1, defensePos:4, counter:false, counterActive:false, coachMode:!!coachStarters, coachTimeouts:0, career:pendingCareerMatch,careerPhase:pendingCareerPhase,league:pendingLeagueMatch,event:pendingEventMatch,tiebreak:null,pen:null,tieWinner:""}; pendingCareerMatch=false;pendingCareerPhase=""; pendingLeagueMatch=false; pendingEventMatch=false;
   menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>';
   $("#pause").onclick=pauseMenu;
   const who=mode===1&&person?(" Você joga como "+person+"."):"";
@@ -1325,6 +1325,7 @@ function scoreText(){return "Placar: "+match.my.name+" "+match.myScore+", "+matc
 function scheduleClockTimeout(ms){
   const m=match;clearTimeout(match.clockTimer);
   match.clockTimer=setTimeout(()=>{if(match!==m||match.paused||match.phase==="finished")return;
+    if(match.tiebreak==="golden"){startPenalties();return}
     if(matchHalves()===2&&match.clockHalf===1&&!match.intervalAnnounced){
       narratorSilentCounter=false;match.counter=false;match.counterActive=false;match.intervalAnnounced=true;match.clockHalf=2;match.half=2;match.inInterval=true;
       whistle(2);noise(1.5,.3*crowdVolumeFactor());
@@ -1427,9 +1428,9 @@ function nextTurn(myAttack){
   const turnToken=match.turn;
   if(myAttack){
     const thrower=match.myPlayers[match.myRot%match.myPlayers.length];match.myRot++;
-    speak(match.coachMode?("Seu time ataca com "+thrower+". Espera o play do árbitro."):("Sua vez de atacar com "+thrower+". Espera o play do árbitro."));
+    speak(match.tiebreak==="penalties"?("Penalidade do "+match.my.name+". Arremessa "+thrower+". "+penScoreText()+" Espera o play do árbitro."):(match.coachMode?("Seu time ataca com "+thrower+". Espera o play do árbitro."):("Sua vez de atacar com "+thrower+". Espera o play do árbitro.")));
   }else{
-    speak("Vez do "+match.opp.name+" atacar. Prepare para defender. Espera o play do árbitro.");
+    speak(match.tiebreak==="penalties"?("Penalidade do "+match.opp.name+". Prepare para defender. "+penScoreText()+" Espera o play do árbitro."):("Vez do "+match.opp.name+" atacar. Prepare para defender. Espera o play do árbitro."));
   }
   const release=()=>{
     if(!match||match.phase!=="referee"||match.turn!==turnToken)return;
@@ -1486,7 +1487,7 @@ function matchDefend(zone){
   setTimeout(()=>resolveShot(false,match.defenseZone,match.oppForce,zone),2100);
 }
 function resolveShot(mine,zone,force,defZone){
-  if(!match||match.phase==="finished")return;
+  if(!match||match.phase==="finished"||match.phase==="intro")return;
   match.turn++;
   const atkTeam=mine?match.my:match.opp, defTeam=mine?match.opp:match.my;
   const roll=Math.random();
@@ -1496,16 +1497,21 @@ function resolveShot(mine,zone,force,defZone){
   if(defZone===zone){defense=true;if(!wasCounter)defenseThud(zone);
     text="Defesa do "+defTeam.name+" na "+sides[zone]+"! Parou o arremesso com "+forces[force]+" com o corpo, bola dominada!";}
   else{goal=true;
-    if(mine)match.myScore++;else match.oppScore++;
+    if(match.tiebreak==="penalties"){if(mine)match.pen.my++;else match.pen.opp++}
+    else if(mine)match.myScore++;else match.oppScore++;
     if(!wasCounter)goalSound(mine); // contra-ataque: só a bola, sem torcida
     text=(mine?(match.coachMode?"Gol do seu time! Gol do "+atkTeam.name+"! ":"Gol seu! Gol do "+atkTeam.name+"! É gol do seu time! "):(match.coachMode?"Gol do adversário. Gol do "+atkTeam.name+". ":"Gol do adversário. Gol do "+atkTeam.name+". Não foi gol seu. "))+
       "Arremesso com "+forces[force]+" na "+sides[zone]+(breakthrough?", a bola forte furou a defesa.":defZone<0?", a defesa não chegou a tempo.":", a defesa foi para outro lado.")+
       " "+scoreText()+" Repito o placar: "+scoreText();
     if(match.bot)text+=" "+botPhrase(!mine);
   }
+  if(match.tiebreak==="penalties"){
+    if(mine)match.pen.myTaken++;else match.pen.oppTaken++;
+    text+=" "+penScoreText();
+  }
   recordPlay(mine,zone,force,goal,defense,text);
   match.counterActive=false;
-  if(defense&&!wasCounter){
+  if(defense&&!wasCounter&&match.tiebreak!=="penalties"){
     /* Defesa de lance normal abre contra-ataque: narrador cala e o
        próximo turno vem rápido, só com a bola. */
     match.counter=true;silenceNarratorForCounter();statusEl.textContent=text;
@@ -1519,7 +1525,9 @@ function resolveShot(mine,zone,force,defZone){
   }
   const nextMine=!mine;match.nextMyAttack=nextMine;
   const goNext=()=>{if(!match)return;if(match.paused){setTimeout(goNext,600);return}
-    if(!match.counter&&(match.turn===6||match.turn===18)&&match.timeoutAt!==match.turn){
+    if(match.tiebreak==="golden"&&goal){match.tieWinner=mine?"my":"opp";finishMatch();return}
+    if(match.tiebreak==="penalties"){const w=penWinner(match.pen);if(w){match.tieWinner=w;finishMatch();return}}
+    if(!match.tiebreak&&!match.counter&&(match.turn===6||match.turn===18)&&match.timeoutAt!==match.turn){
       match.timeoutAt=match.turn;
       const team=match.myScore<match.oppScore?match.my:match.oppScore<match.myScore?match.opp:(match.turn===6?match.opp:match.my);
       try{playReal(realSounds.timeOut,.95*refereeVolumeFactor(),3000,1,"arbitro")}catch(e){}
@@ -1535,12 +1543,57 @@ function botPhrase(botScored){
   if(c==="Filmes e séries"){const info=filmSeriesInfo[match.bot.theme];if(info)return botScored?"O bot anuncia: "+info.win:"O bot fala: "+info.lose;return botScored?"O bot anuncia: esse gol foi cena de série, episódio de hoje!":"O bot fala: calma, ainda tem episódio para virar!"}
   return botScored?"O bot zoa: gol com piada pronta!":"O bot fala: essa defesa foi mais engraçada que eu!";
 }
+/* Empate: prorrogação de gol de ouro de seis minutos e, se ninguém
+   fizer gol, decisão por penalidades (escolha de Kauã em 26/12/2026).
+   Campeonato de pontos continua com empate valendo um ponto. */
+function penScoreText(){return match&&match.pen?("Penalidades: "+match.my.name+" "+match.pen.my+", "+match.opp.name+" "+match.pen.opp+"."):""}
+function penWinner(pen){
+  if(!pen)return "";
+  const myLeft=Math.max(0,5-pen.myTaken),oppLeft=Math.max(0,5-pen.oppTaken);
+  if(pen.myTaken<=5&&pen.oppTaken<=5){
+    if(pen.my>pen.opp+oppLeft)return "my";
+    if(pen.opp>pen.my+myLeft)return "opp";
+    if(pen.myTaken===5&&pen.oppTaken===5&&pen.my!==pen.opp)return pen.my>pen.opp?"my":"opp";
+    return "";
+  }
+  if(pen.myTaken===pen.oppTaken&&pen.my!==pen.opp)return pen.my>pen.opp?"my":"opp";
+  return "";
+}
+function needsTiebreak(m){
+  return m.myScore===m.oppScore&&!m.league&&!(m.career&&m.careerPhase==="Fase de grupos")&&!m.tieWinner;
+}
+function startGoldenGoal(){
+  const m=match;if(!m)return;
+  m.tiebreak="golden";m.half=3;m.phase="intro";m.counter=false;m.counterActive=false;narratorSilentCounter=false;
+  clearTimeout(m.defendTimer);
+  m.timeExpired=false;m.clockStarted=true;m.inInterval=false;
+  m.clockRemainingMs=6*60*1000;m.clockDeadlineAt=Date.now()+m.clockRemainingMs;
+  scheduleClockTimeout(m.clockRemainingMs);
+  whistle(2);noise(1.2,.25*crowdVolumeFactor());
+  speak("Tempo esgotado e a partida está empatada. "+scoreText()+" Vamos para a prorrogação de gol de ouro: seis minutos, e o primeiro gol vence a partida. Se ninguém fizer gol, a decisão vai para as penalidades.",false);
+  const nextMine=m.nextMyAttack!==false;
+  setTimeout(()=>{if(match===m&&!m.paused&&m.phase==="intro")nextTurn(nextMine)},4200);
+}
+function startPenalties(){
+  const m=match;if(!m||m.phase==="finished")return;
+  m.tiebreak="penalties";m.phase="intro";m.counter=false;m.counterActive=false;narratorSilentCounter=false;
+  clearTimeout(m.clockTimer);clearTimeout(m.defendTimer);m.timeExpired=true;
+  m.pen={my:0,opp:0,myTaken:0,oppTaken:0};
+  whistle(2);noise(1.2,.25*crowdVolumeFactor());
+  speak("Acabou a prorrogação sem gol. "+scoreText()+" Decisão por penalidades: melhor de cinco arremessos para cada lado, um de cada vez. Se continuar empatado, morte súbita. A torcida cala antes de cada arremesso.",false);
+  setTimeout(()=>{if(match===m&&!m.paused&&m.phase==="intro")nextTurn(true)},4600);
+}
 function finishMatch(){
   narratorSilentCounter=false;if(match){match.counter=false;match.counterActive=false}
   if(!match||match.phase==="finished")return;
+  if(needsTiebreak(match)&&!match.tiebreak){startGoldenGoal();return}
+  if(match.tiebreak==="golden"&&match.myScore===match.oppScore){startPenalties();return}
   const m=match;clearTimeout(m.clockTimer);clearTimeout(m.intervalTimer);clearTimeout(m.defendTimer);match.phase="finished";whistle(3);
-  const res=m.coachMode?(m.myScore>m.oppScore?"Seu time venceu, técnico!":m.myScore<m.oppScore?"Seu time perdeu, técnico.":"Empate."):(m.myScore>m.oppScore?"Você venceu!":m.myScore<m.oppScore?"Você perdeu.":"Empate.");
-  speak("Fim da partida. "+res+" Placar final: "+m.my.name+" "+m.myScore+", "+m.opp.name+" "+m.oppScore+".",false);
+  const won=m.tieWinner?m.tieWinner==="my":m.myScore>m.oppScore;
+  const lost=m.tieWinner?m.tieWinner==="opp":m.myScore<m.oppScore;
+  const how=m.tiebreak==="penalties"?" nas penalidades":m.tiebreak==="golden"?" com gol de ouro na prorrogação":"";
+  const res=m.coachMode?(won?"Seu time venceu"+how+", técnico!":lost?"Seu time perdeu"+how+", técnico.":"Empate."):(won?"Você venceu"+how+"!":lost?"Você perdeu"+how+".":"Empate.");
+  speak("Fim da partida. "+res+" Placar final: "+m.my.name+" "+m.myScore+", "+m.opp.name+" "+m.oppScore+"."+(m.tiebreak==="penalties"?" Nas penalidades: "+m.my.name+" "+m.pen.my+", "+m.opp.name+" "+m.pen.opp+".":""),false);
   menu=null;optsEl.innerHTML="";
   const extra=finishHooks(m);
   const b=document.createElement("button");b.className="opt";b.textContent="Voltar ao menu principal";
@@ -3218,15 +3271,15 @@ async function startTableMatch(){
       await http("PATCH",dbUrl("/tables/"+m.id),{status:"playing",scoreHost:t.scoreHost||0,scoreGuest:t.scoreGuest||0,turn:t.turn||0,half:t.half||1,eventSeq:0,matchSolo:!!t.matchSolo,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,matchDurationV:3,playerCount:seatCount(t),updated:Date.now()}).catch(()=>{});
       clearSavedOnlineMatch();
     }else{
-      Object.assign(t,{status:"playing",scoreHost:0,scoreGuest:0,turn:0,half:1,eventSeq:0,attackSeatBySide0:-1,attackSeatBySide1:-1,seatGoals:{},seatDefenses:{}});
-      await http("PATCH",dbUrl("/tables/"+m.id),{status:"playing",scoreHost:0,scoreGuest:0,turn:0,half:1,eventSeq:0,matchSolo:!!t.matchSolo,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,matchDurationV:3,playerCount:seatCount(t),updated:Date.now()}).catch(()=>{});
+      Object.assign(t,{status:"playing",scoreHost:0,scoreGuest:0,turn:0,half:1,eventSeq:0,attackSeatBySide0:-1,attackSeatBySide1:-1,seatGoals:{},seatDefenses:{},tiebreak:"",tieWinner:"",penHost:0,penGuest:0,penHostTaken:0,penGuestTaken:0});
+      await http("PATCH",dbUrl("/tables/"+m.id),{status:"playing",scoreHost:0,scoreGuest:0,turn:0,half:1,eventSeq:0,matchSolo:!!t.matchSolo,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,matchDurationV:3,playerCount:seatCount(t),tiebreak:"",tieWinner:"",penHost:0,penGuest:0,penHostTaken:0,penGuestTaken:0,updated:Date.now()}).catch(()=>{});
     }
     renderOnlineMatchButtons();publishPresence();
     const mesaText=t.matchSolo?"Jogar só com um: uma pessoa de cada lado, sem companheiros e sem substituição.":"Três titulares de cada lado, com substituição.";
     const refereesText=pickRefereesText();try{ensureSonsDados()}catch(e){}
     if(resuming){
-      scheduleOnlineClock((t.half||1)===2,t.resumeClockRemainingMs||null);
-      speak("Continua a partida online salva. Placar: "+t.hostTeam+" "+(t.scoreHost||0)+", "+t.guestTeam+" "+(t.scoreGuest||0)+", "+((t.half||1)===2?"segundo tempo":"primeiro tempo")+". "+mesaText+" Dois dedos pausa. Três dedos, voz ao vivo.");
+      if(t.tiebreak!=="penalties")scheduleOnlineClock((t.half||1)===2,t.resumeClockRemainingMs||null);
+      speak("Continua a partida online salva. Placar: "+t.hostTeam+" "+(t.scoreHost||0)+", "+t.guestTeam+" "+(t.scoreGuest||0)+", "+(t.tiebreak==="golden"?"prorrogação de gol de ouro":t.tiebreak==="penalties"?"decisão por penalidades":(t.half||1)===2?"segundo tempo":"primeiro tempo")+". "+mesaText+" Dois dedos pausa. Três dedos, voz ao vivo.");
       hostEvent("attack",nextAttackSeat(t.resumeAttackSide||0),"Continua a partida online salva. Placar: "+t.hostTeam+" "+(t.scoreHost||0)+", "+t.guestTeam+" "+(t.scoreGuest||0)+". Jogadores: "+tablePlayersSpoken(t)+".");
     }else{
       speak("Começa a partida na sua mesa, "+seatCount(t)+" jogadores. "+mesaText+" Tempo: "+matchDurationLabel(t.matchDurationIndex??matchDurationIndex)+". Arbitragem: "+refereesText+". Dois dedos pausa. Três dedos, voz ao vivo.");
@@ -3261,7 +3314,7 @@ async function pollTable(){
     const localSeq=onlineMatch.table?onlineMatch.table.eventSeq||0:0;
     if(onlineMatch.host&&onlineMatch.table&&(t.eventSeq||0)<localSeq){
       const old=onlineMatch.table;
-      Object.assign(t,{eventSeq:old.eventSeq,event:old.event,phase:old.phase,status:old.status,scoreHost:old.scoreHost,scoreGuest:old.scoreGuest,turn:old.turn,half:old.half});
+      Object.assign(t,{eventSeq:old.eventSeq,event:old.event,phase:old.phase,status:old.status,scoreHost:old.scoreHost,scoreGuest:old.scoreGuest,turn:old.turn,half:old.half,tiebreak:old.tiebreak||"",tieWinner:old.tieWinner||"",penHost:old.penHost||0,penGuest:old.penGuest||0,penHostTaken:old.penHostTaken||0,penGuestTaken:old.penGuestTaken||0});
     }
     const wasWaiting=onlineMatch.waiting;
     onlineMatch.table=t;updateChiefBanner();
@@ -3376,13 +3429,16 @@ async function hostEvent(phase,attackerSeat,text,goalFor="",counter=false){
   const ev={seq,phase,attackerSeat,defenderSeat,attackerUid:controllerUidFor(t,attackerSeat),defenderUid:controllerUidFor(t,defenderSeat),attackerControllerSeat:controllerSeatFor(t,attackerSeat),defenderControllerSeat:controllerSeatFor(t,defenderSeat),text,
     scoreHost:t.scoreHost,scoreGuest:t.scoreGuest,turn:t.turn,half:t.half,
     defenseZone:t.defenseZone??1,defensePos:t.defensePos??4,attackForce:t.attackForce??1,throwType:t.throwType??1,
-    goalFor,goalSeat:t.goalSeat??-1,counter:!!counter};
+    goalFor,goalSeat:t.goalSeat??-1,counter:!!counter,tiebreak:t.tiebreak||"",tieWinner:t.tieWinner||"",
+    penHost:t.penHost||0,penGuest:t.penGuest||0,penHostTaken:t.penHostTaken||0,penGuestTaken:t.penGuestTaken||0};
   t.event=ev;
   await http("PATCH",dbUrl("/tables/"+m.id),{eventSeq:seq,phase,attackerSeat,defenderSeat,attacker:t.attacker,defender:t.defender,
     scoreHost:t.scoreHost,scoreGuest:t.scoreGuest,turn:t.turn,half:t.half,defenseZone:ev.defenseZone,defensePos:ev.defensePos,
     attackForce:ev.attackForce,throwType:ev.throwType,attackSeatBySide0:t.attackSeatBySide0??-1,attackSeatBySide1:t.attackSeatBySide1??-1,
     seatGoals:t.seatGoals||{},seatDefenses:t.seatDefenses||{},status:t.status||"playing",seats:t.seats||{},
     matchSolo:!!t.matchSolo,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,matchDurationV:3,playerCount:seatCount(t),
+    tiebreak:t.tiebreak||"",tieWinner:t.tieWinner||"",penHost:t.penHost||0,penGuest:t.penGuest||0,
+    penHostTaken:t.penHostTaken||0,penGuestTaken:t.penGuestTaken||0,
     updated:Date.now(),event:ev}).catch(()=>{});
   m.lastEvent=seq;onEvent(t,ev);maybeBotTurn(phase,attackerSeat,defenderSeat,seq,!!counter);
 }
@@ -3449,7 +3505,7 @@ function onEvent(t,ev){
   if(ev.phase==="finished"||t.status==="finished"){
     onlineMatch.phase="finished";clearSavedOnlineMatch();whistle(3);
     if(botRotationHasNext())queueSpeak("Fim da rodada. Placar final: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+". O próximo bot é "+botRotationNextName()+". A próxima rodada começa sozinha em alguns segundos, ou toque no centro para começar já. Toque na esquerda ou na direita para voltar aos menus.");
-    else queueSpeak("Fim da partida online. Placar final: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+". Toque com dois dedos para voltar aos menus.");
+    else queueSpeak("Fim da partida online. Placar final: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+"."+((ev.tiebreak||t.tiebreak)==="penalties"?" Nas penalidades: "+t.hostTeam+" "+(ev.penHost??t.penHost??0)+", "+t.guestTeam+" "+(ev.penGuest??t.penGuest??0)+".":"")+" Toque com dois dedos para voltar aos menus.");
     recordMyStats(t);scheduleBotRotationNext();return;
   }
   const seq=ev.seq;
@@ -3587,14 +3643,36 @@ function hostResolve(defZone){
     result="Defesa de "+defName+" na "+sides[zone]+"! Parou o arremesso com "+forces[force]+" de "+atkName+" com o corpo, bola dominada!";}
   else{goalFor=hostAtk?"host":"guest";t.goalSeat=attackerSeat;
     t.seatGoals[String(attackerSeat)]=(t.seatGoals[String(attackerSeat)]||0)+1;
-    if(hostAtk)t.scoreHost++;else t.scoreGuest++;
+    if(t.tiebreak==="penalties"){if(hostAtk)t.penHost=(t.penHost||0)+1;else t.penGuest=(t.penGuest||0)+1}
+    else if(hostAtk)t.scoreHost++;else t.scoreGuest++;
     result="Gol do "+atkTeam+"! É gol de "+atkName+" com "+forces[force]+"! A bola foi na "+sides[zone]+
       (breakthrough?" e a bola forte furou a defesa.":defZone<0?" e "+defName+" não chegou a tempo.":" e "+defName+" defendeu para outro lado.");
     if(atk&&atk.bot&&seatPlaysAlone(t,attackerSeat))result+=" "+botPhraseFor(atk.displayName,true);
   }
   if(defense&&def&&def.bot&&seatPlaysAlone(t,defenderSeat))result+=" "+botPhraseFor(def.displayName,false);
+  if(t.tiebreak==="penalties"){if(hostAtk)t.penHostTaken=(t.penHostTaken||0)+1;else t.penGuestTaken=(t.penGuestTaken||0)+1}
   const score=" Placar: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+".";
+  const penScore=t.tiebreak==="penalties"?(" Penalidades: "+t.hostTeam+" "+(t.penHost||0)+", "+t.guestTeam+" "+(t.penGuest||0)+"."):"";
   const durIdx=t.matchDurationIndex??matchDurationIndex;
+  const nextSeatEarly=nextAttackSeat(hostAtk?1:0);
+  if(t.tiebreak==="penalties"){
+    const w=penWinner({my:t.penHost||0,opp:t.penGuest||0,myTaken:t.penHostTaken||0,oppTaken:t.penGuestTaken||0});
+    if(w){t.status="finished";t.tieWinner=w==="my"?"host":"guest";clearTimeout(onlineMatch.clockTimer);
+      hostEvent("finished",attackerSeat,result+score+penScore+" Fim da decisão por penalidades. Venceu o "+(t.tieWinner==="host"?t.hostTeam:t.guestTeam)+"!",goalFor);return}
+    hostEvent("attack",nextSeatEarly,result+score+penScore+" Próxima penalidade, um arremesso de cada vez.",goalFor,false);return;
+  }
+  if(t.tiebreak==="golden"&&goalFor){t.status="finished";t.tieWinner=goalFor;clearTimeout(onlineMatch.clockTimer);
+    hostEvent("finished",attackerSeat,result+score+" Gol de ouro na prorrogação! Venceu o "+(goalFor==="host"?t.hostTeam:t.guestTeam)+"!",goalFor);return}
+  if(onlineMatch.timeExpired&&t.scoreHost===t.scoreGuest&&!t.tiebreak){
+    t.tiebreak="golden";t.half=3;onlineMatch.timeExpired=false;
+    scheduleOnlineClock(false,6*60*1000);
+    hostEvent("attack",nextSeatEarly,result+score+" Tempo esgotado e a partida está empatada. Prorrogação de gol de ouro: seis minutos, e o primeiro gol vence. Se ninguém fizer gol, a decisão vai para as penalidades.",goalFor,false);return;
+  }
+  if(onlineMatch.timeExpired&&t.tiebreak==="golden"){
+    t.tiebreak="penalties";t.penHost=0;t.penGuest=0;t.penHostTaken=0;t.penGuestTaken=0;
+    clearTimeout(onlineMatch.clockTimer);
+    hostEvent("attack",nextSeatEarly,result+score+" Acabou a prorrogação sem gol. Decisão por penalidades: melhor de cinco arremessos para cada lado, um de cada vez. Se continuar empatado, morte súbita. A torcida cala antes de cada arremesso.",goalFor,false);return;
+  }
   if(onlineMatch.timeExpired||Math.abs(t.scoreHost-t.scoreGuest)>=10){t.status="finished";
     clearTimeout(onlineMatch.clockTimer);
     hostEvent("finished",attackerSeat,(onlineMatch.timeExpired?"Tempo esgotado. Acabou o tempo da partida de "+matchDurationLabel(durIdx)+". ":"")+result+score+(Math.abs(t.scoreHost-t.scoreGuest)>=10?" Mercy rule, diferença de dez gols.":""),goalFor);return}
@@ -3603,7 +3681,7 @@ function hostResolve(defZone){
     const subs=onlineHalftimeSubstitutionText();
     scheduleOnlineClock(true);
     hostEvent("attack",nextSeat,result+score+" Fim do primeiro tempo. Intervalo entre os tempos, troca de lado."+subs+" Começa o segundo tempo, relógio ligado: "+matchDurationLabel(durIdx)+".",goalFor);return}
-  const nextCounter=defense&&!t.counter; // defesa do contra-ataque não abre outro calado: próximo lance normal, narrador fala
+  const nextCounter=defense&&!t.counter&&t.tiebreak!=="penalties"; // defesa do contra-ataque não abre outro calado: próximo lance normal, narrador fala
   hostEvent("attack",nextSeat,result+score+(nextCounter?" Contra-ataque do outro lado, defesa desarrumada! Vai rápido!":""),goalFor,nextCounter);
 }
 async function recordMyStats(t){
@@ -3611,8 +3689,8 @@ async function recordMyStats(t){
   const key="statsDone-"+t.id+(t.botRotation?"-rodada"+t.botRotation.index:"");
   if(store.get(key,false))return;
   store.set(key,true);
-  const win=(onlineMatch.side===0&&t.scoreHost>t.scoreGuest)||(onlineMatch.side===1&&t.scoreGuest>t.scoreHost);
-  const draw=t.scoreHost===t.scoreGuest;
+  const win=t.tieWinner?((onlineMatch.side===0&&t.tieWinner==="host")||(onlineMatch.side===1&&t.tieWinner==="guest")):((onlineMatch.side===0&&t.scoreHost>t.scoreGuest)||(onlineMatch.side===1&&t.scoreGuest>t.scoreHost));
+  const draw=!t.tieWinner&&t.scoreHost===t.scoreGuest;
   const myGoals=(t.seatGoals||{})[String(onlineMatch.seat)]||0;
   const myDefenses=(t.seatDefenses||{})[String(onlineMatch.seat)]||0;
   try{
@@ -3639,7 +3717,7 @@ window.addEventListener("beforeunload",()=>{if(fb.uid&&fb.token){
    1) Modo carreira offline  2) Replay sonoro  3) Desafio do dia
    4) Clima de som por competição
    5) Modo espectador narrado com ativar/desativar */
-let pendingOpponent=null, pendingCareerMatch=false, pendingLeagueMatch=false, pendingEventMatch=false, lastPlay=null;
+let pendingOpponent=null, pendingCareerMatch=false, pendingCareerPhase="", pendingLeagueMatch=false, pendingEventMatch=false, lastPlay=null;
 let climateEnabled=store.get("climateEnabled",true);
 const cleanSounds={bola:"sons/bola-rolando-limpa.mp3",gol:"sons/gol-torcida-limpo.mp3",festa:"sons/festa-torcida.mp3"};
 /* Sons reais limpos aprovados pelo Todynho em 2026-12-19 (quadra B das
@@ -3823,23 +3901,25 @@ function careerPlayNext(){const st=careerState();if(!st)return;
   const myTeam=pool().find(t=>t.name===st.teamName);
   const oppTeam=pool().find(t=>t.name===next.opp);
   if(!myTeam||!oppTeam){speak("Não achei os times da carreira. Comece uma carreira nova.");setTimeout(careerMenu,900);return}
-  pendingOpponent=oppTeam;pendingCareerMatch=true;
+  pendingOpponent=oppTeam;pendingCareerMatch=true;pendingCareerPhase=next.phase;
   speak("Partida da carreira: "+next.phase+". "+st.teamName+" contra "+next.opp+". Você joga como "+st.athlete+".");
   setTimeout(()=>startOffline(myTeam),1000)}
 function careerOnFinish(m){const st=careerState();if(!st||st.finished)return null;
   const f=careerNext(st);if(!f)return null;
   f.played=true;f.my=m.myScore;f.oppScore=m.oppScore;
   st.goalsFor+=m.myScore;st.goalsAgainst+=m.oppScore;
-  if(m.myScore>m.oppScore){st.wins++;if(f.phase==="Fase de grupos")st.points+=3}
-  else if(m.myScore<m.oppScore)st.losses++;
+  const careerWon=m.myScore>m.oppScore||m.tieWinner==="my";
+  const careerLost=m.myScore<m.oppScore||m.tieWinner==="opp";
+  if(careerWon){st.wins++;if(f.phase==="Fase de grupos")st.points+=3}
+  else if(careerLost)st.losses++;
   else{st.draws++;if(f.phase==="Fase de grupos")st.points+=1}
   let msg="";
   if(f.phase!=="Fase de grupos"){
-    if(m.myScore>m.oppScore&&f.phase==="Semifinal"){
+    if(careerWon&&f.phase==="Semifinal"){
       const finalOpp=st.group.find(n=>n!==st.teamName&&n!==f.opp)||f.opp;
       st.fixtures.push({opp:finalOpp,phase:"Final",played:false,my:null,oppScore:null});
       msg=" Você está na final da carreira contra "+finalOpp+"!";
-    }else if(m.myScore>m.oppScore&&f.phase==="Final"){
+    }else if(careerWon&&f.phase==="Final"){
       st.finished=true;st.champion=true;msg=" Campeão! Você levantou o troféu da temporada com o "+st.teamName+"!";
       setTimeout(()=>playClean(cleanSounds.festa,.9*crowdVolumeFactor(),1,"torcida"),2500);
     }else{st.finished=true;msg=" Sua temporada termina aqui, na "+f.phase.toLowerCase()+"."}
@@ -3898,7 +3978,7 @@ function savedClockText(ms){
 function savedOnlineLabel(s){
   const names=(s.seats||[]).filter(x=>x&&!x.bot&&!x.companion&&x.uid!==s.myUid)
     .map(x=>spokenPerson(x.displayName,x.username));
-  return s.hostTeam+" "+s.scoreHost+", "+s.guestTeam+" "+s.scoreGuest+", "+(s.half===2?"segundo tempo":"primeiro tempo")+
+  return s.hostTeam+" "+s.scoreHost+", "+s.guestTeam+" "+s.scoreGuest+", "+(s.tiebreak==="golden"?"prorrogação de gol de ouro":s.tiebreak==="penalties"?"decisão por penalidades":s.half===2?"segundo tempo":"primeiro tempo")+
     ", faltavam "+savedClockText(s.clockRemainingMs)+" neste tempo, "+s.competition+", categoria "+String(s.category||"").toLowerCase()+
     (names.length?", com "+names.join(", "):"");
 }
@@ -3922,7 +4002,9 @@ function saveOnlineMatch(){
     half:t.half||1,turn:t.turn||0,matchSolo:!!t.matchSolo,
     durationIndex:t.matchDurationIndex??matchDurationIndex,clockRemainingMs:remaining,
     attackSide:((t.attackerSeat??0)<3?0:1),myUid:fb.uid,mySeat:m.seat,mySide:m.side,
-    seatGoals:t.seatGoals||{},seatDefenses:t.seatDefenses||{},seats};
+    seatGoals:t.seatGoals||{},seatDefenses:t.seatDefenses||{},
+    tiebreak:t.tiebreak||"",tieWinner:t.tieWinner||"",penHost:t.penHost||0,penGuest:t.penGuest||0,
+    penHostTaken:t.penHostTaken||0,penGuestTaken:t.penGuestTaken||0,seats};
   store.set("savedOnlineMatch",s);
   return true;
 }
@@ -3962,6 +4044,8 @@ async function resumeSavedOnlineMatch(){
     scoreHost:s.scoreHost,scoreGuest:s.scoreGuest,turn:s.turn,half:s.half,eventSeq:0,
     maxPlayers:6,playerCount:Object.keys(seats).length,created:Date.now(),updated:Date.now(),
     seatGoals:s.seatGoals||{},seatDefenses:s.seatDefenses||{},
+    tiebreak:s.tiebreak||"",tieWinner:s.tieWinner||"",penHost:s.penHost||0,penGuest:s.penGuest||0,
+    penHostTaken:s.penHostTaken||0,penGuestTaken:s.penGuestTaken||0,
     resumeSaved:true,resumeClockRemainingMs:s.clockRemainingMs,resumeAttackSide:s.attackSide,seats};
   const r=await http("PUT",dbUrl("/tables/"+id),table).catch(()=>({code:0}));
   if(r.code<200||r.code>=300){speak("Não consegui reabrir a mesa da partida salva. Confira a internet e tente de novo.");setTimeout(onlineMenu,900);return}
@@ -4218,7 +4302,7 @@ function leagueOnFinish(m){
 
 /* Fim de partida: desafio + carreira */
 function finishHooks(m){const id=todayChallenge().id;
-  if(id==="vencer"&&m.myScore>m.oppScore)challengeAdd(1);
+  if(id==="vencer"&&(m.myScore>m.oppScore||m.tieWinner==="my"))challengeAdd(1);
   if(id==="sem-sofrer"&&m.myScore>m.oppScore&&m.oppScore===0)challengeAdd(1);
   if(m.league)return leagueOnFinish(m);
   if(m.career)return careerOnFinish(m);
