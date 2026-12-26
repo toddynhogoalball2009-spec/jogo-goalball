@@ -821,7 +821,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.26-1";
+const SITE_VERSION="2026.12.26-2";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -864,16 +864,14 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkSiteU
 window.addEventListener("focus",checkSiteUpdate);
 setInterval(checkSiteUpdate,60*1000);
 function offlineMenu(){
-  const saved=savedOfflineMatch(), league=leagueState();
+  const league=leagueState();
   const opts=[];
-  if(saved)opts.push({label:"Continuar partida salva: "+savedMatchLabel(saved),detail:"Continua do placar e do tempo onde você parou, neste aparelho.",action:resumeSavedMatch});
   opts.push({label:league&&!league.finished?"Continuar campeonato offline de pontos: "+league.teamName+", "+league.compName:"Campeonato offline de pontos",
     detail:"Pontos corridos contra os times da competição, tabela falada e progresso salvo neste aparelho.",action:leagueMenu});
   opts.push({label:"Partida offline, competições",detail:"Escolha a competição e o time, masculinos e femininos na mesma lista, e jogue uma partida.",action:()=>chooseCompetition(false)});
   opts.push({label:"Modo carreira offline",detail:"Escolha um atleta real e jogue a temporada offline, com fase de grupos e mata-mata da competição.",action:careerMenu});
-  if(saved)opts.push({label:"Apagar partida salva e recomeçar",detail:"Apaga o placar e o tempo guardados. Depois é só começar uma partida nova.",action:confirmDeleteSavedMatch});
   opts.push({label:"Voltar ao menu principal",action:mainMenu});
-  showMenu("Jogar offline",opts,"Jogar offline. "+(saved?"Tem partida salva: "+savedMatchLabel(saved)+". A primeira opção continua essa partida. ":"")+"Campeonato de pontos, partida ou carreira, sem internet.",mainMenu);
+  showMenu("Jogar offline",opts,"Jogar offline. Campeonato de pontos, partida ou carreira, sem internet.",mainMenu);
 }
 function volumeOption(label,get,set,preview){
   return {label:label+": "+get()+" por cento. Toque para mudar",detail:"Cada toque diminui vinte e cinco por cento e toca uma prévia. Depois de zero, volta para cem por cento.",action:()=>{set(nextVolumePercent(get()));savePrefs();speak(label+": "+get()+" por cento.");setTimeout(preview,1100);setTimeout(settingsMenu,700)}};
@@ -1417,7 +1415,7 @@ function botPhrase(botScored){
 function finishMatch(){
   narratorSilentCounter=false;if(match){match.counter=false;match.counterActive=false}
   if(!match||match.phase==="finished")return;
-  const m=match;clearTimeout(m.clockTimer);clearTimeout(m.intervalTimer);clearTimeout(m.defendTimer);match.phase="finished";if(!m.bot)clearSavedOfflineMatch();whistle(3);
+  const m=match;clearTimeout(m.clockTimer);clearTimeout(m.intervalTimer);clearTimeout(m.defendTimer);match.phase="finished";whistle(3);
   const res=m.myScore>m.oppScore?"Você venceu!":m.myScore<m.oppScore?"Você perdeu.":"Empate.";
   speak("Fim da partida. "+res+" Placar final: "+m.my.name+" "+m.myScore+", "+m.opp.name+" "+m.oppScore+".",false);
   menu=null;optsEl.innerHTML="";
@@ -1430,7 +1428,7 @@ function finishMatch(){
 
 function pauseMenu(){
   narratorSilentCounter=false; // pausou: narrador volta a falar no menu de pausa
-  if(match){match.paused=true;pauseMatchClock();saveOfflineMatch()}
+  if(match){match.paused=true;pauseMatchClock()} if(onlineMatch&&!onlineMatch.waiting&&!onlineMatch.spectator)saveOnlineMatch();
   const score=match?scoreText():(onlineMatch&&onlineMatch.table?("Placar: "+onlineMatch.table.hostTeam+" "+onlineMatch.table.scoreHost+", "+onlineMatch.table.guestTeam+" "+onlineMatch.table.scoreGuest+"."):"");
   const opts=[
     {label:"Continuar partida",action:()=>{
@@ -1447,11 +1445,12 @@ function pauseMenu(){
   if(typeof musicPlayer!=="undefined"&&musicPlayer)opts.push({label:"Parar música",action:()=>{stopMusic();setTimeout(pauseMenu,600)}});
   if(match&&lastPlay)opts.push({label:"Ouvir replay sonoro do último lance, em ritmo lento",action:()=>{playReplay();setTimeout(pauseMenu,6500)}});
   if(onlineMatch)opts.push({label:voiceLabel(),action:()=>{toggleVoiceChat();setTimeout(pauseMenu,600)}});
-  opts.push({label:match&&!onlineMatch&&!match.bot?"Salvar partida e voltar aos menus":"Voltar aos menus",action:()=>{
-    if(onlineMatch)leaveTable("Você voltou aos menus do online.");
-    else{const savedNow=saveOfflineMatch();if(match)clearTimeout(match.clockTimer);match=null;
-      if(savedNow)speak("Partida salva neste aparelho. Para continuar, entre em Jogar offline e escolha Continuar partida salva.");
-      showResumeNotice(mainMenu)}
+  opts.push({label:onlineMatch&&!onlineMatch.waiting&&!onlineMatch.spectator?"Salvar partida online e voltar aos menus":"Voltar aos menus",action:()=>{
+    if(onlineMatch){
+      const savedNow=saveOnlineMatch();
+      leaveTable(savedNow?"Partida online salva neste aparelho. Para continuar, entre no Jogar online e escolha Continuar partida online salva. Ninguém fica esperando parado: ao continuar, a mesa reabre e quem estava é convidado de volta.":"Você voltou aos menus do online.");
+    }
+    else{if(match)clearTimeout(match.clockTimer);match=null;showResumeNotice(mainMenu)}
   }});
   showMenu("Pausa",opts,"Pausa. "+score+" Continuar partida. Deslize para passar e toque duas vezes para escolher.");
 }
@@ -1704,22 +1703,28 @@ async function saveMyTeamPersonInMesa(team){
 let onlineHistoryVisible=false,onlineHistoryMessages=[];
 function onlineMenu(){
   chatScopeActive="";onlineMatch=null;setNarratorMatchMode(false);clearInterval(pollTimer);publishPresence();publishProfile();
-  const opts=[
+  const savedOnline=savedOnlineMatch();
+  const opts=[];
+  if(savedOnline)opts.push({label:"Continuar partida online salva: "+savedOnlineLabel(savedOnline),
+    detail:"Reabre a mesa com esse placar e esse tempo, e convida de volta quem estava jogando. Ninguém ficou esperando parado.",
+    action:resumeSavedOnlineMatch});
+  opts.push(
     {label:"Criar mesa",action:()=>chooseOnlineCategory("create")},
     {label:"Entrar em uma mesa",detail:"Mesas abertas. Mesa privada não aparece.",action:()=>fetchTables()},
     {label:"Espectador online: assistir partida ao vivo",detail:"Partidas online reais acontecendo agora, com narração lance a lance e placar falado. Fica aqui dentro do Jogar online.",action:spectatorMenu},
     {label:"Jogadores conectados",action:fetchPlayers},
     {label:"Ranking dos jogadores",detail:"Vitórias, gols e defesas de quem joga online.",action:fetchRanking},
     {label:"Meus amigos",action:fetchFriends},
-    {label:"Histórico",detail:onlineHistoryVisible?"Aperte de novo para ocultar o histórico.":"Aperte para mostrar o histórico.",action:toggleOnlineHistory},
-  ];
+    {label:"Histórico",detail:onlineHistoryVisible?"Aperte de novo para ocultar o histórico.":"Aperte para mostrar o histórico.",action:toggleOnlineHistory}
+  );
   if(onlineHistoryVisible){
     if(!onlineHistoryMessages.length)opts.push({label:"Histórico vazio: nenhuma mensagem agora",action:()=>{speak("Histórico vazio. Nenhuma mensagem agora. Aperte em Histórico de novo para ocultar.");setTimeout(onlineMenu,700)}});
     else for(const m of onlineHistoryMessages)opts.push({label:"Histórico: "+m,action:()=>{speak(m);setTimeout(onlineMenu,700)}});
   }
   opts.push({label:chatLabel("sala principal"),action:()=>openTextChat("lobby")});
+  if(savedOnline)opts.push({label:"Apagar partida online salva",detail:"Apaga o placar e o tempo guardados da partida online.",action:confirmDeleteSavedOnlineMatch});
   opts.push({label:"Sair do online",action:leaveOnline});
-  showMenu("Menu do online",opts,"Menu do online, conta "+spokenPerson(displayName(),fb.user)+". Criar mesa. Deslize para passar e toque duas vezes para escolher.",mainMenu);
+  showMenu("Menu do online",opts,"Menu do online, conta "+spokenPerson(displayName(),fb.user)+". "+(savedOnline?"Tem partida online salva: "+savedOnlineLabel(savedOnline)+". A primeira opção continua essa partida. ":"Criar mesa. ")+"Deslize para passar e toque duas vezes para escolher.",mainMenu);
 }
 async function toggleOnlineHistory(){
   if(onlineHistoryVisible){onlineHistoryVisible=false;speak("Histórico ocultado.");onlineMenu();return}
@@ -2394,7 +2399,7 @@ function waitMenu(){
     const t=onlineMatch.table;
     if(t.matchSolo===undefined)t.matchSolo=false;
     if(t.matchDurationIndex===undefined)t.matchDurationIndex=matchDurationIndex;
-    opts.push({label:"Começar partida",action:startTableMatch});
+    opts.push({label:t.resumeSaved?"Continuar partida do placar "+(t.hostTeam||"lado um")+" "+(t.scoreHost||0)+", "+(t.guestTeam||"lado dois")+" "+(t.scoreGuest||0):"Começar partida",detail:t.resumeSaved?"Continua do placar e do tempo salvos. Se quem estava não voltar, espere na mesa ou adicione um bot antes de continuar.":"Começar a partida da mesa.",action:startTableMatch});
     opts.push({label:"Opções da mesa: "+(t.matchSolo?"jogar só com um":"jogar com os três titulares do meu time")+". Toque para mudar",
       detail:"Jogar só com um: uma pessoa de cada lado, sem companheiros. Com os três titulares: lugares vazios completados com titulares companheiros.",
       action:async()=>{t.matchSolo=!t.matchSolo;
@@ -2948,6 +2953,8 @@ async function checkFriendRequests(){
 function leaveTable(msg,announce=true){
   narratorSilentCounter=false;
   const m=onlineMatch;
+  if(m&&!m.spectator&&!m.waiting&&m.table&&m.table.status==="playing")saveOnlineMatch();
+  if(m&&m.table&&m.table.status==="finished")clearSavedOnlineMatch();
   if(m&&!m.spectator){
     if(m.host){
       // Chefe saindo: passa a chefia para a próxima pessoa da mesa, com
@@ -3036,11 +3043,14 @@ function onlineHalftimeSubstitutionText(){
   }
   return text;
 }
-function scheduleOnlineClock(secondHalf=false){
+function scheduleOnlineClock(secondHalf=false,remainingMs=null){
   const m=onlineMatch;if(!m||!m.host)return;
   clearTimeout(m.clockTimer);
   m.halfExpired=false;m.timeExpired=false;
   const idx=m.table.matchDurationIndex??matchDurationIndex;
+  const totalMs=remainingMs&&remainingMs>0?remainingMs:matchHalfSeconds(idx)*1000;
+  m.clockDeadlineAt=Date.now()+totalMs;m.table.clockDeadlineAt=m.clockDeadlineAt;
+  http("PATCH",dbUrl("/tables/"+m.id),{clockDeadlineAt:m.clockDeadlineAt,updated:Date.now()}).catch(()=>{});
   m.clockTimer=setTimeout(()=>{
     if(!onlineMatch||onlineMatch!==m||m.phase==="finished")return;
     if(matchHalves(idx)===2&&(m.table.half||1)===1&&!secondHalf){
@@ -3050,7 +3060,7 @@ function scheduleOnlineClock(secondHalf=false){
       m.timeExpired=true;
       speak("Tempo esgotado no relógio da mesa. O fim da partida é anunciado no fim deste lance, com o placar.");
     }
-  },matchHalfSeconds(idx)*1000);
+  },totalMs);
 }
 async function startTableMatch(){
   const m=onlineMatch;
@@ -3066,17 +3076,30 @@ async function startTableMatch(){
     waitMenu();return;
   }
   if(!(await prepareTableMesa()))return;
+  const resuming=!!t.resumeSaved;
   showReaderNotice(async()=>{
     m.waiting=false;m.phase="wait";m.lastEvent=-1;m.lastActions={};
-    Object.assign(t,{status:"playing",scoreHost:0,scoreGuest:0,turn:0,half:1,eventSeq:0,attackSeatBySide0:-1,attackSeatBySide1:-1,seatGoals:{},seatDefenses:{}});
-    await http("PATCH",dbUrl("/tables/"+m.id),{status:"playing",scoreHost:0,scoreGuest:0,turn:0,half:1,eventSeq:0,matchSolo:!!t.matchSolo,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,matchDurationV:3,playerCount:seatCount(t),updated:Date.now()}).catch(()=>{});
-    scheduleOnlineClock();
+    if(resuming){
+      Object.assign(t,{status:"playing",eventSeq:0});
+      await http("PATCH",dbUrl("/tables/"+m.id),{status:"playing",scoreHost:t.scoreHost||0,scoreGuest:t.scoreGuest||0,turn:t.turn||0,half:t.half||1,eventSeq:0,matchSolo:!!t.matchSolo,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,matchDurationV:3,playerCount:seatCount(t),updated:Date.now()}).catch(()=>{});
+      scheduleOnlineClock((t.half||1)===2,t.resumeClockRemainingMs||null);
+      clearSavedOnlineMatch();
+    }else{
+      Object.assign(t,{status:"playing",scoreHost:0,scoreGuest:0,turn:0,half:1,eventSeq:0,attackSeatBySide0:-1,attackSeatBySide1:-1,seatGoals:{},seatDefenses:{}});
+      await http("PATCH",dbUrl("/tables/"+m.id),{status:"playing",scoreHost:0,scoreGuest:0,turn:0,half:1,eventSeq:0,matchSolo:!!t.matchSolo,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,matchDurationV:3,playerCount:seatCount(t),updated:Date.now()}).catch(()=>{});
+      scheduleOnlineClock();
+    }
     renderOnlineMatchButtons();publishPresence();
     const mesaText=t.matchSolo?"Jogar só com um: uma pessoa de cada lado, sem companheiros e sem substituição.":"Três titulares de cada lado, com substituição.";
     const refereesText=pickRefereesText();try{ensureSonsDados()}catch(e){}
-    speak("Começa a partida na sua mesa, "+seatCount(t)+" jogadores. "+mesaText+" Tempo: "+matchDurationLabel(t.matchDurationIndex??matchDurationIndex)+". Arbitragem: "+refereesText+". Dois dedos pausa. Três dedos, voz ao vivo.");
-    hostEvent("attack",nextAttackSeat(0),"Começa a partida online. "+t.hostTeam+" contra "+t.guestTeam+". "+mesaText+" Tempo: "+matchDurationLabel(t.matchDurationIndex??matchDurationIndex)+". Arbitragem: "+refereesText+". Jogadores: "+tablePlayersSpoken(t)+".");
-  },waitMenu,"partida online");
+    if(resuming){
+      speak("Continua a partida online salva. Placar: "+t.hostTeam+" "+(t.scoreHost||0)+", "+t.guestTeam+" "+(t.scoreGuest||0)+", "+((t.half||1)===2?"segundo tempo":"primeiro tempo")+". "+mesaText+" Dois dedos pausa. Três dedos, voz ao vivo.");
+      hostEvent("attack",nextAttackSeat(t.resumeAttackSide||0),"Continua a partida online salva. Placar: "+t.hostTeam+" "+(t.scoreHost||0)+", "+t.guestTeam+" "+(t.scoreGuest||0)+". Jogadores: "+tablePlayersSpoken(t)+".");
+    }else{
+      speak("Começa a partida na sua mesa, "+seatCount(t)+" jogadores. "+mesaText+" Tempo: "+matchDurationLabel(t.matchDurationIndex??matchDurationIndex)+". Arbitragem: "+refereesText+". Dois dedos pausa. Três dedos, voz ao vivo.");
+      hostEvent("attack",nextAttackSeat(0),"Começa a partida online. "+t.hostTeam+" contra "+t.guestTeam+". "+mesaText+" Tempo: "+matchDurationLabel(t.matchDurationIndex??matchDurationIndex)+". Arbitragem: "+refereesText+". Jogadores: "+tablePlayersSpoken(t)+".");
+    }
+  },waitMenu,resuming?"partida online salva":"partida online");
 }
 function mergeLocalSeats(fetched){
   const local=onlineMatch&&onlineMatch.host?onlineMatch.table:null;
@@ -3169,7 +3192,7 @@ async function pollTable(){
     const ev=t.event;
     if(ev&&ev.seq>onlineMatch.lastEvent){onlineMatch.lastEvent=ev.seq;onEvent(t,ev)}
     else if(t.status==="finished"&&onlineMatch.phase!=="finished"){
-      onlineMatch.phase="finished";
+      onlineMatch.phase="finished";clearSavedOnlineMatch();
       speak("A mesa foi encerrada. Placar: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+". Toque com dois dedos para voltar aos menus.");
       recordMyStats(t);
     }
@@ -3286,7 +3309,7 @@ function onEvent(t,ev){
     setTimeout(()=>{if(onlineMatch&&onlineMatch.lastEvent===seq0)speak(text,false)},1600);
   }else speak(text,false);
   if(ev.phase==="finished"||t.status==="finished"){
-    onlineMatch.phase="finished";whistle(3);
+    onlineMatch.phase="finished";clearSavedOnlineMatch();whistle(3);
     if(botRotationHasNext())queueSpeak("Fim da rodada. Placar final: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+". O próximo bot é "+botRotationNextName()+". A próxima rodada começa sozinha em alguns segundos, ou toque no centro para começar já. Toque na esquerda ou na direita para voltar aos menus.");
     else queueSpeak("Fim da partida online. Placar final: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+". Toque com dois dedos para voltar aos menus.");
     recordMyStats(t);scheduleBotRotationNext();return;
@@ -3718,11 +3741,15 @@ function lastSeenText(p,now){
   const meses=Math.floor(dias/30);
   return "Entrou há "+meses+(meses===1?" mês.":" meses.");
 }
-/* Partida offline salva neste aparelho: pausar ou voltar aos menus guarda
-   placar, tempo, período, times, pessoa, categoria e opções. Concluir a
-   partida apaga o salvo. Online e bot na mesa não usam este salvo. */
-function savedOfflineMatch(){const s=store.get("savedOfflineMatch",null);return s&&s.myTeam&&s.oppTeam?s:null}
-function clearSavedOfflineMatch(){store.set("savedOfflineMatch",null)}
+/* Partida ONLINE salva neste aparelho (correção de Kauã em 26/12/2026:
+   a terceira ideia é online, não offline). Pausar ou sair da partida
+   online guarda placar, tempo, período, times, pessoa, categoria, opções
+   e participantes. Ao continuar, a mesa REABRE com esse estado e quem
+   estava é convidado de volta — ninguém fica esperando parado. Se a
+   pessoa não voltar, dá para esperar na mesa ou completar com bot pelas
+   regras que já existem. Concluir a partida apaga o salvo. */
+function savedOnlineMatch(){const s=store.get("savedOnlineMatch",null);return s&&s.hostTeam&&s.guestTeam?s:null}
+function clearSavedOnlineMatch(){store.set("savedOnlineMatch",null)}
 function savedClockText(ms){
   const total=Math.max(0,Math.round((Number(ms)||0)/1000));
   const min=Math.floor(total/60), seg=total%60;
@@ -3730,70 +3757,86 @@ function savedClockText(ms){
   if(min)return min+(min===1?" minuto":" minutos");
   return seg+(seg===1?" segundo":" segundos");
 }
-function savedMatchLabel(s){
-  return s.myTeam+" "+s.myScore+", "+s.oppTeam+" "+s.oppScore+", "+(s.clockHalf===2?"segundo tempo":"primeiro tempo")+
-    ", faltam "+savedClockText(s.clockRemainingMs)+" neste tempo, "+DATA[s.compIdx].name+", categoria "+s.category.toLowerCase()+
-    (s.league?", valendo pelo campeonato de pontos":s.career?", valendo pela carreira":"");
+function savedOnlineLabel(s){
+  const names=(s.seats||[]).filter(x=>x&&!x.bot&&!x.companion&&x.uid!==s.myUid)
+    .map(x=>spokenPerson(x.displayName,x.username));
+  return s.hostTeam+" "+s.scoreHost+", "+s.guestTeam+" "+s.scoreGuest+", "+(s.half===2?"segundo tempo":"primeiro tempo")+
+    ", faltavam "+savedClockText(s.clockRemainingMs)+" neste tempo, "+s.competition+", categoria "+String(s.category||"").toLowerCase()+
+    (names.length?", com "+names.join(", "):"");
 }
-function saveOfflineMatch(){
-  if(!match||match.bot||onlineMatch||match.phase==="finished")return false;
-  let remaining=match.clockRemainingMs;
-  if(match.clockStarted&&!match.paused&&!match.inInterval&&match.clockDeadlineAt)
-    remaining=Math.max(0,match.clockDeadlineAt-Date.now());
-  if(!match.clockStarted||remaining===undefined||remaining===null)
-    remaining=matchHalfSeconds(matchDurationIndex)*1000;
-  const s={v:1,savedAt:Date.now(),compIdx,category,mode,person,solo:!!match.solo,
-    durationIndex:matchDurationIndex,myTeam:match.my.name,oppTeam:match.opp.name,
-    myScore:match.myScore,oppScore:match.oppScore,clockHalf:match.clockHalf||match.half||1,
-    clockRemainingMs:remaining,clockStarted:!!match.clockStarted,inInterval:!!match.inInterval,
-    nextMyAttack:match.nextMyAttack!==false,myPlayers:match.myPlayers,oppPlayers:match.oppPlayers,
-    myBench:match.myBench,oppBench:match.oppBench,myRot:match.myRot||0,oppRot:match.oppRot||0,
-    ai:match.ai,career:!!match.career,league:!!match.league,event:!!match.event};
-  store.set("savedOfflineMatch",s);
+function saveOnlineMatch(){
+  const m=onlineMatch;
+  if(!m||m.spectator||m.waiting||!m.table||m.table.status!=="playing"||m.phase==="finished")return false;
+  const t=m.table;
+  const deadline=t.clockDeadlineAt||m.clockDeadlineAt||0;
+  const remaining=deadline?Math.max(1000,deadline-Date.now())
+    :matchHalfSeconds(t.matchDurationIndex??matchDurationIndex)*1000;
+  const seats=[];
+  for(let i=0;i<6;i++){
+    const st=seatAt(t,i);
+    seats.push(st?{seat:i,side:i<3?0:1,uid:st.uid||"",username:st.username||"",
+      displayName:st.displayName||"",team:st.team||"",person:st.person||"",
+      bot:!!st.bot,companion:!!st.companion,level:st.level??1}:null);
+  }
+  const s={v:1,savedAt:Date.now(),tableName:t.name||"",competition:t.competition||DATA[compIdx].name,
+    compIdx:(t.competitionIndex??compIdx),category:t.category||category,
+    hostTeam:t.hostTeam||"",guestTeam:t.guestTeam||"",scoreHost:t.scoreHost||0,scoreGuest:t.scoreGuest||0,
+    half:t.half||1,turn:t.turn||0,matchSolo:!!t.matchSolo,
+    durationIndex:t.matchDurationIndex??matchDurationIndex,clockRemainingMs:remaining,
+    attackSide:((t.attackerSeat??0)<3?0:1),myUid:fb.uid,mySeat:m.seat,mySide:m.side,
+    seatGoals:t.seatGoals||{},seatDefenses:t.seatDefenses||{},seats};
+  store.set("savedOnlineMatch",s);
   return true;
 }
-window.addEventListener("pagehide",()=>{try{saveOfflineMatch()}catch(e){}});
-document.addEventListener("visibilitychange",()=>{if(document.hidden)try{saveOfflineMatch()}catch(e){}});
-function confirmDeleteSavedMatch(){
-  const s=savedOfflineMatch();if(!s){offlineMenu();return}
-  showMenu("Apagar partida salva",[
-    {label:"Sim, apagar a partida salva",action:()=>{clearSavedOfflineMatch();speak("Partida salva apagada. Você pode começar uma partida nova.");setTimeout(offlineMenu,800)}},
-    {label:"Não, manter a partida salva",action:offlineMenu},
-  ],"Apagar a partida salva? "+savedMatchLabel(s)+". Sim, apagar a partida salva. Deslize para passar e toque duas vezes para escolher.",offlineMenu);
+window.addEventListener("pagehide",()=>{try{saveOnlineMatch()}catch(e){}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)try{saveOnlineMatch()}catch(e){}});
+function confirmDeleteSavedOnlineMatch(){
+  const s=savedOnlineMatch();if(!s){onlineMenu();return}
+  showMenu("Apagar partida online salva",[
+    {label:"Sim, apagar a partida online salva",action:()=>{clearSavedOnlineMatch();speak("Partida online salva apagada.");setTimeout(onlineMenu,800)}},
+    {label:"Não, manter a partida online salva",action:onlineMenu},
+  ],"Apagar a partida online salva? "+savedOnlineLabel(s)+". Sim, apagar a partida online salva. Deslize para passar e toque duas vezes para escolher.",onlineMenu);
 }
-function resumeSavedMatch(){
-  const s=savedOfflineMatch();if(!s){offlineMenu();return}
-  showReaderNotice(()=>resumeSavedMatchNow(s),offlineMenu,"partida salva, "+savedMatchLabel(s));
-}
-function resumeSavedMatchNow(s){
-  compIdx=s.compIdx;category=s.category;mode=s.mode;person=s.person||"";
-  soloScenario=!!s.solo;matchDurationIndex=Math.max(0,Math.min(2,s.durationIndex??2));savePrefs();
-  const teams=pool();
-  const myTeam=teams.find(t=>t.name===s.myTeam), oppTeam=teams.find(t=>t.name===s.oppTeam);
-  if(!myTeam||!oppTeam){speak("Não achei os times da partida salva. Comece uma partida nova.");setTimeout(offlineMenu,900);return}
-  narratorSilentCounter=false;
-  match={my:myTeam,opp:oppTeam,myScore:s.myScore,oppScore:s.oppScore,turn:0,half:s.clockHalf||1,
-    phase:"wait",bot:null,solo:!!s.solo,myPlayers:s.myPlayers,oppPlayers:s.oppPlayers,
-    myBench:s.myBench||[],oppBench:s.oppBench||[],myRot:s.myRot||0,oppRot:s.oppRot||0,
-    ai:s.ai||0.52,defenseZone:1,defensePos:4,counter:false,counterActive:false,
-    career:!!s.career,league:!!s.league,event:!!s.event,nextMyAttack:s.nextMyAttack!==false,
-    clockStarted:!!s.clockStarted,clockHalf:s.clockHalf||1,inInterval:!!s.inInterval,
-    intervalAnnounced:(s.clockHalf||1)===2,timeExpired:false,
-    clockRemainingMs:Math.max(1000,s.clockRemainingMs||matchHalfSeconds()*1000)};
-  menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>';
-  $("#pause").onclick=pauseMenu;
-  speak("Partida salva retomada. "+savedMatchLabel(s)+". "+(mode===1&&person?"Você joga como "+person+". ":"")+"Dois dedos pausa.");
-  try{ensureSonsDados()}catch(e){}
-  if(match.inInterval){
-    match.intervalTimer=setTimeout(resumeAfterInterval,1600);
-    setTimeout(()=>{if(match&&!match.paused&&match.phase!=="finished")nextTurn(match.nextMyAttack)},2400);
-  }else if(match.clockStarted){
-    match.clockDeadlineAt=Date.now()+match.clockRemainingMs;
-    scheduleClockTimeout(match.clockRemainingMs);
-    setTimeout(()=>nextTurn(match.nextMyAttack),2200);
-  }else{
-    setTimeout(()=>nextTurn(match.nextMyAttack),2200);
+async function resumeSavedOnlineMatch(){
+  const s=savedOnlineMatch();if(!s){onlineMenu();return}
+  compIdx=s.compIdx;category=s.category;
+  const mySaved=(s.seats||[])[s.mySeat]||{};
+  mode=mySaved.person?1:0;person=mySaved.person||"";savePrefs();
+  const id=fb.uid.slice(0,8)+"-"+Date.now();
+  const seats={},humans=[];
+  for(const st of (s.seats||[])){
+    if(!st)continue;
+    if(st.uid===fb.uid||st.bot||st.companion){
+      seats[String(st.seat)]=makeSeat(st.seat,st.side,st.uid,st.username,st.displayName,st.team,st.person,st.bot,st.level);
+      if(st.companion)seats[String(st.seat)].companion=true;
+    }else if(st.uid&&!isBlocked(st.uid))humans.push(st);
   }
+  if(!seats[String(s.mySeat)])
+    seats[String(s.mySeat)]=makeSeat(s.mySeat,s.mySide,fb.uid,fb.user,profile,s.mySide===0?s.hostTeam:s.guestTeam,person);
+  const guestHuman=humans.find(h=>h.side===1);
+  const table={name:s.tableName||("Mesa de "+fb.user),category:s.category,competition:s.competition,
+    competitionIndex:s.compIdx,hostUid:fb.uid,hostUser:fb.user,hostDisplayName:profile,
+    hostTeam:s.hostTeam,hostPerson:s.mySide===0?person:"",hostMode:s.mySide===0?mode:0,
+    guestUid:guestHuman?guestHuman.uid:"",guestUser:guestHuman?guestHuman.username:"",
+    guestDisplayName:guestHuman?guestHuman.displayName:"",guestTeam:s.guestTeam,
+    guestPerson:"",status:"waiting",matchSolo:!!s.matchSolo,matchDurationIndex:s.durationIndex,
+    matchDurationV:3,visibility:"private",privateTable:true,
+    scoreHost:s.scoreHost,scoreGuest:s.scoreGuest,turn:s.turn,half:s.half,eventSeq:0,
+    maxPlayers:6,playerCount:Object.keys(seats).length,created:Date.now(),updated:Date.now(),
+    seatGoals:s.seatGoals||{},seatDefenses:s.seatDefenses||{},
+    resumeSaved:true,resumeClockRemainingMs:s.clockRemainingMs,resumeAttackSide:s.attackSide,seats};
+  const r=await http("PUT",dbUrl("/tables/"+id),table).catch(()=>({code:0}));
+  if(r.code<200||r.code>=300){speak("Não consegui reabrir a mesa da partida salva. Confira a internet e tente de novo.");setTimeout(onlineMenu,900);return}
+  onlineMatch={id,table:{...table,id},host:true,spectator:false,waiting:true,seat:s.mySeat,side:s.mySide,
+    phase:"wait",lastEvent:-1,lastActions:{},actionSeq:0,deadline:0,attackDeadline:0};
+  publishPresence();
+  for(const h of humans)sendInvite(h.uid,h.username);
+  speak("Mesa reaberta com a partida online salva: "+savedOnlineLabel(s)+". "+
+    (humans.length?"Convidei de volta "+humans.map(h=>spokenPerson(h.displayName,h.username)).join(", ")+
+      ". Ninguém ficou esperando parado: se a pessoa não voltar, espere aqui na mesa ou adicione um bot, e depois escolha Continuar partida do placar."
+      :"Não tinha outra pessoa para convidar de volta. Se quiser, adicione um bot ou convide um jogador, e depois escolha Continuar partida do placar.")+
+    " A mesa reabriu privada; você pode deixar aberta para todo mundo aqui dentro.");
+  waitMenu();startPolling();
 }
 /* Campeonato offline de pontos: turno único contra todos os times da
    categoria na competição escolhida. Você joga os jogos do seu time;
