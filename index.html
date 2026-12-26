@@ -862,7 +862,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.26-9";
+const SITE_VERSION="2026.12.26-10";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -3141,7 +3141,12 @@ function checkInvitesAndFriendRequests(){ checkInvite(); checkFriendRequests(); 
 let presenceWatchInit=false, messageWatchInit=false, presenceMsgInFlight=false;
 let friendOnlinePrev={}, friendPresencePending={}, lastPresenceAnnounce={};
 let seenPrivateMessageIds=null, pendingEventAnnouncements=[];
-function eventAnnounceSafe(){ return !match&&!readerGate&&!narratorSilentCounter; }
+function eventAnnounceSafe(){
+  if(match||readerGate||narratorSilentCounter)return false;
+  // Partida online rolando: aviso espera o lance acabar, sem cobrir bola nem árbitro.
+  if(onlineMatch&&!onlineMatch.waiting&&onlineMatch.table&&onlineMatch.table.status==="playing"&&onlineMatch.phase!=="wait"&&onlineMatch.phase!=="finished")return false;
+  return true;
+}
 function queueEventAnnouncement(text,chime){
   pendingEventAnnouncements.push({text,chime:chime===true?"private":(chime||"")});
   flushEventAnnouncements();
@@ -3151,6 +3156,8 @@ function flushEventAnnouncements(){
   const items=pendingEventAnnouncements.splice(0,pendingEventAnnouncements.length);
   if(items.some(i=>i.chime==="favorite"))favoriteConnectChime();
   else if(items.some(i=>i.chime==="private"))privateMessageChime();
+  else if(items.some(i=>i.chime==="tableJoin"))tableJoinChime();
+  else if(items.some(i=>i.chime==="tableLeave"))tableLeaveChime();
   speak(items.map(i=>i.text).join(" "),false);
 }
 function privateMessageChime(){
@@ -3182,6 +3189,69 @@ function favoriteConnectChime(){
     });
     buzz([60,40,60]);
   }catch(e){}
+}
+
+/* Entrada e saída da mesa (pedido de Kauã 26/12/2026): qualquer pessoa
+   que entra na mesa, barulhinho curto subindo e "[nome] uniu-se à
+   mesa"; quem sai, barulhinho curto descendo, diferente, e "[nome]
+   saiu da mesa". Nome escolhido da pessoa. Nunca a si mesmo, sem
+   repetir em reconexão rápida e, durante a partida, o aviso espera o
+   lance acabar para não cobrir bola nem árbitro. */
+let lastTableSeatAnnounce={};
+function tableChime(freqs){
+  try{
+    const ac=audio(),t=ac.currentTime;
+    freqs.forEach((f,i)=>{
+      const o=ac.createOscillator(),g=ac.createGain();
+      o.type="sine";o.frequency.value=f;
+      g.gain.setValueAtTime(.0001,t+i*.13);
+      g.gain.exponentialRampToValueAtTime(.2,t+i*.13+.02);
+      g.gain.exponentialRampToValueAtTime(.0001,t+i*.13+.16);
+      o.connect(g);g.connect(ac.destination);o.start(t+i*.13);o.stop(t+i*.13+.18);
+    });
+    buzz(60);
+  }catch(e){}
+}
+function tableJoinChime(){tableChime([660,990])}
+function tableLeaveChime(){tableChime([990,660])}
+function tableSeatPeople(t){
+  const people={};
+  if(!t)return people;
+  for(let i=0;i<6;i++){
+    const st=seatAt(t,i);
+    if(st&&!st.bot&&!st.companion&&st.uid&&st.uid!==fb.uid)
+      people[st.uid]=st.displayName||st.username||"Jogador";
+  }
+  return people;
+}
+function announceTableSeatChanges(rawTable){
+  if(!onlineMatch||!rawTable)return;
+  const now=tableSeatPeople(rawTable);
+  if(!onlineMatch.seatPeopleInit){
+    onlineMatch.seatPeopleInit=true;onlineMatch.seatPeoplePrev=now;return;
+  }
+  const prev=onlineMatch.seatPeoplePrev||{};
+  const ts=Date.now();
+  for(const uid of Object.keys(now)){
+    if(!(uid in prev)){
+      const key=uid+"|join";
+      if(ts-(lastTableSeatAnnounce[key]||0)>60000){
+        lastTableSeatAnnounce[key]=ts;
+        queueEventAnnouncement(now[uid]+" uniu-se à mesa.","tableJoin");
+      }
+    }
+  }
+  for(const uid of Object.keys(prev)){
+    if(!(uid in now)){
+      const key=uid+"|leave";
+      if(ts-(lastTableSeatAnnounce[key]||0)>60000){
+        lastTableSeatAnnounce[key]=ts;
+        queueEventAnnouncement(prev[uid]+" saiu da mesa.","tableLeave");
+      }
+    }
+  }
+  onlineMatch.seatPeoplePrev=now;
+  flushEventAnnouncements();
 }
 function seenMessagesLoad(){
   const all=store.get("seenPrivateMessages",{})||{};
@@ -3510,6 +3580,7 @@ async function pollTable(){
     const r=await http("GET",dbUrl("/tables/"+id));
     if(!onlineMatch||onlineMatch.id!==id)return;
     if(!r.data){leaveTable("A mesa foi fechada.");return}
+    announceTableSeatChanges(r.data);
     const t=mergeLocalSeats({...r.data,id});
     const localSeq=onlineMatch.table?onlineMatch.table.eventSeq||0:0;
     if(onlineMatch.host&&onlineMatch.table&&(t.eventSeq||0)<localSeq){
