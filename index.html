@@ -821,7 +821,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.25-3";
+const SITE_VERSION="2026.12.25-4";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -1464,7 +1464,11 @@ let snoozedInviteKey="", snoozedInviteUntil=0, snoozedFriendKey="", snoozedFrien
 let chatTimer=null, chatScopeActive="", lastLobbyChatTs=0, lastTableChatTs=0, chatInFlight=false;
 let liveVoice=null, liveVoiceWanted=false;
 const cleanName=s=>{const bad=["merda","porra","caralho","puta","fdp","bosta"];return bad.some(b=>s.toLowerCase().includes(b))?"" :(s||"").trim()};
-const displayName=()=>mode===1&&person?person:profile;
+/* Pessoa do elenco escolhida vale só dentro da mesa/partida (correção
+   25/12/2026): fora dela, tela inicial do online, presença e perfil
+   mostram só o nome do usuário/perfil, sem o atleta escolhido. */
+const chosenPersonInContext=()=>mode===1&&person&&(onlineMatch||match)?person:"";
+const displayName=()=>chosenPersonInContext()||profile;
 const spokenPerson=(display,user)=>{const d=(display||"").trim(),u=(user||"").trim();return !d?u:(!u||d.toLowerCase()===u.toLowerCase()?d:d+", usuário "+u)};
 async function http(method,url,body,allowRefresh=true){
   const r=await fetch(url,{method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
@@ -1602,7 +1606,7 @@ function presenceState(){
 }
 async function publishProfile(){
   if(!fb.uid||!fb.token)return;
-  await http("PATCH",dbUrl("/profiles/"+fb.uid),{username:fb.user,displayName:displayName(),person:mode===1?person:"",category,updated:Date.now()}).catch(()=>{});
+  await http("PATCH",dbUrl("/profiles/"+fb.uid),{username:fb.user,displayName:profile,person:"",category,updated:Date.now()}).catch(()=>{});
 }
 async function publishPresence(){
   if(!fb.uid||!fb.token)return;
@@ -1610,7 +1614,7 @@ async function publishPresence(){
   const seat=t&&onlineMatch.seat>=0?seatAt(t,onlineMatch.seat):null;
   await http("PUT",dbUrl("/presence/"+fb.uid),{username:fb.user,displayName:displayName(),state:presenceState(),
     category:t?t.category:category,competition:DATA[compIdx].name,team:seat?seat.team:"",
-    person:mode===1?person:"",tableId:onlineMatch?onlineMatch.id:"",ts:Date.now()}).catch(()=>{});
+    person:chosenPersonInContext(),tableId:onlineMatch?onlineMatch.id:"",ts:Date.now()}).catch(()=>{});
   if(onlineMatch&&onlineMatch.host&&!onlineMatch.spectator)
     http("PATCH",dbUrl("/tables/"+onlineMatch.id),{updated:Date.now()}).catch(()=>{});
 }
@@ -1692,7 +1696,7 @@ async function saveMyTeamPersonInMesa(team){
 }
 let onlineHistoryVisible=false,onlineHistoryMessages=[];
 function onlineMenu(){
-  chatScopeActive="";onlineMatch=null;setNarratorMatchMode(false);clearInterval(pollTimer);
+  chatScopeActive="";onlineMatch=null;setNarratorMatchMode(false);clearInterval(pollTimer);publishPresence();publishProfile();
   const opts=[
     {label:"Criar mesa",action:()=>chooseOnlineCategory("create")},
     {label:"Entrar em uma mesa",detail:"Mesas abertas. Mesa privada não aparece.",action:()=>fetchTables()},
@@ -1724,7 +1728,7 @@ function leaveOnline(){
   liveVoiceWanted=false;if(liveVoice)liveVoice.stop(false);
   if(onlineMatch)leaveTable("",false);
   if(fb.uid)http("DELETE",dbUrl("/presence/"+fb.uid)).catch(()=>{});
-  clearInterval(presenceTimer);clearInterval(pollTimer);clearInterval(voiceTimer);clearInterval(chatTimer);chatScopeActive=""; // vigia de convites continua: aparece na tela inicial
+  publishProfile();clearInterval(presenceTimer);clearInterval(pollTimer);clearInterval(voiceTimer);clearInterval(chatTimer);chatScopeActive=""; // vigia de convites continua: aparece na tela inicial
   speak("Você saiu do online. Sua conta "+spokenPerson(displayName(),fb.user)+" fica salva neste aparelho. Se um amigo mandar convite ou solicitação de amizade, aparece aqui na tela inicial.");
   setTimeout(mainMenu,800);
 }
@@ -2948,7 +2952,7 @@ function leaveTable(msg,announce=true){
   }
   const wasDirect=directMatchActive;
   if(m)clearTimeout(m.clockTimer);
-  onlineMatch=null;clearInterval(pollTimer);publishPresence();updateChiefBanner();
+  onlineMatch=null;clearInterval(pollTimer);publishPresence();publishProfile();updateChiefBanner();
   const back=()=>{if(announce&&msg)speak(msg);setTimeout(onlineMenu,announce?700:0)};
   if(wasDirect)showResumeNotice(back);else back();
 }
@@ -3445,7 +3449,7 @@ async function recordMyStats(t){
     else stats.losses=(stats.losses||0)+1;
     stats.goals=(stats.goals||0)+myGoals;
     stats.defenses=(stats.defenses||0)+myDefenses;
-    await http("PATCH",dbUrl("/profiles/"+fb.uid),{stats,username:fb.user,displayName:displayName()});
+    await http("PATCH",dbUrl("/profiles/"+fb.uid),{stats,username:fb.user,displayName:profile,person:""});
   }catch(e){}
 }
 
