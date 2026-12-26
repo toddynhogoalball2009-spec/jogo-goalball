@@ -821,7 +821,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.25-2";
+const SITE_VERSION="2026.12.25-3";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -3823,7 +3823,7 @@ function liveStreamScreen(link){
   },2600);
   try{stopBtn.focus({preventScroll:true})}catch(e){}
 }
-const LIVE_EVENT_EXPLANATION="Na semana do campeonato, a transmissão toca aqui. Agora, nenhuma. Você pode jogar o evento.";
+const LIVE_EVENT_EXPLANATION="Nenhuma transmissão está confirmada no momento. Quando houver uma transmissão confirmada, ela aparece aqui. Você pode jogar o evento.";
 function explainLiveEvent(){
   if(stopLiveEventExplanation(true))return;
   liveEventExplaining=true;
@@ -3838,7 +3838,7 @@ function explainLiveEvent(){
 }
 function liveEventMenu(){
   pendingEventMatch=false;
-  const opts=[{label:"Jogar o evento: "+liveEvent.competition,
+  const opts=[{label:"Jogar o evento",
     detail:"Partida offline do evento, com os times da competição no jogo. No fim, você volta para esta tela.",
     action:liveEventChooseTeam},
    {label:"Como funciona o evento ao vivo",
@@ -3848,12 +3848,12 @@ function liveEventMenu(){
     liveEvent.links.forEach(l=>opts.push({label:l.label,detail:l.detail,action:()=>openLiveLink(l)}));
   }else{
     opts.push({label:"Nenhuma transmissão acontecendo agora",
-      detail:"Quando tiver campeonato, a transmissão aparece aqui dentro do jogo.",
-      action:()=>speak("Nenhuma transmissão acontecendo agora. Quando tiver campeonato, a transmissão aparece aqui dentro do jogo.")});
+      detail:"Nenhuma transmissão está confirmada no momento.",
+      action:()=>speak("Nenhuma transmissão acontecendo agora. Nenhuma transmissão está confirmada no momento.")});
   }
   opts.push({label:"Voltar ao menu principal",action:mainMenu});
   showMenu(liveEvent.name,opts,
-   "Evento ao vivo. Próximo evento: "+liveEvent.competition+", "+liveEvent.when+". Nenhuma transmissão agora. Jogue o evento ou aperte Como funciona. Deslize e toque duas vezes para escolher.",mainMenu)}
+   "Evento ao vivo. Nenhuma transmissão está confirmada no momento. Jogue o evento ou aperte Como funciona. Deslize e toque duas vezes para escolher.",mainMenu)}
 function liveEventChooseTeam(){
   compIdx=liveEvent.compIdx;savePrefs();
   const choices=DATA[compIdx].masc.map(t=>({team:t,cat:"Masculino",label:t.name+", masculino"}))
@@ -3864,7 +3864,7 @@ function liveEventChooseTeam(){
       if(c.team.players.length){try{choosePerson(c.team,advance,liveEventChooseTeam)}catch(e){advance()}}
       else advance();}}))
     .concat([{label:"Voltar ao Evento ao vivo",action:liveEventMenu}]),
-   "Jogar o evento do "+liveEvent.competition+". Escolha seu time. "+choices[0].label+". Deslize para passar e toque duas vezes para escolher.",liveEventMenu)}
+   "Jogar o evento. Escolha seu time. "+choices[0].label+". Deslize para passar e toque duas vezes para escolher.",liveEventMenu)}
 
 /* Abertura do jogo: cai direto no menu principal, com a imagem e as
    opções, sem tela de começo. Fica aqui no fim, depois de todas as
