@@ -860,7 +860,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.26-7";
+const SITE_VERSION="2026.12.26-8";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -927,6 +927,7 @@ function settingsMenu(){
     {label:"Velocidade da voz: "+voiceRates[voiceRateIndex].label+". Toque para mudar",detail:"Cada toque passa para a próxima velocidade: lenta, normal, rápida e muito rápida.",action:()=>{voiceRateIndex=(voiceRateIndex+1)%voiceRates.length;savePrefs();speak("Velocidade da voz: "+voiceRates[voiceRateIndex].label+".");setTimeout(settingsMenu,900)}},
     {label:"Clima de som por competição "+(climateEnabled?"ligado":"desligado"),detail:"Cada competição com seu ambiente de ginásio e torcida, usando os sons limpos de quadra.",action:()=>{climateEnabled=!climateEnabled;store.set("climateEnabled",climateEnabled);speak("Clima de som por competição "+(climateEnabled?"ligado. "+climateName(): "desligado."));if(climateEnabled)setTimeout(()=>climatePreview(),1200);setTimeout(settingsMenu,900)}},
     {label:"Apresentação dos times com torcida "+(entranceEnabled?"ligada":"desligada"),detail:"Antes da partida, o narrador apresenta os times e os titulares com a torcida gritando. Toque na tela pula.",action:()=>{entranceEnabled=!entranceEnabled;store.set("entranceEnabled",entranceEnabled);speak("Apresentação dos times com torcida "+(entranceEnabled?"ligada":"desligada")+".");if(entranceEnabled)noise(1.2,.3*crowdVolumeFactor());setTimeout(settingsMenu,700)}},
+    {label:"Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas"),detail:"Na pausa e no intervalo, o técnico de IA lê o placar, o tempo e os lados dos lances e dá uma dica curta. Na pausa, a opção Ouvir dica do técnico de IA funciona mesmo com as dicas automáticas desligadas.",action:()=>{aiCoachEnabled=!aiCoachEnabled;store.set("aiCoachEnabled",aiCoachEnabled);speak("Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas")+".");setTimeout(settingsMenu,700)}},
     {label:"Tutorial: como jogar",detail:"Ouvir de novo como deslizar, arremessar, defender, pausar e jogar online.",action:()=>tutorialMenu(0,settingsMenu)},
     {label:"Sobre o jogo",detail:"Quem criou o jogo e créditos.",action:aboutMenu},
     {label:"Voltar ao menu principal",action:mainMenu},
@@ -1122,7 +1123,7 @@ const tutorialSteps=[
  "Nos menus, quem fala é o leitor de tela do seu celular, o TalkBack ou o VoiceOver, do jeito normal. Só na hora da partida o jogo avisa para suspender o leitor de tela. Aí o narrador do jogo assume e fala tudo: placar, quem arremessa e para onde a bola vai. Quando a partida acaba, o jogo avisa para reativar o leitor de tela e voltar aos menus.",
  "Para arremessar, espere o árbitro falar Quiet please, apitar e falar Play. A torcida cala antes do arremesso. Deslize o dedo para a esquerda ou para a direita para bola lisa, que rola no chão. Toque no lado para bola quicada, que bate quicando. O barulho das duas é bem diferente.",
  "Para defender, ouça de que lado a bola vem, com fone fica melhor: esquerda, centro ou direita. Toque naquele lado da tela para defender. A defesa é do mesmo jeito para bola lisa e para bola quicada. Você tem alguns segundos, sem pressa.",
- "Durante a partida, toque com dois dedos para pausar. Na pausa dá para continuar, ouvir o placar, salvar a partida online para continuar depois e voltar aos menus. Toque com três dedos para entrar ou sair da voz ao vivo no online.",
+ "Durante a partida, toque com dois dedos para pausar. Na pausa dá para continuar, ouvir o placar, ouvir a dica do técnico de IA, salvar a partida online para continuar depois e voltar aos menus. Toque com três dedos para entrar ou sair da voz ao vivo no online.",
  "No Jogar online, você cria sua conta com nome de usuário e senha. Dá para criar uma mesa aberta ou privada, entrar numa mesa que já existe, convidar amigos e adicionar bot na sua mesa. Em Meus amigos, o jogo avisa quando um amigo entra no online e fala as mensagens privadas que chegarem.",
  "No Jogar offline não precisa de internet: partida nas competições, campeonato de pontos, modo carreira e modo técnico. Empatou, tem prorrogação de gol de ouro de seis minutos e, se não sair gol, decisão por penalidades. Pronto: bom jogo! Este tutorial fica guardado nas Configurações, em Tutorial: como jogar."
 ];
@@ -1350,7 +1351,7 @@ function startOfflineNow(myTeam,bot=null){
   const myBench=solo?[]:(coachStarters?myTeam.players:leaguePlayers?leaguePlayers.mine:myCandidates).filter(x=>!myPlayers.includes(x));
   const oppBench=solo?[]:(leaguePlayers?leaguePlayers.opp:opp.players).filter(x=>!oppPlayers.includes(x));
   match={my:myTeam,opp,myScore:0,oppScore:0,turn:0,half:1,phase:"intro",bot,solo,myPlayers,oppPlayers,myBench,oppBench,myRot:0,oppRot:0,
-    ai:bot? [0.34,0.54,0.74][bot.level] : 0.52, defenseZone:1, defensePos:4, counter:false, counterActive:false, coachMode:!!coachStarters, coachTimeouts:0, career:pendingCareerMatch,careerPhase:pendingCareerPhase,league:pendingLeagueMatch,event:pendingEventMatch,tiebreak:null,pen:null,tieWinner:""}; pendingCareerMatch=false;pendingCareerPhase=""; pendingLeagueMatch=false; pendingEventMatch=false;
+    ai:bot? [0.34,0.54,0.74][bot.level] : 0.52, defenseZone:1, defensePos:4, counter:false, counterActive:false, coachMode:!!coachStarters, coachTimeouts:0, career:pendingCareerMatch,careerPhase:pendingCareerPhase,league:pendingLeagueMatch,event:pendingEventMatch,tiebreak:null,pen:null,tieWinner:"",aiCoach:{myThrows:[0,0,0],myGoals:[0,0,0],oppThrows:[0,0,0],conceded:[0,0,0],myDefs:[0,0,0],streak:0}}; pendingCareerMatch=false;pendingCareerPhase=""; pendingLeagueMatch=false; pendingEventMatch=false;
   menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>';
   $("#pause").onclick=pauseMenu;
   const who=mode===1&&person?(" Você joga como "+person+"."):"";
@@ -1372,6 +1373,7 @@ function scheduleClockTimeout(ms){
       whistle(2);noise(1.5,.3*crowdVolumeFactor());
       queueSpeak("Fim do primeiro tempo. Intervalo entre os tempos. "+scoreText()+" Troca de lado das equipes. Mesa de controle confirma o placar.");
       queueSpeak("Árbitro confere vendas e equipamentos antes do segundo tempo. Relógio congelado no intervalo.");
+      if(aiCoachEnabled)queueSpeak(aiCoachTipText());
       halftimeSubstitution();
       match.intervalTimer=setTimeout(resumeAfterInterval,4500);
       return;
@@ -1551,6 +1553,9 @@ function resolveShot(mine,zone,force,defZone){
     text+=" "+penScoreText();
   }
   recordPlay(mine,zone,force,goal,defense,text);
+  try{const ac=match.aiCoach||(match.aiCoach={myThrows:[0,0,0],myGoals:[0,0,0],oppThrows:[0,0,0],conceded:[0,0,0],myDefs:[0,0,0],streak:0});
+    if(mine){ac.myThrows[zone]++;if(goal){ac.myGoals[zone]++;ac.streak=ac.streak>0?ac.streak+1:1}}
+    else{ac.oppThrows[zone]++;if(goal){ac.conceded[zone]++;ac.streak=ac.streak<0?ac.streak-1:-1}if(defense)ac.myDefs[zone]++}}catch(e){}
   match.counterActive=false;
   if(defense&&!wasCounter&&match.tiebreak!=="penalties"){
     /* Defesa de lance normal abre contra-ataque: narrador cala e o
@@ -1643,6 +1648,45 @@ function finishMatch(){
   if(extra){const c=document.createElement("button");c.className="opt";c.textContent=extra.label;c.onclick=()=>{match=null;showResumeNotice(extra.action)};optsEl.appendChild(c)}
 }
 
+/* Técnico de IA (escolha de Kauã 26/12/2026): roda no próprio jogo,
+   sem API paga e sem chave. Lê só o que já aconteceu: placar, tempo,
+   período, lados dos arremessos, gols sofridos por lado e sequência.
+   Não revela jogada do adversário antes dela acontecer e a dica é a
+   mesma para quem pedir, offline ou online. */
+let aiCoachEnabled=store.get("aiCoachEnabled",true);
+function aiCoachTipText(){
+  const sideName=z=>["esquerda","centro","direita"][z]; const bySide=z=>z===1?"pelo centro":"pela "+sideName(z); const toSide=z=>z===1?"para o centro":"para a "+sideName(z);
+  const most=a=>{let b=0;for(let i=1;i<3;i++)if(a[i]>a[b])b=i;return b};
+  const least=a=>{let b=0;for(let i=1;i<3;i++)if(a[i]<a[b])b=i;return b};
+  if(!match&&onlineMatch&&onlineMatch.table){
+    const t=onlineMatch.table, mine=onlineMatch.side===0?t.scoreHost:t.scoreGuest, theirs=onlineMatch.side===0?t.scoreGuest:t.scoreHost;
+    if(mine>theirs)return "Técnico de IA: você está na frente por "+mine+" a "+theirs+". Segura a bola com calma, defende firme e arremessa sem pressa para não entregar o contra-ataque.";
+    if(mine<theirs)return "Técnico de IA: você está atrás por "+mine+" a "+theirs+". Varia o lado do arremesso e capricha na defesa para virar o jogo um lance de cada vez.";
+    return "Técnico de IA: jogo empatado em "+mine+" a "+mine+". Defende primeiro e, no ataque, troca o lado para surpreender.";
+  }
+  if(!match)return "Técnico de IA: começa uma partida e, na pausa com dois dedos, pede a dica que eu leio o jogo para você.";
+  const ac=match.aiCoach||{myThrows:[0,0,0],myGoals:[0,0,0],oppThrows:[0,0,0],conceded:[0,0,0],myDefs:[0,0,0],streak:0};
+  const diff=match.myScore-match.oppScore;
+  const throws=ac.myThrows[0]+ac.myThrows[1]+ac.myThrows[2];
+  const conceded=ac.conceded[0]+ac.conceded[1]+ac.conceded[2];
+  const msLeft=match.clockStarted?(match.paused?Math.max(0,match.clockRemainingMs||0):Math.max(0,(match.clockDeadlineAt||Date.now())-Date.now())):null;
+  const late=msLeft!==null&&msLeft<90000&&match.half===2;
+  let tip="";
+  if(match.tiebreak==="penalties")tip="Nas penalidades, respira e escolhe um canto com calma. Na defesa, ouve a bola até o fim antes de tocar.";
+  else if(match.tiebreak==="golden")tip="Gol de ouro: defende firme primeiro. No ataque, arremessa no lado que você menos usou, para surpreender.";
+  else if(late&&diff>0)tip="Falta pouco e você está na frente. Segura o jogo, defende com o corpo inteiro e arremessa sem pressa.";
+  else if(late&&diff<0)tip="Falta pouco e você está atrás. Arremessa forte variando o lado e volta rápido para defender.";
+  else if(conceded>=2&&ac.conceded[most(ac.conceded)]>=2)tip="Você sofreu mais gol "+bySide(most(ac.conceded))+". Na defesa, fica pronto nesse lado e ouve a bola até o fim.";
+  else if(throws>=3&&ac.myThrows[most(ac.myThrows)]>=Math.ceil(throws*0.6))tip="Você arremessou muito "+bySide(most(ac.myThrows))+". Troca "+toSide(least(ac.myThrows))+" no próximo ataque para surpreender a defesa.";
+  else if(ac.streak>=2)tip="Você fez "+ac.streak+" gols seguidos. Mantém a calma, defende firme e continua variando o lado.";
+  else if(ac.streak<=-2)tip="O adversário fez "+(-ac.streak)+" gols seguidos. Respira, defende o próximo lance e arremessa com calma para quebrar a sequência.";
+  else if(diff>0)tip="Você está na frente. Defende firme e arremessa variando o lado, sem entregar contra-ataque.";
+  else if(diff<0)tip="Você está atrás. Capricha na defesa e, no ataque, mira o lado que você menos usou, "+toSide(least(ac.myThrows))+".";
+  else if(throws===0)tip="Começo de jogo: ouve bem a primeira bola na defesa e, no ataque, varia o lado para conhecer a defesa deles.";
+  else tip="Jogo equilibrado. Defende primeiro e troca o lado do arremesso para não ficar previsível.";
+  return "Técnico de IA: "+tip+" "+scoreText();
+}
+
 function pauseMenu(){
   narratorSilentCounter=false; // pausou: narrador volta a falar no menu de pausa
   if(match){match.paused=true;pauseMatchClock()} if(onlineMatch&&!onlineMatch.waiting&&!onlineMatch.spectator)saveOnlineMatch();
@@ -1660,6 +1704,7 @@ function pauseMenu(){
       }else if(onlineMatch){menu=null;renderOnlineMatchButtons();speak("Voltando para a partida online. "+score)}
     }},
   ];
+  if(match||onlineMatch)opts.push({label:"Ouvir dica do técnico de IA",detail:"Dica curta pelo placar, pelo tempo e pelos lados dos lances. Igual para todo mundo, sem mostrar a jogada do adversário.",action:()=>{speak(aiCoachTipText());setTimeout(pauseMenu,5200)}});
   if(match&&match.coachMode){
     opts.push({label:"Fazer substituição",detail:"Escolher quem sai e quem entra do banco do "+match.my.name+".",action:coachSubOut});
     opts.push({label:"Pedir tempo",detail:"Time out do técnico. O relógio fica parado na pausa.",action:()=>{
