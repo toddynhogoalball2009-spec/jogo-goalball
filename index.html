@@ -213,7 +213,7 @@ let musicLink=store.get("musicLink","");
 let musicInMatchMode=store.get("musicInMatchMode","continue");
 if(!["continue","quiet","pause"].includes(musicInMatchMode))musicInMatchMode="continue";
 const nextVolumePercent=v=>v<=0?100:v-25;
-const aboutGameText="Sobre o jogo. World Goalball Championship 2027, versão dois mil e vinte e sete. Foi criado pelo Kauã Mendes. Feito para jogar ouvindo, com menus acessíveis, competições, times e atletas reais, jogo offline e mesas online. Créditos: bola, gol, torcida e árbitro; sons limpos de quadra da IBSA, da CBDV, da Copa América, do Campeonato Brasileiro e do Regional Sul, sem narrador por cima; apito real de SpliceSound; fotos públicas dos atletas com crédito na tela.";
+const aboutGameText="Sobre o jogo. World Goalball Championship 2027, versão dois mil e vinte e sete. Foi criado pelo Kauã Mendes. Feito para jogar ouvindo, com menus acessíveis, times e atletas reais, jogo offline e mesas online. Fotos públicas dos atletas com crédito na tela.";
 function buzz(p){if(vibrationEnabled&&navigator.vibrate)navigator.vibrate(p)}
 const filmSeriesInfo={
 "Rauls":{win:"esse gol foi golpe de mestre, ninguém viu chegando!",lose:"calma, a tropa ainda vira esse jogo!"},
@@ -1218,7 +1218,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.26-14";
+const SITE_VERSION="2026.12.26-15";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
