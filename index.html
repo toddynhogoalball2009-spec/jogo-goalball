@@ -275,7 +275,7 @@ const bots=[
 const levels=["fácil","médio","difícil"];
 const sides=["esquerda","centro","direita"], forces=["força fraca","força média","força forte"];
 const throwTypes=["bola quicada","bola quicada"]; /* bola lisa tirada: pouco barulho, não dava para diferenciar o lado */
-const attackHowTo="Toque ou deslize: esquerda, centro ou direita. Para cima, força forte. Para baixo, fraca.";
+const attackHowTo="Toque ou deslize: esquerda, centro ou direita. Para cima, força forte. Para baixo, fraca. Deslize em curva para bola com efeito.";
 /* Fotos e sons limpos em arquivos de dados (texto) carregados sob demanda:
    fotos-dados.js só quando a tela de pessoa/jogador abre; sons-dados.js só
    quando um som limpo toca pela primeira vez. Assim a abertura fica leve. */
@@ -429,6 +429,7 @@ function endCounterSilence(){narratorSilentCounter=false}
 function silenceNarratorForCounter(){
   narratorSilentCounter=true;
   try{stopCleanAudios(["arbitro","torcida","ambiente","defesa","efeito"])}catch(e){} // contra-ataque: só a bola
+  try{stopHeart()}catch(e){}
   speechGen++;speechQueue=[];pendingSpeech=null;abandonStuckSpeech(true);
 }
 function speechChunks(text){
@@ -643,10 +644,17 @@ function primeBall(){
     const src=ac.createMediaElementSource(a);ballPan=ac.createStereoPanner();ballPan.pan.value=0;
     src.connect(ballPan);ballPan.connect(ac.destination);}}catch(e){ballPan=null}
 }
-function playBallClip(zone,force){
+function playBallClip(zone,force,curveFrom=-1){
   primeBall();
   try{audio()}catch(e){}
-  if(ballPan)try{ballPan.pan.value=panOf(zone)}catch(e){}
+  if(ballPan)try{
+    const ac=audio(),now=ac.currentTime;
+    ballPan.pan.cancelScheduledValues(now);
+    if(curveFrom>=0&&curveFrom!==zone){ /* efeito: começa de um lado e muda no caminho */
+      ballPan.pan.setValueAtTime(panOf(curveFrom),now);
+      ballPan.pan.linearRampToValueAtTime(panOf(zone),now+.95);
+    }else ballPan.pan.setValueAtTime(panOf(zone),now);
+  }catch(e){}
   const a=ballPool[ballPoolIdx++%ballPool.length];
   a.volume=Math.max(0,Math.min(1,(force===2?1:force===0?.85:.95)*ballVolumeFactor()));
   try{a.playbackRate=1}catch(e){} /* ritmo normal sempre: forte/devagar muda só o volume, nunca a velocidade da bola */
@@ -661,28 +669,101 @@ function playGoalClip(url,volume,retry=true,channel="torcida"){
     const pr=a.play();if(pr&&pr.catch)pr.catch(()=>{if(retry)setTimeout(()=>playGoalClip(url,volume,false,channel),350)});
   }catch(e){if(retry)setTimeout(()=>playGoalClip(url,volume,false,channel),350)}
 }
-function bells(zone,force=1){const pan=panOf(zone),base=zone===0?880:zone===2?1320:1046,step=force===2?.11:force===0?.2:.15;
-  for(let i=0;i<7;i++)tone(base+(i%2?180:0),.12,pan,.42*ballVolumeFactor(),"triangle",i*step)}
+function bells(zone,force=1,curveFrom=-1){const base=zone===0?880:zone===2?1320:1046,step=force===2?.11:force===0?.2:.15;
+  for(let i=0;i<7;i++){const pan=(curveFrom>=0&&curveFrom!==zone)?panOf(curveFrom)+(panOf(zone)-panOf(curveFrom))*(i/6):panOf(zone);
+    tone(base+(i%2?180:0),.12,pan,.42*ballVolumeFactor(),"triangle",i*step)}}
 /* Bola lisa x quicada bem diferentes: lisa desliza/rola sem parar; quicada bate quique por quique.
    Defender continua do mesmo jeito para as duas. */
 const ballBuffers={};
 async function loadBallClip(url){if(ballBuffers[url])return ballBuffers[url];const r=await fetch(url);const b=await audio().decodeAudioData(await r.arrayBuffer());ballBuffers[url]=b;return b}
-let lastLocalBallAt=0,lastLocalBallZone=-1;
-function ballSound(zone,force=1,type=1){
+let lastLocalBallAt=0,lastLocalBallZone=-1,lastLocalBallCurve=-1;
+function ballSound(zone,force=1,type=1,curveFrom=-1){
+  try{stopHeart()}catch(e){} /* a bola saiu: coração cala, nunca por cima dela */
   /* UMA bola só por lance (feedback 19/12): só a bola embutida, com o lado
      certo no ouvido e volume claro até na força fraca. Nada de segundo
      áudio de arremesso por cima, nem bola lisa de pouco barulho. */
-  lastLocalBallAt=Date.now();lastLocalBallZone=zone;
+  lastLocalBallAt=Date.now();lastLocalBallZone=zone;lastLocalBallCurve=curveFrom;
   stopCleanAudios(["bola","arbitro","torcida","ambiente"]);
-  try{playBallClip(zone,force);return}catch(e){}
-  bells(zone,force);
+  try{playBallClip(zone,force,curveFrom);return}catch(e){}
+  bells(zone,force,curveFrom);
+}
+
+/* Coração no ouvido (escolha de Todynho 27/12/2026): batida discreta
+   gerada no próprio jogo, só no lance decisivo e só depois do play,
+   enquanto a pessoa mira o arremesso. Acelera aos poucos e cala na
+   hora em que a bola sai: nunca por cima da bola, do árbitro ou do
+   contra-ataque. Desligável nas Configurações. */
+let heartEnabled=store.get("heartEnabled",true);
+let heartTimer=null,heartBeats=0;
+function heartBeatOnce(gain=.2){
+  tone(58,.18,0,gain,"sine",0);
+  tone(49,.15,0,gain*.65,"sine",.15);
+}
+function stopHeart(){if(heartTimer){clearTimeout(heartTimer);heartTimer=null}heartBeats=0}
+function heartStillDecisive(){
+  if(!heartEnabled||narratorSilentCounter)return false;
+  if(match)return match.phase==="attack"&&!match.paused&&!match.counterActive&&!match.coachMode;
+  if(onlineMatch)return onlineMatch.phase==="attack"&&!onlineMatch.counterActive&&!onlineMatch.spectator;
+  return false;
+}
+function startHeart(){
+  if(!heartEnabled||heartTimer||!heartStillDecisive())return;
+  heartBeats=0;
+  const tick=()=>{
+    heartTimer=null;
+    if(!heartStillDecisive()){heartBeats=0;return}
+    heartBeatOnce(Math.min(.3,.17+heartBeats*.018));
+    heartBeats++;
+    heartTimer=setTimeout(tick,Math.max(420,720-heartBeats*45)); /* acelera */
+  };
+  tick();
+}
+function decisiveOffline(){
+  if(!match||match.counterActive||match.coachMode)return false;
+  if(match.tiebreak==="penalties"||match.tiebreak==="golden")return true;
+  const ms=match.paused?Math.max(0,match.clockRemainingMs||0):Math.max(0,(match.clockDeadlineAt||Date.now())-Date.now());
+  return (match.half||1)===2&&Math.abs(match.myScore-match.oppScore)<=1&&match.clockStarted&&ms<=90000;
+}
+function decisiveOnline(t){
+  if(!t||t.counter)return false;
+  if(t.tiebreak==="penalties"||t.tiebreak==="golden")return true;
+  const deadline=t.clockDeadlineAt||(onlineMatch&&onlineMatch.clockDeadlineAt)||0;
+  return (t.half||1)===2&&Math.abs((t.scoreHost||0)-(t.scoreGuest||0))<=1&&deadline>Date.now()&&deadline-Date.now()<=90000;
+}
+function maybeStartHeartOffline(){if(decisiveOffline())startHeart()}
+function maybeStartHeartOnline(t){if(decisiveOnline(t))startHeart()}
+/* Bola com efeito: deslize em arco (sobe ou desce no meio) ou gesto
+   que muda de direção. A bola sai de um lado e termina no outro, com
+   o som acompanhando no ouvido. O lado final é o que vale na defesa,
+   e o tempo de reação continua o mesmo. */
+function curveFromGesture(start,path,dx,dy,finalZone){
+  if(!start||!path||path.length<3||Math.abs(dx)<70)return -1;
+  const startZone=start.x<innerWidth/3?0:start.x>innerWidth*2/3?2:1;
+  let firstSide=-1,maxDev=0;
+  const len=Math.hypot(dx,dy)||1;
+  for(const pt of path){
+    const px=pt.x-start.x,py=pt.y-start.y;
+    if(firstSide<0&&px<=-40)firstSide=0;
+    else if(firstSide<0&&px>=40)firstSide=2;
+    const dev=Math.abs(px*dy-py*dx)/len;
+    if(dev>maxDev)maxDev=dev;
+  }
+  const finalSide=dx<0?0:2;
+  const reversal=firstSide>=0&&firstSide!==finalSide;
+  if(maxDev<38&&!reversal)return -1; /* deslize reto: sem efeito */
+  let from;
+  if(reversal)from=firstSide;
+  else if(finalZone===2)from=startZone<2?startZone:1;
+  else if(finalZone===0)from=startZone>0?startZone:1;
+  else from=startZone;
+  return from!==finalZone?from:-1;
 }
 /* Tempo de reação na defesa (pedido do Todynho 19/12): a bola vai para
    um lado e a pessoa tem de 2 a 3 segundos para clicar no lado certo.
    Clicou certo dentro da janela: defesa. Sem clique ou lado errado: gol. */
 function reactionWindowMs(force){return force===2?2200:force===0?3000:2600}
-function defenseCue(zone,force=1,type=1){ /* bola vindo, no lado certo */
-  ballSound(zone,force,type);
+function defenseCue(zone,force=1,type=1,curveFrom=-1){ /* bola vindo, no lado certo */
+  ballSound(zone,force,type,curveFrom);
   buzz(zone===1?[60,40,60]:90);
 }
 let lastDefenseRealAt=0,lastDefenseThudAt=0,lastDefenseThudZone=-1;
@@ -1094,17 +1175,18 @@ function playAnthems(compName,teamA,teamB,done){
 function cancelWebThrow(){if(pendingWebThrow){clearTimeout(pendingWebThrow);pendingWebThrow=null}}
 function fireWebThrow(dx,dy){
   cancelWebThrow(); if(!touchStart)return;
-  const startX=touchStart.x,adx=Math.abs(dx),ady=Math.abs(dy); touchStart=null;
+  const start=touchStart,startX=start.x,adx=Math.abs(dx),ady=Math.abs(dy); touchStart=null;
   const force=ady>45?(dy<0?2:0):1; let zone,type;
   if(adx>=45&&adx>=ady*.65){type=0;zone=dx<0?0:2}else{type=1;zone=startX<innerWidth/3?0:startX>innerWidth*2/3?2:1}
-  if(match&&match.phase==="attack")matchAttack(zone,force,type);
-  else if(onlineMatch&&onlineMatch.phase==="attack")onlineTouch(startX,dx,dy,adx,ady);
+  const curve=curveFromGesture(start,start.path,dx,dy,zone);
+  if(match&&match.phase==="attack")matchAttack(zone,force,type,curve);
+  else if(onlineMatch&&onlineMatch.phase==="attack")onlineTouch(startX,dx,dy,adx,ady,curve);
 }
 document.addEventListener("touchstart",e=>{
   if(e.target.closest&&e.target.closest("#music-box")){touchStart=null;return} // tocar no player não vira arremesso/defesa
   if(e.touches.length>=3&&(match||onlineMatch)){cancelWebThrow();touchStart=null;toggleVoiceChat();return}
   if(e.touches.length>=2&&(match||onlineMatch)){cancelWebThrow();touchStart=null;pauseMenu();return}
-  const t=e.changedTouches[0]; touchStart={x:t.clientX,y:t.clientY,t:Date.now()};
+  const t=e.changedTouches[0]; touchStart={x:t.clientX,y:t.clientY,t:Date.now(),path:[{x:t.clientX,y:t.clientY}]};
   // Sem tiro automático: o gesto só vale quando desliza de verdade ou solta.
   // Antes, 200ms parado disparava toque na zona inicial (geralmente o centro)
   // e o deslize para o lado chegava tarde, com a bola já no meio.
@@ -1115,7 +1197,10 @@ document.addEventListener("touchstart",e=>{
 document.addEventListener("touchmove",e=>{
   if(!pendingWebThrow||!touchStart)return;
   const t=e.changedTouches[0],dx=t.clientX-touchStart.x,dy=t.clientY-touchStart.y;
-  if(Math.abs(dx)>=45&&Math.abs(dx)>=Math.abs(dy)*.65)fireWebThrow(dx,dy); // deslize p/ lado arremessa naquele lado
+  touchStart.path.push({x:t.clientX,y:t.clientY});
+  /* Deslize reto arremessa na hora. Se o dedo sobe ou desce no meio,
+     pode ser arco de efeito: espera soltar para ler a curva inteira. */
+  if(Math.abs(dx)>=45&&Math.abs(dx)>=Math.abs(dy)*.65&&Math.abs(dy)<=38)fireWebThrow(dx,dy);
 },{passive:true});
 document.addEventListener("touchend",e=>{
   if(readerGate){
@@ -1138,13 +1223,14 @@ document.addEventListener("touchend",e=>{
     let zone,type;
     if(adx>=45&&adx>=ady*.65){type=1;zone=dx<0?0:2} // deslizar p/ lado arremessa naquele lado, bola quicada
     else{type=1;zone=touchStart.x<innerWidth/3?0:touchStart.x>innerWidth*2/3?2:1} // tocar = quicada
-    matchAttack(zone,force,type); touchStart=null; return;
+    const curve=curveFromGesture(touchStart,touchStart.path,dx,dy,zone);
+    matchAttack(zone,force,type,curve); touchStart=null; return;
   }
   if(match && match.phase==="defend"){
     const zone=t.clientX<innerWidth/3?0:t.clientX>innerWidth*2/3?2:1;
     matchDefend(zone); touchStart=null; return;
   }
-  if(onlineMatch){ cancelWebThrow(); onlineTouch(touchStart.x,dx,dy,adx,ady); touchStart=null; return; }
+  if(onlineMatch){ cancelWebThrow(); const oz=adx>=45&&adx>=ady*.65?(dx<0?0:2):(touchStart.x<innerWidth/3?0:touchStart.x>innerWidth*2/3?2:1); onlineTouch(touchStart.x,dx,dy,adx,ady,curveFromGesture(touchStart,touchStart.path,dx,dy,oz)); touchStart=null; return; }
   if(!menu){touchStart=null;return}
   if(Math.max(adx,ady)>45){ moveSel((adx>ady?dx:dy)>0?1:-1); }
   else{
@@ -1219,7 +1305,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.27-2";
+const SITE_VERSION="2026.12.27-3";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -1724,13 +1810,13 @@ function listenVoiceCommand(fromPause){
    contra-ataque, sem árbitro nem narrador). Toque continua valendo.
    Sem sensor ou sem permissão, segue no toque, sem travar. */
 let motionThrowEnabled=store.get("motionThrowEnabled",false);
-let motionPeak=null,motionPeakTimer=null,motionLastThrowAt=0;
+let motionPeak=null,motionPeakTimer=null,motionLastThrowAt=0,motionFirstSide=-1;
 function motionThrowClassify(ax,ay,az,rotGamma){
   const mag=Math.sqrt(ax*ax+ay*ay+az*az);
   const dev=Math.abs(mag-9.8)+Math.abs(rotGamma||0)/60;
   const zone=ax<-3?0:ax>3?2:1;
   const force=dev>13?2:dev>8?1:0;
-  return {zone,force,dev};
+  return {zone,force,dev,curveFrom:-1};
 }
 function motionThrowReady(){
   if(!motionThrowEnabled||readerGate)return false;
@@ -1742,26 +1828,31 @@ function fireMotionThrow(c){
   if(!motionThrowReady())return;
   motionLastThrowAt=Date.now();
   buzz(50);
-  if(match){matchAttack(c.zone,c.force,1);return}
+  if(match){matchAttack(c.zone,c.force,1,c.curveFrom??-1);return}
   const x=(c.zone+.5)*innerWidth/3;
   const dx=c.zone===0?-60:c.zone===2?60:0;
   const dy=c.force===2?-60:c.force===0?60:0;
-  onlineTouch(x,dx,dy,Math.abs(dx),Math.abs(dy));
+  onlineTouch(x,dx,dy,Math.abs(dx),Math.abs(dy),c.curveFrom??-1);
 }
 function onDeviceMotion(e){
-  if(!motionThrowReady()){motionPeak=null;return}
+  if(!motionThrowReady()){motionPeak=null;motionFirstSide=-1;return}
   if(Date.now()-motionLastThrowAt<1500)return;
   const a=e.accelerationIncludingGravity||e.acceleration;
   if(!a||a.x===null||a.x===undefined)return;
   const rg=e.rotationRate?e.rotationRate.gamma:0;
   const c=motionThrowClassify(a.x||0,a.y||0,a.z||0,rg||0);
   if(c.dev<6&&!motionPeak)return;
-  if(!motionPeak||c.dev>motionPeak.dev)motionPeak=c;
+  /* Efeito no movimento: balançou para um lado e terminou no outro. */
+  if(c.dev>=6&&(c.zone===0||c.zone===2)){
+    if(motionFirstSide<0)motionFirstSide=c.zone;
+    else if(c.zone!==motionFirstSide)c.curveFrom=motionFirstSide;
+  }
+  if(c.curveFrom>=0||!motionPeak||c.dev>motionPeak.dev)motionPeak=c;
   if(!motionPeakTimer){
     motionPeakTimer=setTimeout(()=>{
-      const peak=motionPeak;motionPeak=null;motionPeakTimer=null;
+      const peak=motionPeak;motionPeak=null;motionPeakTimer=null;motionFirstSide=-1;
       if(peak&&peak.dev>=6)fireMotionThrow(peak);
-    },250);
+    },450);
   }
 }
 let motionListenerOn=false;
@@ -1811,6 +1902,7 @@ function settingsMenu(){
     {label:"Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas"),detail:"Na pausa e no intervalo, o técnico de IA lê o placar, o tempo e os lados dos lances e dá uma dica curta. Na pausa, a opção Ouvir dica do técnico de IA funciona mesmo com as dicas automáticas desligadas.",action:()=>{aiCoachEnabled=!aiCoachEnabled;store.set("aiCoachEnabled",aiCoachEnabled);speak("Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas")+".");setTimeout(settingsMenu,700)}},
     {label:"Falar com o jogo nos menus: "+(voiceMenuEnabled?"ativado":"desativado"),detail:"Vem desativado. Desativado, os menus seguem no deslizar normal. Ativado por você aqui, aparece Falar com o jogo no menu, na mesa esperando e na pausa: dá para falar tudo numa frase, tipo criar mesa, botar bots e convidar. O microfone só é pedido quando você usar, e nada é gravado nem mandado para servidor nosso.",action:()=>{voiceMenuEnabled=!voiceMenuEnabled;store.set("voiceMenuEnabled",voiceMenuEnabled);speak("Falar com o jogo nos menus "+(voiceMenuEnabled?"ativado. No menu principal, escolha Falar com o jogo e fale o que quer.":"desativado. Os menus seguem no deslizar normal."));setTimeout(settingsMenu,900)}},
     {label:"Arremessar com o movimento do celular: "+(motionThrowEnabled?"ativado":"desativado"),detail:"Vem desativado. Ativado por você aqui, na hora de arremessar você balança o celular para o lado que quer: gesto fraco, bola fraca; gesto forte, bola forte. O toque continua valendo. Se o aparelho não tiver sensor ou não liberar, segue no toque.",action:()=>setMotionThrow(!motionThrowEnabled)},
+    {label:"Coração no ouvido no lance decisivo: "+(heartEnabled?"ativado":"desativado"),detail:"No pênalti, no gol de ouro e no fim de jogo apertado, uma batida discreta acelera enquanto você mira. Cala quando a bola sai. Desativado, sem batida.",action:()=>{heartEnabled=!heartEnabled;store.set("heartEnabled",heartEnabled);if(!heartEnabled)stopHeart();speak("Coração no ouvido "+(heartEnabled?"ativado":"desativado")+".");if(heartEnabled){heartBeatOnce(.22);setTimeout(()=>heartBeatOnce(.26),620)}setTimeout(settingsMenu,900)}},
     {label:"Hinos dos países no Mundial: "+(anthemEnabled?"ativado":"desativado"),detail:"Ativado, antes do jogo no Mundial de base, no Mundial principal e na Paralimpíada, o narrador anuncia e toca um trecho do hino dos dois países, um de cada vez. Toque na tela pula. Desativado, a partida começa sem hinos.",action:()=>{anthemEnabled=!anthemEnabled;store.set("anthemEnabled",anthemEnabled);speak("Hinos dos países no Mundial "+(anthemEnabled?"ativado. Antes do jogo no Mundial, toca o hino dos dois países.":"desativado. A partida começa sem hinos."));setTimeout(settingsMenu,900)}},
     {label:"Tutorial: como jogar",detail:"Ouvir de novo como deslizar, arremessar, defender, pausar e jogar online.",action:()=>tutorialMenu(0,settingsMenu)},
     {label:"Sobre o jogo",detail:"Quem criou o jogo e créditos.",action:aboutMenu},
@@ -2161,7 +2253,7 @@ function aboutMenu(){
 const tutorialSteps=[
  "Bem-vindo ao World Goalball Championship 2027, versão dois mil e vinte e sete. Este tutorial é rapidinho e dá para pular quando quiser. Nos menus, deslize para passar pelas opções ouvindo cada uma, e toque duas vezes para escolher.",
  "Nos menus, quem fala é o leitor de tela do seu celular, o TalkBack ou o VoiceOver, do jeito normal. Só na hora da partida o jogo avisa para suspender o leitor de tela. Aí o narrador do jogo assume e fala tudo: placar, quem arremessa e para onde a bola vai. Quando a partida acaba, o jogo avisa para reativar o leitor de tela e voltar aos menus.",
- "Para arremessar, espere o árbitro falar Quiet please, apitar e falar Play. A torcida cala antes do arremesso. Deslize o dedo para a esquerda ou para a direita para bola lisa, que rola no chão. Toque no lado para bola quicada, que bate quicando. O barulho das duas é bem diferente.",
+ "Para arremessar, espere o árbitro falar Quiet please, apitar e falar Play. A torcida cala antes do arremesso. Deslize o dedo para a esquerda ou para a direita para bola lisa, que rola no chão. Toque no lado para bola quicada, que bate quicando. O barulho das duas é bem diferente. Deslize em curva para a bola mudar de lado no caminho. No lance decisivo, o coração acelera no ouvido.",
  "Para defender, ouça de que lado a bola vem, com fone fica melhor: esquerda, centro ou direita. Toque naquele lado da tela para defender. A defesa é do mesmo jeito para bola lisa e para bola quicada. Você tem alguns segundos, sem pressa.",
  "Durante a partida, toque com dois dedos para pausar. Na pausa dá para continuar, ouvir o placar, ouvir a dica do técnico de IA, salvar a partida online para continuar depois e voltar aos menus. Toque com três dedos para entrar ou sair da voz ao vivo no online.",
  "No Jogar online, você cria sua conta com nome de usuário e senha. Dá para criar uma mesa aberta ou privada, entrar numa mesa que já existe, convidar amigos e adicionar bot na sua mesa. Em Meus amigos, o jogo avisa quando um amigo entra no online e fala as mensagens privadas que chegarem.",
@@ -2341,7 +2433,7 @@ function coachAutoThrow(){
   const zone=Math.floor(Math.random()*3),force=Math.floor(Math.random()*3),type=1;
   match.phase="wait"; ballSound(zone,force,type);
   setTimeout(()=>speak("Seu time arremessou "+throwTypes[type]+" para a "+sides[zone]+".",false),900);
-  setTimeout(()=>resolveShot(true,zone,force,aiDefendZone(zone)),force===2?2050:force===0?2350:2200);
+  setTimeout(()=>{if(match)resolveShot(true,zone,force,aiDefendZone(zone))},force===2?2050:force===0?2350:2200);
 }
 function coachClockText(){
   if(!match||!match.clockStarted)return "O relógio ainda não começou.";
@@ -2497,7 +2589,7 @@ function nextTurn(myAttack){
         match.counterActive=false;narratorSilentCounter=false;
         speak("A janela do contra-ataque fechou. Espera o play do árbitro.",false);
         match.phase="referee";
-        const releaseLate=()=>{if(match&&match.phase==="referee"&&match.turn===turnToken){match.phase="attack";speak("Play! Pode arremessar: deslize ou toque no lado que você quer.",false)}};
+        const releaseLate=()=>{if(match&&match.phase==="referee"&&match.turn===turnToken){match.phase="attack";speak("Play! Pode arremessar: deslize ou toque no lado que você quer.",false);maybeStartHeartOffline()}};
         setTimeout(()=>{if(match&&match.phase==="referee"&&match.turn===turnToken)refereeCbdv(true,releaseLate)},600);
         setTimeout(releaseLate,16000);
       },7000);
@@ -2522,18 +2614,18 @@ function nextTurn(myAttack){
     if(!match||match.phase!=="referee"||match.turn!==turnToken)return;
     if(match.paused){setTimeout(release,700);return}
     if(myAttack&&match.coachMode){match.phase="wait";speak("Play! Seu time arremessa.");setTimeout(coachAutoThrow,650)}
-    else if(myAttack){match.phase="attack";speak("Play! Pode arremessar: deslize ou toque no lado que você quer."+(motionThrowEnabled?" Ou balance o celular para o lado.":""))}
+    else if(myAttack){match.phase="attack";speak("Play! Pode arremessar: deslize ou toque no lado que você quer."+(motionThrowEnabled?" Ou balance o celular para o lado.":""));maybeStartHeartOffline()}
     else{match.phase="wait";setTimeout(()=>{if(match&&!match.paused&&match.phase==="wait")aiAttack()},500)}
   };
   setTimeout(()=>{if(match&&match.phase==="referee"&&match.turn===turnToken)refereeCbdv(true,release)},1500);
   setTimeout(release,16000); // trava de segurança: nunca fica preso no árbitro
 }
-function matchAttack(zone,force,type=1){
+function matchAttack(zone,force,type=1,curveFrom=-1){
   if(!match||match.phase!=="attack")return;
   match.phase="wait";
-  ballSound(zone,force,type);
-  setTimeout(()=>speak("Arremessou "+throwTypes[type]+" para a "+sides[zone]+".",false),1500);
-  setTimeout(()=>resolveShot(true,zone,force,aiDefendZone(zone)),force===2?2050:force===0?2350:2200);
+  ballSound(zone,force,type,curveFrom);
+  setTimeout(()=>speak(curveFrom>=0&&curveFrom!==zone?("Arremessou com efeito: saiu na "+sides[curveFrom]+" e foi para a "+sides[zone]+"."):("Arremessou "+throwTypes[type]+" para a "+sides[zone]+"."),false),1500);
+  setTimeout(()=>{if(match)resolveShot(true,zone,force,aiDefendZone(zone))},force===2?2050:force===0?2350:2200);
 }
 function aiDefendZone(zone){
   const skill=match.ai+(match.opp.strength-match.my.strength)/200;
@@ -2731,6 +2823,7 @@ function aiCoachTipText(){
 }
 
 function pauseMenu(){
+  try{stopHeart()}catch(e){}
   narratorSilentCounter=false; // pausou: narrador volta a falar no menu de pausa
   if(match){match.paused=true;pauseMatchClock()} if(onlineMatch&&!onlineMatch.waiting&&!onlineMatch.spectator)saveOnlineMatch();
   const score=match?scoreText():(onlineMatch&&onlineMatch.table?("Placar: "+onlineMatch.table.hostTeam+" "+onlineMatch.table.scoreHost+", "+onlineMatch.table.guestTeam+" "+onlineMatch.table.scoreGuest+"."):"");
@@ -4633,13 +4726,13 @@ async function hostEvent(phase,attackerSeat,text,goalFor="",counter=false){
   Object.assign(t,{eventSeq:seq,phase,attackerSeat,defenderSeat,counter:!!counter,attacker:attackerSide===0?"host":"guest",defender:attackerSide===0?"guest":"host",updated:Date.now()});
   const ev={seq,phase,attackerSeat,defenderSeat,attackerUid:controllerUidFor(t,attackerSeat),defenderUid:controllerUidFor(t,defenderSeat),attackerControllerSeat:controllerSeatFor(t,attackerSeat),defenderControllerSeat:controllerSeatFor(t,defenderSeat),text,
     scoreHost:t.scoreHost,scoreGuest:t.scoreGuest,turn:t.turn,half:t.half,
-    defenseZone:t.defenseZone??1,defensePos:t.defensePos??4,attackForce:t.attackForce??1,throwType:t.throwType??1,
+    defenseZone:t.defenseZone??1,defensePos:t.defensePos??4,attackForce:t.attackForce??1,throwType:t.throwType??1,curveFrom:t.curveFrom??-1,
     goalFor,goalSeat:t.goalSeat??-1,counter:!!counter,tiebreak:t.tiebreak||"",tieWinner:t.tieWinner||"",
     penHost:t.penHost||0,penGuest:t.penGuest||0,penHostTaken:t.penHostTaken||0,penGuestTaken:t.penGuestTaken||0};
   t.event=ev;
   await http("PATCH",dbUrl("/tables/"+m.id),{eventSeq:seq,phase,attackerSeat,defenderSeat,attacker:t.attacker,defender:t.defender,
     scoreHost:t.scoreHost,scoreGuest:t.scoreGuest,turn:t.turn,half:t.half,defenseZone:ev.defenseZone,defensePos:ev.defensePos,
-    attackForce:ev.attackForce,throwType:ev.throwType,attackSeatBySide0:t.attackSeatBySide0??-1,attackSeatBySide1:t.attackSeatBySide1??-1,
+    attackForce:ev.attackForce,throwType:ev.throwType,curveFrom:ev.curveFrom,attackSeatBySide0:t.attackSeatBySide0??-1,attackSeatBySide1:t.attackSeatBySide1??-1,
     seatGoals:t.seatGoals||{},seatDefenses:t.seatDefenses||{},status:t.status||"playing",seats:t.seats||{},
     matchSolo:!!t.matchSolo,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,matchDurationV:3,playerCount:seatCount(t),
     tiebreak:t.tiebreak||"",tieWinner:t.tieWinner||"",penHost:t.penHost||0,penGuest:t.penGuest||0,
@@ -4682,7 +4775,7 @@ function hostBotDefend(seat){
 function onEvent(t,ev){
   if(!onlineMatch)return;
   onlineMatch.defenseZone=ev.defenseZone;onlineMatch.defensePos=ev.defensePos;
-  onlineMatch.attackForce=ev.attackForce;onlineMatch.throwType=ev.throwType??1;
+  onlineMatch.attackForce=ev.attackForce;onlineMatch.throwType=ev.throwType??1;onlineMatch.curveFrom=ev.curveFrom??-1;
   let text=ev.text;
   if(!ev.goalFor&&(ev.goalSeat??-1)>=0)ev.goalFor=ev.goalSeat<3?"host":"guest";
   if(ev.goalFor){
@@ -4699,10 +4792,10 @@ function onEvent(t,ev){
   if(ev.phase==="defend"){
     // Bola em todo arremesso online, para todo mundo na mesa. Quem
     // arremessou neste aparelho já ouviu no toque.
-    const iThrewHere=iControlSeat(t,ev.attackerSeat)&&lastLocalBallZone===ev.defenseZone&&Date.now()-lastLocalBallAt<3500;
+    const iThrewHere=iControlSeat(t,ev.attackerSeat)&&lastLocalBallZone===ev.defenseZone&&lastLocalBallCurve===(ev.curveFrom??-1)&&Date.now()-lastLocalBallAt<3500;
     if(!iThrewHere){
-      if(iControlSeat(t,ev.defenderSeat))defenseCue(ev.defenseZone,ev.attackForce,ev.throwType??1);
-      else ballSound(ev.defenseZone,ev.attackForce,ev.throwType??1);
+      if(iControlSeat(t,ev.defenderSeat))defenseCue(ev.defenseZone,ev.attackForce,ev.throwType??1,ev.curveFrom??-1);
+      else ballSound(ev.defenseZone,ev.attackForce,ev.throwType??1,ev.curveFrom??-1);
     }
     const seq0=ev.seq;
     setTimeout(()=>{if(onlineMatch&&onlineMatch.lastEvent===seq0)speak(text,false)},1600);
@@ -4737,7 +4830,7 @@ function onEvent(t,ev){
     if(myTurn)speak("Sua vez de atacar"+(ev.attackerSeat===onlineMatch.seat?".":" com "+seatSpoken(seatAt(t,ev.attackerSeat))+", pelos três titulares.")+" Espera o play do árbitro.",false);
     if(onlineMatch.refereePlayedForSeq!==seq){
       onlineMatch.refereePlayedForSeq=seq;
-      const releaseOnline=()=>{if(onlineMatch&&onlineMatch.lastEvent===seq&&onlineMatch.phase==="referee"){onlineMatch.phase="attack";speak("Play! Pode arremessar: deslize ou toque no lado que você quer.",false)}};
+      const releaseOnline=()=>{if(onlineMatch&&onlineMatch.lastEvent===seq&&onlineMatch.phase==="referee"){onlineMatch.phase="attack";speak("Play! Pode arremessar: deslize ou toque no lado que você quer.",false);maybeStartHeartOnline(t)}};
       setTimeout(()=>{if(!onlineMatch||onlineMatch.lastEvent!==seq)return;refereeCbdv(true,releaseOnline)},1500);
       setTimeout(releaseOnline,16000);
     }
@@ -4761,21 +4854,21 @@ function onEvent(t,ev){
     queueSpeak("Esperando "+(who?seatSpoken(who):"o lance")+".");
   }
 }
-function sendOnlineAction(type,zone,force,throwType){
+function sendOnlineAction(type,zone,force,throwType,curveFrom=-1){
   if(onlineMatch.actionSentForSeq===onlineMatch.lastEvent)return;
   onlineMatch.actionSentForSeq=onlineMatch.lastEvent;
-  sendOnlineActionRetry(type,zone,force,throwType,onlineMatch.lastEvent,0);
+  sendOnlineActionRetry(type,zone,force,throwType,onlineMatch.lastEvent,0,curveFrom);
 }
-function sendOnlineActionRetry(type,zone,force,throwType,evSeq,attempt){
+function sendOnlineActionRetry(type,zone,force,throwType,evSeq,attempt,curveFrom=-1){
   onlineMatch.actionSeq++;
   http("PUT",dbUrl("/tables/"+onlineMatch.id+"/actions/"+fb.uid),
-    {seq:onlineMatch.actionSeq,evSeq,type,zone,force,throwType,seat:onlineMatch.seat,ts:Date.now()})
+    {seq:onlineMatch.actionSeq,evSeq,type,zone,force,throwType,curveFrom,seat:onlineMatch.seat,ts:Date.now()})
     .then(r=>{if((r.code<200||r.code>=300)&&attempt<3&&onlineMatch&&onlineMatch.lastEvent===evSeq)
-      setTimeout(()=>sendOnlineActionRetry(type,zone,force,throwType,evSeq,attempt+1),700)})
+      setTimeout(()=>sendOnlineActionRetry(type,zone,force,throwType,evSeq,attempt+1,curveFrom),700)})
     .catch(()=>{if(attempt<3&&onlineMatch&&onlineMatch.lastEvent===evSeq)
-      setTimeout(()=>sendOnlineActionRetry(type,zone,force,throwType,evSeq,attempt+1),700)});
+      setTimeout(()=>sendOnlineActionRetry(type,zone,force,throwType,evSeq,attempt+1,curveFrom),700)});
 }
-function onlineTouch(x,dx,dy,adx,ady){
+function onlineTouch(x,dx,dy,adx,ady,curveFrom=-1){
   if(!onlineMatch)return;
   if(onlineMatch.phase==="finished"){
     const zone=x<innerWidth/3?0:x>innerWidth*2/3?2:1;
@@ -4789,10 +4882,10 @@ function onlineTouch(x,dx,dy,adx,ady){
     const force=ady>45?(dy<0?2:0):1;
     let zone,type;
     if(adx>=45&&adx>=ady*.65){type=1;zone=dx<0?0:2}else{type=1;zone=tapZone}
-    onlineMatch.phase="wait";ballSound(zone,force,type);
-    if(onlineMatch.host)hostAttackFromSeat(onlineMatch.table.attackerSeat??onlineMatch.seat,zone,force,type,false);
-    else{sendOnlineAction("attack",zone,force,type);
-      setTimeout(()=>speak("Você arremessou para a "+sides[zone]+". Esperando a defesa.",false),1500);}
+    onlineMatch.phase="wait";ballSound(zone,force,type,curveFrom);
+    if(onlineMatch.host)hostAttackFromSeat(onlineMatch.table.attackerSeat??onlineMatch.seat,zone,force,type,false,curveFrom);
+    else{sendOnlineAction("attack",zone,force,type,curveFrom);
+      setTimeout(()=>speak(curveFrom>=0&&curveFrom!==zone?("Você arremessou com efeito: saiu na "+sides[curveFrom]+" e foi para a "+sides[zone]+". Esperando a defesa."):("Você arremessou para a "+sides[zone]+". Esperando a defesa."),false),1500);}
   }else if(onlineMatch.phase==="referee"){
     buzz(40);statusEl.textContent="Espera o play do árbitro para arremessar.";return;
   }else if(onlineMatch.phase==="defend"){
@@ -4807,22 +4900,22 @@ function hostPlayerAction(uid,a){
   const t=onlineMatch.table;
   const atk=seatAt(t,t.attackerSeat??0),def=seatAt(t,t.defenderSeat??3);
   if(a.type==="attack"&&t.phase==="attack"&&atk&&uid===controllerUidFor(t,t.attackerSeat??0))
-    hostAttackFromSeat(t.attackerSeat,a.zone,a.force,a.throwType??1,false);
+    hostAttackFromSeat(t.attackerSeat,a.zone,a.force,a.throwType??1,false,a.curveFrom??-1);
   else if(a.type==="defend"&&t.phase==="defend"&&def&&uid===controllerUidFor(t,t.defenderSeat??3)){
     onlineMatch.deadline=0;hostResolve(a.zone);
   }
 }
-function hostAttackFromSeat(seat,zone,force,type,timeout){
+function hostAttackFromSeat(seat,zone,force,type,timeout,curveFrom=-1){
   const t=onlineMatch.table;
   if(t.phase!=="attack")return;
   const side=seat<3?0:1;
-  t.defenseZone=zone;t.defensePos=posFor(zone);t.attackForce=force;t.throwType=type;
+  t.defenseZone=zone;t.defensePos=posFor(zone);t.attackForce=force;t.throwType=type;t.curveFrom=curveFrom;
   t.defenderSeat=defenderSeatForZone(1-side,zone);
   const atk=seatAt(t,seat),def=seatAt(t,t.defenderSeat);
   onlineMatch.attackDeadline=0;
   onlineMatch.deadline=def&&def.bot&&seatPlaysAlone(t,t.defenderSeat)?0:Date.now()+reactionWindowMs(force)+1500; // janela de reação + folga de rede; quem manda é o relógio da tela de quem defende
   hostEvent("defend",seat,(timeout?"Tempo esgotado, arremesso automático. ":"")+(atk?seatSpoken(atk):"Jogador")+
-    " arremessa "+throwTypes[type]+" com "+forces[force]+" para a "+sides[zone]+"! Bola "+posPhrase(zone,t.defensePos)+". Defende "+(def?seatSpoken(def):"a defesa")+".","",!!t.counter);
+    (curveFrom>=0&&curveFrom!==zone?(" arremessa com efeito, saiu na "+sides[curveFrom]+" e foi para a "+sides[zone]+"!"):(" arremessa "+throwTypes[type]+" com "+forces[force]+" para a "+sides[zone]+"!"))+" Bola "+posPhrase(zone,t.defensePos)+". Defende "+(def?seatSpoken(def):"a defesa")+".","",!!t.counter);
 }
 function botPhraseFor(name,scored){
   for(const [cat,themes] of bots)for(const [theme,names] of themes)if(names.includes(name)){
@@ -4837,6 +4930,7 @@ function hostResolve(defZone){
   if(t.phase!=="defend")return;
   const attackerSeat=t.attackerSeat??0,defenderSeat=t.defenderSeat??3;
   const zone=t.defenseZone??1,force=t.attackForce??1,hostAtk=attackerSeat<3;
+  t.curveFrom=-1;
   const atk=seatAt(t,attackerSeat),def=seatAt(t,defenderSeat);
   const atkName=atk?seatSpoken(atk):"atacante",defName=def?seatSpoken(def):"defensor";
   const atkTeam=hostAtk?t.hostTeam:t.guestTeam;
