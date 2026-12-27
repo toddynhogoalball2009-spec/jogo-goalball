@@ -1219,7 +1219,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.27-1";
+const SITE_VERSION="2026.12.27-2";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -1717,6 +1717,82 @@ function listenVoiceCommand(fromPause){
     speak("Não consegui ligar o microfone agora. Continue deslizando, sem problema.");
   }
 }
+
+/* Arremessar com o movimento do celular (27/12/2026): DESATIVADO
+   por padrão nas Configurações, só liga quem quiser. O gesto vale
+   só na hora de arremessar (fase attack: depois do play, ou no
+   contra-ataque, sem árbitro nem narrador). Toque continua valendo.
+   Sem sensor ou sem permissão, segue no toque, sem travar. */
+let motionThrowEnabled=store.get("motionThrowEnabled",false);
+let motionPeak=null,motionPeakTimer=null,motionLastThrowAt=0;
+function motionThrowClassify(ax,ay,az,rotGamma){
+  const mag=Math.sqrt(ax*ax+ay*ay+az*az);
+  const dev=Math.abs(mag-9.8)+Math.abs(rotGamma||0)/60;
+  const zone=ax<-3?0:ax>3?2:1;
+  const force=dev>13?2:dev>8?1:0;
+  return {zone,force,dev};
+}
+function motionThrowReady(){
+  if(!motionThrowEnabled||readerGate)return false;
+  if(match)return match.phase==="attack"&&!match.paused&&!match.coachMode;
+  if(onlineMatch)return onlineMatch.phase==="attack"&&!onlineMatch.spectator&&!onlineMatch.waiting;
+  return false;
+}
+function fireMotionThrow(c){
+  if(!motionThrowReady())return;
+  motionLastThrowAt=Date.now();
+  buzz(50);
+  if(match){matchAttack(c.zone,c.force,1);return}
+  const x=(c.zone+.5)*innerWidth/3;
+  const dx=c.zone===0?-60:c.zone===2?60:0;
+  const dy=c.force===2?-60:c.force===0?60:0;
+  onlineTouch(x,dx,dy,Math.abs(dx),Math.abs(dy));
+}
+function onDeviceMotion(e){
+  if(!motionThrowReady()){motionPeak=null;return}
+  if(Date.now()-motionLastThrowAt<1500)return;
+  const a=e.accelerationIncludingGravity||e.acceleration;
+  if(!a||a.x===null||a.x===undefined)return;
+  const rg=e.rotationRate?e.rotationRate.gamma:0;
+  const c=motionThrowClassify(a.x||0,a.y||0,a.z||0,rg||0);
+  if(c.dev<6&&!motionPeak)return;
+  if(!motionPeak||c.dev>motionPeak.dev)motionPeak=c;
+  if(!motionPeakTimer){
+    motionPeakTimer=setTimeout(()=>{
+      const peak=motionPeak;motionPeak=null;motionPeakTimer=null;
+      if(peak&&peak.dev>=6)fireMotionThrow(peak);
+    },250);
+  }
+}
+let motionListenerOn=false;
+function ensureMotionListener(){
+  if(motionListenerOn)return;
+  motionListenerOn=true;
+  window.addEventListener("devicemotion",onDeviceMotion,{passive:true});
+}
+async function setMotionThrow(on){
+  if(!on){motionThrowEnabled=false;store.set("motionThrowEnabled",false);speak("Arremessar com o movimento do celular desativado. Arremesso no toque, do jeito normal.");setTimeout(settingsMenu,900);return}
+  if(typeof DeviceMotionEvent==="undefined"){
+    speak("Este aparelho não tem sensor de movimento aqui. Sem problema: arremesso no toque, do jeito normal.");
+    setTimeout(settingsMenu,900);return;
+  }
+  try{
+    if(typeof DeviceMotionEvent.requestPermission==="function"){
+      const r=await DeviceMotionEvent.requestPermission();
+      if(r!=="granted"){
+        speak("O sensor de movimento não foi liberado. Sem problema: arremesso no toque, do jeito normal.");
+        setTimeout(settingsMenu,900);return;
+      }
+    }
+  }catch(e){
+    speak("Não consegui ligar o sensor de movimento. Sem problema: arremesso no toque, do jeito normal.");
+    setTimeout(settingsMenu,900);return;
+  }
+  motionThrowEnabled=true;store.set("motionThrowEnabled",true);ensureMotionListener();
+  speak("Arremessar com o movimento do celular ativado. Na sua vez de arremessar, balance o celular para o lado que você quer: gesto fraco, bola fraca; gesto forte, bola forte. O toque continua valendo.");
+  setTimeout(settingsMenu,900);
+}
+if(motionThrowEnabled)ensureMotionListener();
 function volumeOption(label,get,set,preview){
   return {label:label+": "+get()+" por cento. Toque para mudar",detail:"Cada toque diminui vinte e cinco por cento e toca uma prévia. Depois de zero, volta para cem por cento.",action:()=>{set(nextVolumePercent(get()));savePrefs();speak(label+": "+get()+" por cento.");setTimeout(preview,1100);setTimeout(settingsMenu,700)}};
 }
@@ -1734,6 +1810,7 @@ function settingsMenu(){
     {label:"Foto oficial do time "+(officialPhotoEnabled?"ligada":"desligada"),detail:"Antes da partida, os dois times lado a lado de uniforme, com bandeira quando seleção, titulares falados um por um e som de câmera com flash. Toque na tela pula. Se a apresentação dos times estiver desligada, a foto oficial também não aparece.",action:()=>{officialPhotoEnabled=!officialPhotoEnabled;store.set("officialPhotoEnabled",officialPhotoEnabled);speak("Foto oficial do time "+(officialPhotoEnabled?"ligada. Antes da partida, os dois times posam para a foto oficial.":"desligada. A partida começa sem foto oficial."));if(officialPhotoEnabled)cameraClick(0);setTimeout(settingsMenu,900)}},
     {label:"Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas"),detail:"Na pausa e no intervalo, o técnico de IA lê o placar, o tempo e os lados dos lances e dá uma dica curta. Na pausa, a opção Ouvir dica do técnico de IA funciona mesmo com as dicas automáticas desligadas.",action:()=>{aiCoachEnabled=!aiCoachEnabled;store.set("aiCoachEnabled",aiCoachEnabled);speak("Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas")+".");setTimeout(settingsMenu,700)}},
     {label:"Falar com o jogo nos menus: "+(voiceMenuEnabled?"ativado":"desativado"),detail:"Vem desativado. Desativado, os menus seguem no deslizar normal. Ativado por você aqui, aparece Falar com o jogo no menu, na mesa esperando e na pausa: dá para falar tudo numa frase, tipo criar mesa, botar bots e convidar. O microfone só é pedido quando você usar, e nada é gravado nem mandado para servidor nosso.",action:()=>{voiceMenuEnabled=!voiceMenuEnabled;store.set("voiceMenuEnabled",voiceMenuEnabled);speak("Falar com o jogo nos menus "+(voiceMenuEnabled?"ativado. No menu principal, escolha Falar com o jogo e fale o que quer.":"desativado. Os menus seguem no deslizar normal."));setTimeout(settingsMenu,900)}},
+    {label:"Arremessar com o movimento do celular: "+(motionThrowEnabled?"ativado":"desativado"),detail:"Vem desativado. Ativado por você aqui, na hora de arremessar você balança o celular para o lado que quer: gesto fraco, bola fraca; gesto forte, bola forte. O toque continua valendo. Se o aparelho não tiver sensor ou não liberar, segue no toque.",action:()=>setMotionThrow(!motionThrowEnabled)},
     {label:"Hinos dos países no Mundial: "+(anthemEnabled?"ativado":"desativado"),detail:"Ativado, antes do jogo no Mundial de base, no Mundial principal e na Paralimpíada, o narrador anuncia e toca um trecho do hino dos dois países, um de cada vez. Toque na tela pula. Desativado, a partida começa sem hinos.",action:()=>{anthemEnabled=!anthemEnabled;store.set("anthemEnabled",anthemEnabled);speak("Hinos dos países no Mundial "+(anthemEnabled?"ativado. Antes do jogo no Mundial, toca o hino dos dois países.":"desativado. A partida começa sem hinos."));setTimeout(settingsMenu,900)}},
     {label:"Tutorial: como jogar",detail:"Ouvir de novo como deslizar, arremessar, defender, pausar e jogar online.",action:()=>tutorialMenu(0,settingsMenu)},
     {label:"Sobre o jogo",detail:"Quem criou o jogo e créditos.",action:aboutMenu},
@@ -2445,7 +2522,7 @@ function nextTurn(myAttack){
     if(!match||match.phase!=="referee"||match.turn!==turnToken)return;
     if(match.paused){setTimeout(release,700);return}
     if(myAttack&&match.coachMode){match.phase="wait";speak("Play! Seu time arremessa.");setTimeout(coachAutoThrow,650)}
-    else if(myAttack){match.phase="attack";speak("Play! Pode arremessar: deslize ou toque no lado que você quer.")}
+    else if(myAttack){match.phase="attack";speak("Play! Pode arremessar: deslize ou toque no lado que você quer."+(motionThrowEnabled?" Ou balance o celular para o lado.":""))}
     else{match.phase="wait";setTimeout(()=>{if(match&&!match.paused&&match.phase==="wait")aiAttack()},500)}
   };
   setTimeout(()=>{if(match&&match.phase==="referee"&&match.turn===turnToken)refereeCbdv(true,release)},1500);
