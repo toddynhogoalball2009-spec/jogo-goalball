@@ -1305,7 +1305,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.28-1";
+const SITE_VERSION="2026.12.28-2";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -2780,7 +2780,9 @@ function finishMatch(){
   const b=document.createElement("button");b.className="opt";b.textContent="Voltar ao menu principal";
   b.onclick=()=>{match=null;showResumeNotice(mainMenu)};optsEl.appendChild(b);
   if(lastPlay){const r=document.createElement("button");r.className="opt";r.textContent="Ouvir replay sonoro do último lance";r.onclick=()=>playReplay();optsEl.appendChild(r)}
-  if(matchHighlights.length){const h=document.createElement("button");h.className="opt";h.textContent="Ouvir os melhores momentos";h.onclick=()=>playHighlights();optsEl.appendChild(h)}
+  if(matchHighlights.length){const h=document.createElement("button");h.className="opt";h.textContent="Ouvir os melhores momentos";h.onclick=()=>playHighlights();optsEl.appendChild(h);
+    const sh=document.createElement("button");sh.className="opt";sh.textContent="Compartilhar os melhores momentos";sh.onclick=()=>shareHighlights();optsEl.appendChild(sh);
+    prepareHighlightsShareFile();}
   if(extra){const c=document.createElement("button");c.className="opt";c.textContent=extra.label;c.onclick=()=>{match=null;showResumeNotice(extra.action)};optsEl.appendChild(c)}
 }
 
@@ -5115,6 +5117,91 @@ function playHighlights(){
   const total=2200+picks.length*5200;
   setTimeout(()=>speak("Fim dos melhores momentos.",false),total);
   return total+1500;
+}
+function highlightPicks(){return matchHighlights.slice().sort((a,b)=>b.score-a.score||a.at-b.at).slice(0,5).sort((a,b)=>a.seq-b.seq)}
+function highlightsShareText(picks){
+  const placar=match?(" Placar final: "+match.my.name+" "+match.myScore+", "+match.opp.name+" "+match.oppScore+"."):"";
+  return "Melhores momentos da minha partida de goalball."+placar+" "+picks.map(highlightText).join(" ");
+}
+let highlightsShareCache={key:"",promise:null,file:null};
+function highlightsShareKey(picks){return picks.map(p=>p.seq+":"+p.score+":"+p.zone+":"+p.force).join("|")+"#"+(match?match.myScore+"-"+match.oppScore:"")}
+function dataUriToArrayBuffer(uri){
+  const comma=uri.indexOf(",");const head=uri.slice(0,comma),data=uri.slice(comma+1);
+  if(/;base64/i.test(head)){const bin=atob(data);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);return bytes.buffer}
+  return new TextEncoder().encode(decodeURIComponent(data)).buffer;
+}
+async function decodeCleanSound(ctx,url){
+  await ensureSonsDados();
+  const src=soundSrc(url);
+  let buf;
+  if(src&&src.indexOf("data:")===0)buf=dataUriToArrayBuffer(src);
+  else{const r=await fetch(src);if(!r.ok)throw new Error("som");buf=await r.arrayBuffer()}
+  return await ctx.decodeAudioData(buf.slice(0));
+}
+function encodeWav(buffer){
+  const ch=Math.min(2,buffer.numberOfChannels),rate=buffer.sampleRate,len=buffer.length;
+  const bytes=44+len*ch*2,ab=new ArrayBuffer(bytes),v=new DataView(ab);
+  const wstr=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  wstr(0,"RIFF");v.setUint32(4,bytes-8,true);wstr(8,"WAVEfmt ");v.setUint32(16,16,true);
+  v.setUint16(20,1,true);v.setUint16(22,ch,true);v.setUint32(24,rate,true);
+  v.setUint32(28,rate*ch*2,true);v.setUint16(32,ch*2,true);v.setUint16(34,16,true);
+  wstr(36,"data");v.setUint32(40,len*ch*2,true);
+  const chans=[];for(let c=0;c<ch;c++)chans.push(buffer.getChannelData(c));
+  let o=44;for(let i=0;i<len;i++)for(let c=0;c<ch;c++){const s=Math.max(-1,Math.min(1,chans[c][i]));v.setInt16(o,s<0?s*32768:s*32767,true);o+=2}
+  return new Blob([ab],{type:"audio/wav"});
+}
+async function buildHighlightsAudioFile(picks){
+  const AC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+  if(!AC)throw new Error("sem audio");
+  const rate=22050,perPick=4.1,total=Math.max(1,picks.length*perPick+0.3);
+  const ctx=new AC(2,Math.ceil(rate*total),rate);
+  const cache={};
+  const get=async url=>{if(!cache[url])cache[url]=await decodeCleanSound(ctx,url);return cache[url]};
+  const bola=await get(cleanSounds.bola),gol=await get(cleanSounds.gol),defesa=await get(realSounds.defesa[0]);
+  const put=(buf,at,dur,gain,pan,playbackRate)=>{
+    const src=ctx.createBufferSource();src.buffer=buf;src.playbackRate.value=playbackRate||1;
+    const g=ctx.createGain();g.gain.setValueAtTime(gain,at);
+    g.gain.setValueAtTime(gain,Math.max(at,at+dur-0.18));g.gain.linearRampToValueAtTime(0.001,at+dur);
+    let node=g;
+    if(ctx.createStereoPanner){const p=ctx.createStereoPanner();p.pan.value=pan||0;g.connect(p);node=p}
+    src.connect(g);node.connect(ctx.destination);src.start(at,0,dur+0.05);
+  };
+  picks.forEach((p,i)=>{
+    const at=0.15+i*perPick,pan=p.zone===0?-0.7:p.zone===2?0.7:0;
+    put(bola,at,1.5,0.9,pan,0.9);
+    if(p.goal)put(gol,at+1.55,2.2,p.mine?0.95:0.55,0,1);
+    else put(defesa,at+1.55,1.8,0.95,pan,1);
+  });
+  const rendered=await ctx.startRendering();
+  const blob=encodeWav(rendered);
+  try{return new File([blob],"melhores-momentos-goalball.wav",{type:"audio/wav"})}
+  catch(e){blob.name="melhores-momentos-goalball.wav";return blob}
+}
+function prepareHighlightsShareFile(){
+  const picks=highlightPicks();if(!picks.length)return Promise.resolve(null);
+  const key=highlightsShareKey(picks);
+  if(highlightsShareCache.key===key&&highlightsShareCache.promise)return highlightsShareCache.promise;
+  const promise=buildHighlightsAudioFile(picks).then(file=>{if(highlightsShareCache.key===key)highlightsShareCache.file=file;return file}).catch(()=>null);
+  highlightsShareCache={key,promise,file:null};
+  return promise;
+}
+function downloadHighlightsFile(file){
+  const url=URL.createObjectURL(file);const a=document.createElement("a");
+  a.href=url;a.download="melhores-momentos-goalball.wav";document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>{try{URL.revokeObjectURL(url)}catch(e){}},4000);
+}
+async function shareHighlights(){
+  const picks=highlightPicks();
+  if(!picks.length){speak("Ainda não há melhores momentos nesta partida.");return}
+  const file=await prepareHighlightsShareFile();
+  if(!file){speak("Não consegui preparar o áudio agora. Tenta de novo.");return}
+  const text=highlightsShareText(picks);
+  if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
+    try{await navigator.share({files:[file],title:"Melhores momentos de goalball",text});return}
+    catch(e){if(e&&e.name==="AbortError")return}
+  }
+  downloadHighlightsFile(file);
+  speak("Arquivo dos melhores momentos baixado. Agora é só mandar para quem você quiser.",false);
 }
 function playReplay(){if(!lastPlay){speak("Ainda não há lance para repetir.");return}
   const p=lastPlay;
