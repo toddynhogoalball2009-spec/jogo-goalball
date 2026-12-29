@@ -1049,6 +1049,23 @@ function tenSecondWarning(){
   buzz(30);
 }
 
+
+/* Faltas reais high ball e long ball (confirmação de Kauã
+   29/12/2026, junto das ideias 7 e 8): bola forte demais pode sair
+   alta demais (high ball) ou longa demais, sem tocar o chão onde
+   deve (long ball). Chance pequena, maior na bola forte. Árbitro
+   apita e o narrador explica curtinho; bola passa para o outro lado. */
+function throwFoulKind(force,type){
+  const r=Math.random();
+  if(force===2){if(r<.07)return "high";if(r<.12)return "long"}
+  else if(force===1&&type===0){if(r<.02)return "long"}
+  return "";
+}
+function throwFoulText(kind,teamName){
+  return kind==="high"
+    ? "Falta, high ball. Bola alta demais do "+teamName+". Bola do outro lado."
+    : "Falta, long ball. Bola longa demais do "+teamName+", sem tocar o chão onde deve. Bola do outro lado.";
+}
 /* Bandeiras dos países (escolha de Kauã 26/12/2026): desenho próprio
    simples em SVG, sem copiar imagem de terceiros. No Mundial, as duas
    bandeiras dos dois países aparecem juntas, lado a lado, junto dos
@@ -1351,7 +1368,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.29-1";
+const SITE_VERSION="2026.12.29-2";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -2300,7 +2317,7 @@ function aboutMenu(){
 const tutorialSteps=[
  "Bem-vindo ao World Goalball Championship 2027, versão dois mil e vinte e sete. Este tutorial é rapidinho e dá para pular quando quiser. Nos menus, deslize para passar pelas opções ouvindo cada uma, e toque duas vezes para escolher.",
  "Nos menus, quem fala é o leitor de tela do seu celular, o TalkBack ou o VoiceOver, do jeito normal. Só na hora da partida o jogo avisa para suspender o leitor de tela. Aí o narrador do jogo assume e fala tudo: placar, quem arremessa e para onde a bola vai. Quando a partida acaba, o jogo avisa para reativar o leitor de tela e voltar aos menus.",
- "Para arremessar, espere o árbitro falar Quiet please, apitar e falar Play. A torcida cala antes do arremesso. Deslize o dedo para a esquerda ou para a direita para bola lisa, que rola no chão. Toque no lado para bola quicada, que bate quicando. O barulho das duas é bem diferente. Deslize em curva para a bola mudar de lado no caminho. Depois do Play, você tem dez segundos para arremessar: aos sete, dois toques curtinhos avisam; aos dez, é falta por demora. Antes da partida, a ficha falada do adversário conta titulares e técnico, e um toque pula. No lance decisivo, o coração acelera no ouvido.",
+ "Para arremessar, espere o árbitro falar Quiet please, apitar e falar Play. A torcida cala antes do arremesso. Deslize o dedo para a esquerda ou para a direita para bola lisa, que rola no chão. Toque no lado para bola quicada, que bate quicando. O barulho das duas é bem diferente. Deslize em curva para a bola mudar de lado no caminho. Depois do Play, você tem dez segundos para arremessar: aos sete, dois toques curtinhos avisam; aos dez, é falta por demora. Bola forte demais pode sair alta demais, high ball, ou longa demais, long ball, e também é falta. Antes da partida, a ficha falada do adversário conta titulares e técnico, e um toque pula. No lance decisivo, o coração acelera no ouvido.",
  "Para defender, ouça de que lado a bola vem, com fone fica melhor: esquerda, centro ou direita. Toque naquele lado da tela para defender. A defesa é do mesmo jeito para bola lisa e para bola quicada. Você tem alguns segundos, sem pressa.",
  "Durante a partida, toque com dois dedos para pausar. Na pausa dá para continuar, ouvir o placar, ouvir a dica do técnico de IA, salvar a partida online para continuar depois e voltar aos menus. Toque com três dedos para entrar ou sair da voz ao vivo no online.",
  "No Jogar online, você cria sua conta com nome de usuário e senha. Dá para criar uma mesa aberta ou privada, entrar numa mesa que já existe, convidar amigos e adicionar bot na sua mesa. Em Meus amigos, o jogo avisa quando um amigo entra no online e fala as mensagens privadas que chegarem.",
@@ -2479,6 +2496,10 @@ function coachAutoThrow(){
   if(!match||match.paused||match.phase!=="wait")return;
   const zone=Math.floor(Math.random()*3),force=Math.floor(Math.random()*3),type=1;
   match.phase="wait"; ballSound(zone,force,type);
+  const coachFoul=match.tiebreak==="penalties"?"":throwFoulKind(force,type);
+  if(coachFoul){match.turn++;const text=throwFoulText(coachFoul,match.my.name)+" "+scoreText();
+    setTimeout(()=>{whistle(2);speak(text,false)},1200);
+    setTimeout(()=>{if(match&&match.phase!=="finished"&&!match.paused)nextTurn(false)},3400);return}
   setTimeout(()=>speak("Seu time arremessou "+throwTypes[type]+" para a "+sides[zone]+".",false),900);
   setTimeout(()=>{if(match)resolveShot(true,zone,force,aiDefendZone(zone))},force===2?2050:force===0?2350:2200);
 }
@@ -2714,6 +2735,14 @@ function matchAttack(zone,force,type=1,curveFrom=-1){
   clearThrowClock();
   match.phase="wait";
   ballSound(zone,force,type,curveFrom);
+  const foulKind=match.tiebreak==="penalties"?"":throwFoulKind(force,type);
+  if(foulKind){
+    match.turn++;match.counter=false;match.counterActive=false;narratorSilentCounter=false;
+    const text=throwFoulText(foulKind,match.my.name)+" "+scoreText();
+    setTimeout(()=>{whistle(2);statusEl.textContent=text;speak(text,false)},1500);
+    setTimeout(()=>{if(match&&match.phase!=="finished"&&!match.paused)nextTurn(false)},3800);
+    return;
+  }
   setTimeout(()=>speak(curveFrom>=0&&curveFrom!==zone?("Arremessou com efeito: saiu na "+sides[curveFrom]+" e foi para a "+sides[zone]+"."):("Arremessou "+throwTypes[type]+" para a "+sides[zone]+"."),false),1500);
   setTimeout(()=>{if(match)resolveShot(true,zone,force,aiDefendZone(zone))},force===2?2050:force===0?2350:2200);
 }
@@ -2726,8 +2755,14 @@ function aiAttack(){
   if(!match)return;
   const zone=Math.floor(Math.random()*3), force=Math.floor(Math.random()*3), type=1;
   match.defenseZone=zone;match.defensePos=posFor(zone);match.oppForce=force;match.oppType=type;
-  match.phase="defend";
   const thrower=match.oppPlayers[match.oppRot%match.oppPlayers.length];match.oppRot++;
+  const aiFoul=match.tiebreak==="penalties"?"":throwFoulKind(force,type);
+  if(aiFoul){match.phase="wait";match.turn++;match.counter=false;match.counterActive=false;narratorSilentCounter=false;
+    ballSound(zone,force,type);
+    const text=throwFoulText(aiFoul,match.opp.name)+" "+scoreText();
+    setTimeout(()=>{whistle(2);statusEl.textContent=text;speak(text,false)},1500);
+    setTimeout(()=>{if(match&&match.phase!=="finished"&&!match.paused)nextTurn(true)},3800);return}
+  match.phase="defend";
   const defender=match.solo?match.myPlayers[0]:match.myPlayers[zone];
   defenseCue(zone,force,type);
   /* uma bola sozinha primeiro; anúncio depois dela */
@@ -5073,6 +5108,14 @@ function hostAttackFromSeat(seat,zone,force,type,timeout,curveFrom=-1){
   const t=onlineMatch.table;
   if(t.phase!=="attack")return;
   const side=seat<3?0:1;
+  const foulKind=(timeout||t.tiebreak==="penalties")?"":throwFoulKind(force,type);
+  if(foulKind){
+    onlineMatch.attackDeadline=0;t.goalSeat=-1;t.turn=(t.turn||0)+1;
+    const atkTeam=side===0?t.hostTeam:t.guestTeam;
+    const text=throwFoulText(foulKind,atkTeam)+" Placar: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+".";
+    hostEvent("attack",nextAttackSeat(side===0?1:0),text,"",false,true);
+    return;
+  }
   t.defenseZone=zone;t.defensePos=posFor(zone);t.attackForce=force;t.throwType=type;t.curveFrom=curveFrom;
   t.defenderSeat=defenderSeatForZone(1-side,zone);
   const atk=seatAt(t,seat),def=seatAt(t,t.defenderSeat);
