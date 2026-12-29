@@ -1494,7 +1494,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.29-7";
+const SITE_VERSION="2026.12.29-8";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -2297,7 +2297,7 @@ function verifiedSpoken(p){
   return " Atleta verificado: "+v.name+(v.team?", "+v.team:"")+". Selo confirmado pela equipe do jogo, para ninguem fingir que e esse jogador.";
 }
 /* Pedido de selo com formulario curtinho (pedido de Kauã): a pessoa
-   preenche nome de atleta, time, categoria/competicao e recado opcional;
+   preenche nome de atleta, time e recado opcional;
    o pedido vai para /verifiedRequests/<uid>, onde so o dono escreve o
    proprio pedido (sempre como "esperando") e so o dono le o proprio.
    Quem decide e Kauã, um por um, aqui fora do jogo: aprovado vira selo
@@ -2316,30 +2316,27 @@ function verifiedRequestStatusSpoken(){
   const q=myVerifiedRequest;
   if(!q)return "";
   const st=q.status==="approved"?"aprovado. O selo ja esta no seu perfil":q.status==="rejected"?"nao aprovado desta vez. Voce pode corrigir e pedir de novo":"esperando a decisao. A equipe do jogo confere se voce tem time antes de decidir";
-  return "Pedido de selo de "+q.athleteName+", time "+q.team+", "+q.category+": "+st+".";
+  return "Pedido de selo de "+q.athleteName+", time "+q.team+": "+st+".";
 }
 function verifiedSealForm(back,prefill){
   menu=null;optsEl.innerHTML="";
   const q=prefill||myVerifiedRequest||{};
   const esc=v=>String(v||"").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
-  const cats=["Seleção brasileira","Seleção brasileira de base","Campeonato Brasileiro","Regional","Jogos Juvenis","Outro time de goalball"];
   const f=document.createElement("form");
   f.innerHTML='<label for="vname">Seu nome completo de atleta</label><input id="vname" autocomplete="name" maxlength="80" value="'+esc(q.athleteName)+'">'
    +'<label for="vteam">Time que você joga</label><input id="vteam" autocomplete="off" maxlength="80" value="'+esc(q.team)+'">'
-   +'<label for="vcat">Categoria ou competição</label><select id="vcat">'+cats.map(c=>'<option'+(q.category===c?' selected':'')+'>'+c+'</option>').join("")+'</select>'
    +'<label for="vnote">Recado curto, se quiser. Por exemplo, seu Instagram de atleta</label><input id="vnote" autocomplete="off" maxlength="160" value="'+esc(q.note)+'">'
    +'<p class="hint">Sem documento, sem senha e sem foto. O pedido chega para a equipe do jogo, que decide um por um conferindo se você tem time.</p>'
    +'<button class="opt" type="submit">Ouvir e confirmar o pedido de selo</button>'
    +'<button class="opt" type="button" id="back">Voltar sem mandar</button>';
   optsEl.appendChild(f);
-  const text="Pedir selo de atleta verificado. Preencha seu nome completo de atleta, o time que você joga e a categoria ou competição. O recado é opcional. Sem documento, sem senha e sem foto. Depois toque em Ouvir e confirmar o pedido de selo.";
+  const text="Pedir selo de atleta verificado. Preencha seu nome completo de atleta e o time que você joga. O recado é opcional. Sem documento, sem senha e sem foto. Depois toque em Ouvir e confirmar o pedido de selo.";
   statusEl.textContent=text;speak(text);
   const inp=f.querySelector("#vname");try{inp.focus({preventScroll:true})}catch(e){}
   f.querySelector("#back").onclick=back;
   f.onsubmit=e=>{e.preventDefault();
     const data={athleteName:f.querySelector("#vname").value.trim().replace(/\s+/g," "),
       team:f.querySelector("#vteam").value.trim().replace(/\s+/g," "),
-      category:f.querySelector("#vcat").value,
       note:f.querySelector("#vnote").value.trim().replace(/\s+/g," ")};
     if(data.athleteName.length<3){const t="Falta seu nome completo de atleta. Escreva o nome e tente de novo.";statusEl.textContent=t;speak(t);try{inp.focus()}catch(err){}return}
     if(data.team.length<2){const t="Falta o time que você joga. Escreva o time e tente de novo.";statusEl.textContent=t;speak(t);try{f.querySelector("#vteam").focus()}catch(err){}return}
@@ -2347,7 +2344,7 @@ function verifiedSealForm(back,prefill){
   };
 }
 function confirmVerifiedSeal(data,back){
-  const summary="Nome de atleta: "+data.athleteName+". Time: "+data.team+". Categoria ou competição: "+data.category+"."+(data.note?" Recado: "+data.note+".":" Sem recado.");
+  const summary="Nome de atleta: "+data.athleteName+". Time: "+data.team+"."+(data.note?" Recado: "+data.note+".":" Sem recado.");
   showMenu("Confirmar o pedido de selo",[
     {label:"Confirmar e mandar o pedido de selo",detail:summary+" O pedido chega para a equipe do jogo decidir. Sem selo, você joga normal.",action:()=>saveVerifiedSealRequest(data,back)},
     {label:"Corrigir o formulário",detail:"Volta ao formulário com o que você preencheu.",action:()=>verifiedSealForm(back,data)},
@@ -2357,7 +2354,7 @@ function confirmVerifiedSeal(data,back){
 async function saveVerifiedSealRequest(data,back){
   speak("Mandando seu pedido de selo. Um momento.",false);
   const now=Date.now();
-  const body={uid:fb.uid,username:fb.user,displayName:profile,athleteName:data.athleteName,team:data.team,category:data.category,note:data.note||"",status:"waiting",ts:(myVerifiedRequest&&myVerifiedRequest.ts)||now,updatedTs:now};
+  const body={uid:fb.uid,username:fb.user,displayName:profile,athleteName:data.athleteName,team:data.team,note:data.note||"",status:"waiting",ts:(myVerifiedRequest&&myVerifiedRequest.ts)||now,updatedTs:now};
   const r=await http("PUT",dbUrl("/verifiedRequests/"+fb.uid),body).catch(()=>({code:0}));
   const ok=r.code>=200&&r.code<300;
   if(ok)myVerifiedRequest=body;
@@ -3835,13 +3832,13 @@ async function openProfile(base,back=onlineMenu,backIsMesa=false){
       if(p.verified)opts.push({label:"✓ Selo de atleta verificado: "+p.verified.name+(p.verified.team?", "+p.verified.team:""),detail:"Selo confirmado pela equipe do jogo conferindo se você tem time. Ninguém coloca o selo sozinho.",action:()=>{speak(verifiedSpoken(p));setTimeout(render,900)}});
       else if(myVerifiedRequest&&myVerifiedRequest.status==="waiting"){
         opts.push({label:"Pedido de selo esperando decisão",detail:verifiedRequestStatusSpoken(),action:()=>{speak(verifiedRequestStatusSpoken());setTimeout(render,900)}});
-        opts.push({label:"Corrigir meu pedido de selo",detail:"Abre o formulário curtinho de novo com nome de atleta, time, categoria e recado.",action:()=>requestVerifiedSeal(render)});
+        opts.push({label:"Corrigir meu pedido de selo",detail:"Abre o formulário curtinho de novo com nome de atleta, time e recado.",action:()=>requestVerifiedSeal(render)});
       }else if(myVerifiedRequest&&myVerifiedRequest.status==="rejected"){
         opts.push({label:"Pedido de selo não aprovado",detail:verifiedRequestStatusSpoken(),action:()=>{speak(verifiedRequestStatusSpoken());setTimeout(render,900)}});
-        opts.push({label:"Pedir selo de novo",detail:"Preenche o formulário curtinho: nome completo de atleta, time, categoria ou competição e recado opcional. Sem documento, sem senha e sem foto.",action:()=>requestVerifiedSeal(render)});
+        opts.push({label:"Pedir selo de novo",detail:"Preenche o formulário curtinho: nome completo de atleta, time e recado opcional. Sem documento, sem senha e sem foto.",action:()=>requestVerifiedSeal(render)});
       }else if(myVerifiedRequest&&myVerifiedRequest.status==="approved"){
         opts.push({label:"Pedido de selo aprovado",detail:verifiedRequestStatusSpoken(),action:()=>{speak(verifiedRequestStatusSpoken());setTimeout(render,900)}});
-      }else opts.push({label:"Pedir selo de atleta verificado",detail:"Preenche um formulário curtinho: nome completo de atleta, time que você joga, categoria ou competição e recado opcional. Sem documento, sem senha e sem foto. O pedido chega para a equipe do jogo decidir um por um. Sem selo, você joga normal.",action:()=>requestVerifiedSeal(render)});
+      }else opts.push({label:"Pedir selo de atleta verificado",detail:"Preenche um formulário curtinho: nome completo de atleta, time que você joga e recado opcional. Sem documento, sem senha e sem foto. O pedido chega para a equipe do jogo decidir um por um. Sem selo, você joga normal.",action:()=>requestVerifiedSeal(render)});
       opts.push({label:"Voltar",action:back});
       showMenu(p.verified?"Perfil ✓ atleta verificado":"Perfil",opts,profileSpoken(p)+" Esse é o seu perfil. Ver estatísticas. Deslize para passar e toque duas vezes para escolher.",back);
       return;
