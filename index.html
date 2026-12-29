@@ -974,6 +974,38 @@ function skipOfficialPhoto(){
   if(d)d();
   return true;
 }
+/* Descrição falada da foto oficial, do uniforme e da bandeira
+   (tecnologia 7, escolha de Kauã 29/12/2026): posição de cada
+   titular (esquerda, centro, direita), cores do uniforme, bandeira
+   descrita e o nome escrito de cada time, falado na hora para quem
+   não vê a tela. Toque pula; relógio só começa depois da foto.
+   Ligada por padrão, desligável nas Configurações. */
+let photoDescEnabled=store.get("photoDescEnabled",true);
+const KIT_COLOR_NAMES={"#14532d":"verde-escura","#ffffff":"branca","#facc15":"amarela","#1d4ed8":"azul","#b91c1c":"vermelha","#111827":"preta","#7c3aed":"roxa","#0f766e":"verde-azulada","#1457d9":"azul"};
+function kitColorName(hex){return KIT_COLOR_NAMES[String(hex||"").toLowerCase()]||""}
+function photoTeamDesc(teamName,players){
+  const list=(players&&players.length?players:[teamName]).slice(0,3);
+  const spots=["à esquerda","no centro","à direita"];
+  let t="Do lado do "+teamName+", escrito o nome "+teamName+" em cima";
+  const fd=(typeof flagDesc==="function")?flagDesc(teamName):"";
+  if(fd)t+=", com a "+fd+" acima do nome";
+  const ud=(typeof uniformDesc==="function")?uniformDesc(teamName):"";
+  if(ud)t+=". Uniforme: "+ud.replace(/^uniforme de [^:]+: /,"")+", com bolinha azul de pontinhos amarelos no peito e óculos preto nos olhos";
+  else{
+    const k=photoKitColors(teamName);
+    const shirt=kitColorName(k.shirt),shorts=kitColorName(k.shorts).replace(/a$/,"o");
+    if(shirt||shorts)t+=". Uniforme desenhado do time: camiseta "+(shirt||"colorida")+", calção "+(shorts||"colorido")+", com bolinha azul de pontinhos amarelos no peito e óculos preto nos olhos";
+  }
+  t+=". Titulares enfileirados: "+list.map((n,i)=>(spots[i]||("posição "+(i+1)))+" "+n).join(", ")+", com o nome de cada um escrito embaixo da figura.";
+  return t;
+}
+function photoDescriptionText(myName,myPlayers,oppName,oppPlayers){
+  if(!photoDescEnabled){
+    return "Foto oficial do time. "+myName+" e "+oppName+" lado a lado, de uniforme, titulares enfileirados para a câmera, flash acendendo.";
+  }
+  return "Foto oficial do time, descrição falada. Os dois times posam lado a lado para a câmera, com flash acendendo. "
+    +photoTeamDesc(myName,myPlayers)+" "+photoTeamDesc(oppName,oppPlayers);
+}
 function officialTeamPhoto(myName,myPlayers,oppName,oppPlayers,done){
   if(!officialPhotoEnabled||!entranceEnabled){done();return}
   const token=++photoToken; photoActive=true;
@@ -981,9 +1013,7 @@ function officialTeamPhoto(myName,myPlayers,oppName,oppPlayers,done){
   const finish=()=>{if(finished||token!==photoToken)return;finished=true;photoActive=false;photoDone=null;hideOfficialPhoto();done()};
   photoDone=finish;
   const stage=document.querySelector("#photo-stage");
-  const desc="Foto oficial do time. "+myName+" e "+oppName+" lado a lado, de uniforme"
-    +((typeof uniformDesc==="function"&&(uniformDesc(myName)||uniformDesc(oppName)))?", com as bandeiras das seleções":"")
-    +", titulares enfileirados para a câmera, flash acendendo.";
+  const desc=photoDescriptionText(myName,myPlayers,oppName,oppPlayers);
   if(stage){
     stage.innerHTML=photoTeamHtml(myName,myPlayers)+photoTeamHtml(oppName,oppPlayers);
     stage.setAttribute("aria-label",desc);
@@ -995,13 +1025,9 @@ function officialTeamPhoto(myName,myPlayers,oppName,oppPlayers,done){
   }
   cameraClick(.9); cameraClick(2.6);
   const lines=[desc];
-  lines.push("Titulares do "+myName+", um por um:");
-  (myPlayers||[]).forEach((n,i)=>lines.push((i+1)+": "+n+"."));
-  lines.push("Titulares do "+oppName+", um por um:");
-  (oppPlayers||[]).forEach((n,i)=>lines.push((i+1)+": "+n+"."));
   lines.push("Sorriam para a câmera. Foto oficial tirada! Toque na tela para pular a foto oficial.");
   speak(lines.join(" "),false,1,{onend:()=>setTimeout(finish,350)});
-  setTimeout(finish,30000); // nunca trava a partida esperando a foto
+  setTimeout(finish,40000); // nunca trava a partida esperando a foto
 }
 
 
@@ -1102,6 +1128,39 @@ function flagSvg(country){
   return '<svg viewBox="0 0 60 40" aria-hidden="true" focusable="false">'+art+'</svg>';
 }
 
+/* Descrição falada da bandeira (tecnologia 7, escolha de Kauã
+   29/12/2026): cores e desenho de cada bandeira própria do jogo,
+   falados para quem não vê a tela. Só descreve o desenho do jogo. */
+const FLAG_DESC={
+ "Brasil":"fundo verde, losango amarelo no meio, círculo azul com faixa branca curvada",
+ "Canadá":"branca, com faixa vermelha de cada lado e folha de bordo vermelha no centro",
+ "Israel":"branca, com faixa azul em cima e outra embaixo e estrela azul de seis pontas no centro",
+ "Alemanha":"três faixas horizontais: preta em cima, vermelha no meio e amarela embaixo",
+ "França":"três faixas verticais: azul, branca e vermelha",
+ "Japão":"branca, com círculo vermelho bem no centro",
+ "China":"vermelha, com estrelas amarelas no canto de cima",
+ "Austrália":"azul-marinho, com cruz no canto de cima, estrela branca embaixo dela e estrelas brancas do outro lado",
+ "Estados Unidos":"faixas vermelhas e brancas, com retângulo azul-marinho e estrelas brancas no canto de cima",
+ "Turquia":"vermelha, com lua crescente branca e estrela branca",
+ "Polônia":"branca em cima e vermelha embaixo",
+ "Coreia do Sul":"branca, com círculo metade vermelho e metade azul no centro e traços pretos nos cantos",
+ "Índia":"faixas laranja, branca e verde, com roda azul no centro",
+ "Suécia":"azul, com cruz amarela deslocada para o lado do mastro",
+ "Espanha":"vermelha, com faixa amarela larga no meio e escudinho vermelho nela",
+ "Kuwait":"faixas verde, branca e vermelha, com trapézio preto do lado do mastro",
+ "Tailândia":"faixas vermelha, branca, azul-marinho, branca e vermelha",
+ "Ucrânia":"azul em cima e amarela embaixo",
+ "Irã":"faixas verde, branca e vermelha, com símbolo vermelho no centro",
+ "Egito":"faixas vermelha, branca e preta, com quadradinho dourado no centro",
+ "Argentina":"faixas azul-claras e branca no meio, com sol dourado no centro",
+ "Argélia":"verde de um lado e branca do outro, com lua crescente e estrela vermelhas no centro",
+ "Finlândia":"branca, com cruz azul deslocada para o lado do mastro",
+ "Cazaquistão":"azul-clara, com sol dourado e águia dourada no meio"
+};
+function flagDesc(teamName){
+  const c=flagCountryName(teamName);
+  return FLAG_DESC[c]?("bandeira de "+c+": "+FLAG_DESC[c]):"";
+}
 /* Uniforme bonito de cada seleção (escolha de Kauã 26/12/2026): desenho
    próprio simples de camiseta e calção em SVG, com as cores de cada
    seleção, sem escudo nem marca de federação. Aparece junto das bandeiras
@@ -1159,6 +1218,7 @@ function showCountryFlags(teamA,teamB,activeIdx=-1){
     +'<figcaption>'+c+(uniformFor(c)?'<span class="kit-desc">Uniforme: '+uniformFor(c).desc+'.</span>':"")+'</figcaption></figure>').join("");
   const kits=countries.map(c=>uniformDesc(c)).filter(Boolean);
   stage.setAttribute("aria-label",(countries.length>1?("Bandeiras de "+countries[0]+" e "+countries[1]+", lado a lado.") : ("Bandeira de "+countries[0]+"."))
+    +" "+countries.map(c=>flagDesc(c)).filter(Boolean).join(". ")+"."
     +(kits.length?(" Uniformes bonitos das seleções: "+kits.join("; ")+"."):""));
   stage.classList.add("show");
 }
@@ -1214,7 +1274,7 @@ function playAnthems(compName,teamA,teamB,done){
   const finish=()=>{if(finished||token!==entranceToken)return;finished=true;entranceActive=false;entranceDone=null;done()};
   entranceDone=finish;
   showCountryFlags(countries[0],countries[1]);
-  speak("Hinos dos países. Bandeiras de "+countries.join(" e ")+", lado a lado. "
+  speak("Hinos dos países. Bandeiras de "+countries.join(" e ")+", lado a lado. "+countries.map(c=>flagDesc(c)).filter(Boolean).join(". ")+". "
     +(countries.map(c=>uniformDesc(c)).filter(Boolean).length?("Uniformes: "+countries.map(c=>uniformDesc(c)).filter(Boolean).join("; ")+". "):"")
     +"Toque na tela para pular.",false);
   let idx=0;
@@ -1368,7 +1428,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.29-3";
+const SITE_VERSION="2026.12.29-4";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -1947,6 +2007,75 @@ async function setMotionThrow(on){
   setTimeout(settingsMenu,900);
 }
 if(motionThrowEnabled)ensureMotionListener();
+
+/* Defender inclinando o celular (tecnologia 5, escolha de Kauã
+   29/12/2026): DESATIVADO por padrão nas Configurações, só liga quem
+   quiser, com aviso para segurar firme. Inclinar bem para a esquerda
+   defende na esquerda; bem para a direita, na direita; centro segue
+   no toque. Só vale na hora de defender (fase defend, offline e
+   online), nunca nos menus nem no arremesso, e o toque direto
+   continua valendo igual. Inclinação clara e segurada: precisa de
+   duas leituras seguidas bem inclinadas para o mesmo lado, para não
+   disparar defesa sozinho com o celular parado ou tremendo. */
+let tiltDefendEnabled=store.get("tiltDefendEnabled",false);
+let tiltSide=-1,tiltCount=0,tiltLastAt=0,tiltListenerOn=false;
+const TILT_THRESHOLD=28; // graus para o lado: inclinação clara, não tremida
+function tiltDefendClassify(gamma){
+  if(gamma===null||gamma===undefined||isNaN(gamma))return -1;
+  if(gamma<=-TILT_THRESHOLD)return 0;
+  if(gamma>=TILT_THRESHOLD)return 2;
+  return -1;
+}
+function tiltDefendReady(){
+  if(!tiltDefendEnabled||readerGate)return false;
+  if(match)return match.phase==="defend"&&!match.paused&&!match.coachMode;
+  if(onlineMatch)return onlineMatch.phase==="defend"&&!onlineMatch.spectator&&!onlineMatch.waiting;
+  return false;
+}
+function fireTiltDefend(zone){
+  if(!tiltDefendReady())return;
+  tiltLastAt=Date.now(); tiltSide=-1; tiltCount=0;
+  buzz(50);
+  if(match){matchDefend(zone);return}
+  const x=(zone+.5)*innerWidth/3;
+  onlineTouch(x,0,0,0,0);
+}
+function onDeviceOrientation(e){
+  if(!tiltDefendReady()){tiltSide=-1;tiltCount=0;return}
+  if(Date.now()-tiltLastAt<1500)return;
+  const zone=tiltDefendClassify(e.gamma);
+  if(zone<0){tiltSide=-1;tiltCount=0;return}
+  if(zone===tiltSide)tiltCount++; else{tiltSide=zone;tiltCount=1}
+  if(tiltCount>=2)fireTiltDefend(zone);
+}
+function ensureTiltListener(){
+  if(tiltListenerOn)return;
+  tiltListenerOn=true;
+  window.addEventListener("deviceorientation",onDeviceOrientation,{passive:true});
+}
+async function setTiltDefend(on){
+  if(!on){tiltDefendEnabled=false;store.set("tiltDefendEnabled",false);speak("Defender inclinando o celular desativado. Defesa no toque, do jeito normal.");setTimeout(settingsMenu,900);return}
+  if(typeof DeviceOrientationEvent==="undefined"){
+    speak("Este aparelho não tem sensor de inclinação aqui. Sem problema: defesa no toque, do jeito normal.");
+    setTimeout(settingsMenu,900);return;
+  }
+  try{
+    if(typeof DeviceOrientationEvent.requestPermission==="function"){
+      const r=await DeviceOrientationEvent.requestPermission();
+      if(r!=="granted"){
+        speak("O sensor de inclinação não foi liberado. Sem problema: defesa no toque, do jeito normal.");
+        setTimeout(settingsMenu,900);return;
+      }
+    }
+  }catch(e){
+    speak("Não consegui ligar o sensor de inclinação. Sem problema: defesa no toque, do jeito normal.");
+    setTimeout(settingsMenu,900);return;
+  }
+  tiltDefendEnabled=true;store.set("tiltDefendEnabled",true);ensureTiltListener();
+  speak("Defender inclinando o celular ativado. Segura firme o celular para não derrubar. Na hora de defender, inclina bem para a esquerda para defender na esquerda, e bem para a direita para defender na direita. No centro, toca na tela. O toque continua valendo.");
+  setTimeout(settingsMenu,900);
+}
+if(tiltDefendEnabled)ensureTiltListener();
 function volumeOption(label,get,set,preview){
   return {label:label+": "+get()+" por cento. Toque para mudar",detail:"Cada toque diminui vinte e cinco por cento e toca uma prévia. Depois de zero, volta para cem por cento.",action:()=>{set(nextVolumePercent(get()));savePrefs();speak(label+": "+get()+" por cento.");setTimeout(preview,1100);setTimeout(settingsMenu,700)}};
 }
@@ -1966,6 +2095,8 @@ function settingsMenu(){
     {label:"Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas"),detail:"Na pausa e no intervalo, o técnico de IA lê o placar, o tempo e os lados dos lances e dá uma dica curta. Na pausa, a opção Ouvir dica do técnico de IA funciona mesmo com as dicas automáticas desligadas.",action:()=>{aiCoachEnabled=!aiCoachEnabled;store.set("aiCoachEnabled",aiCoachEnabled);speak("Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas")+".");setTimeout(settingsMenu,700)}},
     {label:"Falar com o jogo nos menus: "+(voiceMenuEnabled?"ativado":"desativado"),detail:"Vem desativado. Desativado, os menus seguem no deslizar normal. Ativado por você aqui, aparece Falar com o jogo no menu, na mesa esperando e na pausa: dá para falar tudo numa frase, tipo criar mesa, botar bots e convidar. O microfone só é pedido quando você usar, e nada é gravado nem mandado para servidor nosso.",action:()=>{voiceMenuEnabled=!voiceMenuEnabled;store.set("voiceMenuEnabled",voiceMenuEnabled);speak("Falar com o jogo nos menus "+(voiceMenuEnabled?"ativado. No menu principal, escolha Falar com o jogo e fale o que quer.":"desativado. Os menus seguem no deslizar normal."));setTimeout(settingsMenu,900)}},
     {label:"Arremessar com o movimento do celular: "+(motionThrowEnabled?"ativado":"desativado"),detail:"Vem desativado. Ativado por você aqui, na hora de arremessar você balança o celular para o lado que quer: gesto fraco, bola fraca; gesto forte, bola forte. O toque continua valendo. Se o aparelho não tiver sensor ou não liberar, segue no toque.",action:()=>setMotionThrow(!motionThrowEnabled)},
+    {label:"Defender inclinando o celular: "+(tiltDefendEnabled?"ativado":"desativado"),detail:"Vem desativado. Ativado por você aqui, na hora de defender você inclina bem o celular para a esquerda ou para a direita e defende daquele lado, sem tocar na tela. No centro, toca na tela. Segura firme para não derrubar. O toque continua valendo. Se o aparelho não tiver sensor ou não liberar, segue no toque.",action:()=>setTiltDefend(!tiltDefendEnabled)},
+    {label:"Descrição falada da foto, uniforme e bandeira "+(photoDescEnabled?"ligada":"desligada"),detail:"Antes da partida, na foto oficial, o narrador descreve a posição de cada titular, as cores do uniforme, a bandeira e o nome escrito de cada time, para quem não vê a tela. Toque na tela pula.",action:()=>{photoDescEnabled=!photoDescEnabled;store.set("photoDescEnabled",photoDescEnabled);speak("Descrição falada da foto, uniforme e bandeira "+(photoDescEnabled?"ligada. Na foto oficial, você ouve posição, cores, bandeira e nome escrito.":"desligada. A foto oficial volta à descrição curtinha."));setTimeout(settingsMenu,900)}},
     {label:"Coração no ouvido no lance decisivo: "+(heartEnabled?"ativado":"desativado"),detail:"No pênalti, no gol de ouro e no fim de jogo apertado, uma batida discreta acelera enquanto você mira. Cala quando a bola sai. Desativado, sem batida.",action:()=>{heartEnabled=!heartEnabled;store.set("heartEnabled",heartEnabled);if(!heartEnabled)stopHeart();speak("Coração no ouvido "+(heartEnabled?"ativado":"desativado")+".");if(heartEnabled){heartBeatOnce(.22);setTimeout(()=>heartBeatOnce(.26),620)}setTimeout(settingsMenu,900)}},
     {label:"Hinos dos países no Mundial: "+(anthemEnabled?"ativado":"desativado"),detail:"Ativado, antes do jogo no Mundial de base, no Mundial principal e na Paralimpíada, o narrador anuncia e toca um trecho do hino dos dois países, um de cada vez. Toque na tela pula. Desativado, a partida começa sem hinos.",action:()=>{anthemEnabled=!anthemEnabled;store.set("anthemEnabled",anthemEnabled);speak("Hinos dos países no Mundial "+(anthemEnabled?"ativado. Antes do jogo no Mundial, toca o hino dos dois países.":"desativado. A partida começa sem hinos."));setTimeout(settingsMenu,900)}},
     {label:"Tutorial: como jogar",detail:"Ouvir de novo como deslizar, arremessar, defender, pausar e jogar online.",action:()=>tutorialMenu(0,settingsMenu)},
