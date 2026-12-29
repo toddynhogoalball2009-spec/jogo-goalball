@@ -1368,7 +1368,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.29-2";
+const SITE_VERSION="2026.12.29-3";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -2317,7 +2317,7 @@ function aboutMenu(){
 const tutorialSteps=[
  "Bem-vindo ao World Goalball Championship 2027, versão dois mil e vinte e sete. Este tutorial é rapidinho e dá para pular quando quiser. Nos menus, deslize para passar pelas opções ouvindo cada uma, e toque duas vezes para escolher.",
  "Nos menus, quem fala é o leitor de tela do seu celular, o TalkBack ou o VoiceOver, do jeito normal. Só na hora da partida o jogo avisa para suspender o leitor de tela. Aí o narrador do jogo assume e fala tudo: placar, quem arremessa e para onde a bola vai. Quando a partida acaba, o jogo avisa para reativar o leitor de tela e voltar aos menus.",
- "Para arremessar, espere o árbitro falar Quiet please, apitar e falar Play. A torcida cala antes do arremesso. Deslize o dedo para a esquerda ou para a direita para bola lisa, que rola no chão. Toque no lado para bola quicada, que bate quicando. O barulho das duas é bem diferente. Deslize em curva para a bola mudar de lado no caminho. Depois do Play, você tem dez segundos para arremessar: aos sete, dois toques curtinhos avisam; aos dez, é falta por demora. Bola forte demais pode sair alta demais, high ball, ou longa demais, long ball, e também é falta. Antes da partida, a ficha falada do adversário conta titulares e técnico, e um toque pula. No lance decisivo, o coração acelera no ouvido.",
+ "Para arremessar, espere o árbitro falar Quiet please, apitar e falar Play. A torcida cala antes do arremesso. Deslize o dedo para a esquerda ou para a direita para bola lisa, que rola no chão. Toque no lado para bola quicada, que bate quicando. O barulho das duas é bem diferente. Deslize em curva para a bola mudar de lado no caminho. Depois do Play, você tem dez segundos para arremessar: aos sete, dois toques curtinhos avisam; aos dez, é falta por demora. Bola forte demais pode sair alta demais, high ball, ou longa demais, long ball, e também é falta. Antes da partida, a ficha falada do adversário conta titulares e técnico, e um toque pula. Se você arremessar sempre no mesmo canto, o adversário aprende nesta partida e fecha esse canto: varia o lado. No lance decisivo, o coração acelera no ouvido.",
  "Para defender, ouça de que lado a bola vem, com fone fica melhor: esquerda, centro ou direita. Toque naquele lado da tela para defender. A defesa é do mesmo jeito para bola lisa e para bola quicada. Você tem alguns segundos, sem pressa.",
  "Durante a partida, toque com dois dedos para pausar. Na pausa dá para continuar, ouvir o placar, ouvir a dica do técnico de IA, salvar a partida online para continuar depois e voltar aos menus. Toque com três dedos para entrar ou sair da voz ao vivo no online.",
  "No Jogar online, você cria sua conta com nome de usuário e senha. Dá para criar uma mesa aberta ou privada, entrar numa mesa que já existe, convidar amigos e adicionar bot na sua mesa. Em Meus amigos, o jogo avisa quando um amigo entra no online e fala as mensagens privadas que chegarem.",
@@ -2747,7 +2747,15 @@ function matchAttack(zone,force,type=1,curveFrom=-1){
   setTimeout(()=>{if(match)resolveShot(true,zone,force,aiDefendZone(zone))},force===2?2050:force===0?2350:2200);
 }
 function aiDefendZone(zone){
-  const skill=match.ai+(match.opp.strength-match.my.strength)/200;
+  /* Adversário que aprende só nesta partida (quinta opção, escolha
+     de Kauã 29/12/2026): arremessou sempre no mesmo canto, ele
+     fecha aquele canto e obriga a variar. Zera a cada partida. */
+  let skill=match.ai+(match.opp.strength-match.my.strength)/200;
+  const ac=match.aiCoach,throws=ac?ac.myThrows:[0,0,0],total=throws[0]+throws[1]+throws[2];
+  if(total>=3&&throws[zone]>=Math.ceil(total*.5)){
+    skill=Math.min(.92,skill+.25);
+    if(!match.learnAnnounced){match.learnAnnounced=true;match.learnPending=true}
+  }
   if(Math.random()<skill)return zone;
   const others=[0,1,2].filter(z=>z!==zone);return others[Math.floor(Math.random()*2)];
 }
@@ -2798,7 +2806,8 @@ function resolveShot(mine,zone,force,defZone){
   let text,goal=false,defense=false;
   const wasCounter=!!match.counterActive;
   if(defZone===zone){defense=true;if(!wasCounter)defenseThud(zone);
-    text="Defesa do "+defTeam.name+" na "+sides[zone]+"! Parou o arremesso com "+forces[force]+" com o corpo, bola dominada!";}
+    text="Defesa do "+defTeam.name+" na "+sides[zone]+"! Parou o arremesso com "+forces[force]+" com o corpo, bola dominada!";
+    if(mine&&match.learnPending){match.learnPending=false;text+=" O adversário aprendeu seu canto nesta partida e está fechando esse lado. Varia o arremesso!";}}
   else{goal=true;
     if(match.tiebreak==="penalties"){if(mine)match.pen.my++;else match.pen.opp++}
     else if(mine)match.myScore++;else match.oppScore++;
@@ -4862,7 +4871,7 @@ async function hostEvent(phase,attackerSeat,text,goalFor="",counter=false,foul10
   await http("PATCH",dbUrl("/tables/"+m.id),{eventSeq:seq,phase,attackerSeat,defenderSeat,attacker:t.attacker,defender:t.defender,
     scoreHost:t.scoreHost,scoreGuest:t.scoreGuest,turn:t.turn,half:t.half,defenseZone:ev.defenseZone,defensePos:ev.defensePos,
     attackForce:ev.attackForce,throwType:ev.throwType,curveFrom:ev.curveFrom,attackSeatBySide0:t.attackSeatBySide0??-1,attackSeatBySide1:t.attackSeatBySide1??-1,
-    seatGoals:t.seatGoals||{},seatDefenses:t.seatDefenses||{},status:t.status||"playing",seats:t.seats||{},
+    seatGoals:t.seatGoals||{},seatDefenses:t.seatDefenses||{},learnThrows:t.learnThrows||{},status:t.status||"playing",seats:t.seats||{},
     matchSolo:!!t.matchSolo,matchDurationIndex:t.matchDurationIndex??matchDurationIndex,matchDurationV:3,playerCount:seatCount(t),
     tiebreak:t.tiebreak||"",tieWinner:t.tieWinner||"",penHost:t.penHost||0,penGuest:t.penGuest||0,
     penHostTaken:t.penHostTaken||0,penGuestTaken:t.penGuestTaken||0,
@@ -4898,7 +4907,10 @@ function hostBotAttack(seat,timeout){
 function hostBotDefend(seat){
   const bot=seatAt(onlineMatch.table,seat);if(!bot)return;
   const level=bot.level??1,zone=onlineMatch.table.defenseZone??1;
-  const p=level===0?.45:level===2?.85:.65;
+  let p=level===0?.45:level===2?.85:.65;
+  const atkSide=String((onlineMatch.table.attackerSeat??0)<3?0:1);
+  const lt=(onlineMatch.table.learnThrows||{})[atkSide]||[0,0,0],ltotal=lt[0]+lt[1]+lt[2];
+  if(ltotal>=4&&lt[zone]>=Math.ceil(ltotal*.5))p=Math.min(.95,p+.2); // aprendeu o canto nesta partida
   hostResolve(Math.random()<p?zone:(zone+(Math.random()<.5?1:2))%3);
 }
 
@@ -5116,6 +5128,8 @@ function hostAttackFromSeat(seat,zone,force,type,timeout,curveFrom=-1){
     hostEvent("attack",nextAttackSeat(side===0?1:0),text,"",false,true);
     return;
   }
+  t.learnThrows=t.learnThrows||{"0":[0,0,0],"1":[0,0,0]};
+  const learnSide=String(side);t.learnThrows[learnSide]=t.learnThrows[learnSide]||[0,0,0];t.learnThrows[learnSide][zone]++;
   t.defenseZone=zone;t.defensePos=posFor(zone);t.attackForce=force;t.throwType=type;t.curveFrom=curveFrom;
   t.defenderSeat=defenderSeatForZone(1-side,zone);
   const atk=seatAt(t,seat),def=seatAt(t,t.defenderSeat);
