@@ -83,7 +83,61 @@ body.match-court #court-bg{display:block}
 #court-bg svg{position:absolute;inset:0;width:100%;height:100%}
 body.match-court #status{background:#04150fd9;border:2px solid #ffffff55;border-radius:16px;text-shadow:0 2px 6px #000}
 body.match-court button.opt{background:#0b3d2ee8}
+
+/* Tela para baixa visao (opcao 2, escolha de Kauã 29/12/2026): contraste
+   forte, letra enorme e cores ajustaveis. So visual: nao muda som nem
+   toque de quem joga pelo ouvido. */
+html.lv{font-size:125%}
+html.lv2{font-size:150%}
+html.lv3{font-size:185%}
+html.lv body{background:#000!important;color:#fff!important}
+html.lv #court-bg{display:none!important}
+html.lv h1{font-size:2.2rem!important;color:#fff!important}
+html.lv #status{font-size:1.6rem!important;color:#fff!important}
+html.lv button.opt{font-size:1.55rem!important;padding:1.1rem!important;background:#000!important;color:#fff!important;border:4px solid #fff!important;border-radius:14px!important}
+html.lv button.opt.sel{background:#ffd60a!important;color:#000!important;border-color:#ffd60a!important;outline:4px solid #fff!important}
+html.lv input,html.lv textarea{font-size:1.5rem!important;background:#000!important;color:#fff!important;border:3px solid #fff!important}
+html.lv label,html.lv .hint,html.lv #trophy-caption{font-size:1.3rem!important;color:#fff!important}
+html.lv-amarelo body{background:#000!important;color:#ffd60a!important}
+html.lv-amarelo h1,html.lv-amarelo #status,html.lv-amarelo label,html.lv-amarelo .hint{color:#ffd60a!important}
+html.lv-amarelo button.opt{background:#000!important;color:#ffd60a!important;border-color:#ffd60a!important}
+html.lv-amarelo button.opt.sel{background:#ffd60a!important;color:#000!important}
+html.lv-branco body{background:#fff!important;color:#000!important}
+html.lv-branco h1,html.lv-branco #status,html.lv-branco label,html.lv-branco .hint{color:#000!important}
+html.lv-branco button.opt{background:#fff!important;color:#000!important;border-color:#000!important}
+html.lv-branco button.opt.sel{background:#000!important;color:#fff!important;border-color:#000!important;outline-color:#000!important}
+html.lv-branco input,html.lv-branco textarea{background:#fff!important;color:#000!important;border-color:#000!important}
 </style>
+<script>
+/* Atualizacao que volta sozinha (reserva 11, escolha de Kauã 29/12/2026):
+   a versao anterior boa fica guardada no aparelho (Cache). Se a versao
+   nova quebrar ao abrir (erro antes do menu ou menu nao aparecer),
+   volta sozinha para a anterior boa, avisando falado, sem apagar conta,
+   perfil, amigos nem partida salva (nada disso e tocado). */
+(function(){
+  window.__wgcBootOk=false;
+  function falar(t){try{var u=new SpeechSynthesisUtterance(t);u.lang="pt-BR";speechSynthesis.speak(u)}catch(e){}}
+  window.__wgcRollback=function(motivo){
+    if(window.__wgcBootOk||sessionStorage.getItem("wgc-rolled-back"))return;
+    if(!window.caches)return;
+    caches.open("wgc-good-v1").then(function(c){return c.match("index-good.html")}).then(function(r){
+      if(!r)return;
+      return r.text().then(function(html){
+        if(!html||html.length<10000)return;
+        var attempt="";try{attempt=JSON.parse(localStorage.getItem("goalball-bootAttempt")||'""')}catch(e){}
+        var good="";try{good=JSON.parse(localStorage.getItem("goalball-goodVersion")||'""')}catch(e){}
+        if(attempt&&good&&attempt===good)return; /* a que quebrou e a propria boa: nao gira */
+        sessionStorage.setItem("wgc-rolled-back","1");
+        try{localStorage.setItem("goalball-badVersion",JSON.stringify(attempt||""))}catch(e){}
+        document.open();document.write(html);document.close();
+        setTimeout(function(){falar("A versao nova do jogo deu problema ao abrir. Voltei sozinho para a versao anterior boa, que estava guardada neste aparelho. Sua conta, seu perfil, seus amigos e sua partida salva continuam do mesmo jeito.")},1200);
+      });
+    }).catch(function(){});
+  };
+  window.addEventListener("error",function(){setTimeout(function(){window.__wgcRollback("erro")},300)});
+  setTimeout(function(){if(!window.__wgcBootOk)window.__wgcRollback("sem-menu")},12000);
+})();
+</script>
 </head>
 <body>
 <div id="court-bg" aria-hidden="true"><svg viewBox="0 0 460 800" preserveAspectRatio="none">
@@ -1403,7 +1457,19 @@ function catName(){return category}
 function savePrefs(){store.set("profile",profile);store.set("category",category);store.set("mode",mode);store.set("person",person);store.set("comp",compIdx);store.set("vibration",vibrationEnabled);store.set("refereeVolume",refereeVolumePercent);store.set("crowdVolume",crowdVolumePercent);store.set("ballVolume",ballVolumePercent);store.set("matchDurationIndexV3",matchDurationIndex);store.set("narratorVolume",narratorVolumePercent);store.set("voiceRateIndex",voiceRateIndex);store.set("musicVolume",musicVolumePercent);store.set("musicLink",musicLink);store.set("musicInMatchMode",musicInMatchMode)}
 /* Fluxos principais */
 let trophyDescriptionSpoken=false;
+function markBootOkAndSaveGood(){
+  if(window.__wgcBootOk)return; window.__wgcBootOk=true;
+  store.set("bootAttempt",SITE_VERSION);
+  if(store.get("goodVersion","")===SITE_VERSION)return;
+  /* Guarda esta versao (que abriu e chegou ao menu) como a boa, para a
+     volta automatica. So guarda se o arquivo servido for esta versao. */
+  try{fetch(location.pathname+"?good="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(html=>{
+    if(html&&html.includes('SITE_VERSION="'+SITE_VERSION+'"')&&window.caches){
+      caches.open("wgc-good-v1").then(c=>c.put("index-good.html",new Response(html,{headers:{"Content-Type":"text/html"}}))).then(()=>store.set("goodVersion",SITE_VERSION)).catch(()=>{});
+    }}).catch(()=>{})}catch(e){}
+}
 function mainMenu(){
+  markBootOkAndSaveGood();
   match=null;onlineMatch=null;setNarratorMatchMode(false);startInviteWatcher();
   const trophyDescription=trophyDescriptionSpoken?"":" Imagem de entrada: quadra de mundial à noite, refletores acesos, bandeirinhas de vários países e, no meio, troféu dourado grande com uma bola de goalball azul de pontinhos amarelos.";
   trophyDescriptionSpoken=true;
@@ -1428,7 +1494,8 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.29-5";
+const SITE_VERSION="2026.12.29-6";
+store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -1459,7 +1526,7 @@ async function checkSiteUpdate(){
     const r=await fetch("versao-site.json?t="+Date.now(),{cache:"no-store"});
     if(r.ok){
       const j=await r.json();
-      if(j&&j.versao&&String(j.versao)!==SITE_VERSION){
+      if(j&&j.versao&&String(j.versao)!==SITE_VERSION&&String(j.versao)!==store.get("badVersion","")){
         updateAvailable=String(j.versao);
         announceSiteUpdate();
       }
@@ -2079,6 +2146,161 @@ if(tiltDefendEnabled)ensureTiltListener();
 function volumeOption(label,get,set,preview){
   return {label:label+": "+get()+" por cento. Toque para mudar",detail:"Cada toque diminui vinte e cinco por cento e toca uma prévia. Depois de zero, volta para cem por cento.",action:()=>{set(nextVolumePercent(get()));savePrefs();speak(label+": "+get()+" por cento.");setTimeout(preview,1100);setTimeout(settingsMenu,700)}};
 }
+
+/* ===== Opcoes 2, 8, 10, 11 e 12 da lista avancada de tecnologia
+   (escolhas de Kauã 29/12/2026). A 9 NAO entrou: ele pediu so
+   explicacao dela. ===== */
+/* 2) Tela para baixa visao */
+let lowVisionEnabled=store.get("lowVisionEnabled",false);
+let lowVisionSize=store.get("lowVisionSize",2); /* 1 grande, 2 enorme, 3 gigante */
+let lowVisionColors=store.get("lowVisionColors",0); /* 0 branco no preto, 1 amarelo no preto, 2 preto no branco */
+const lowVisionSizeNames=["","grande","enorme","gigante"];
+const lowVisionColorNames=["letra branca no fundo preto","letra amarela no fundo preto","letra preta no fundo branco"];
+function applyLowVision(){
+  const h=document.documentElement;
+  h.classList.toggle("lv",!!lowVisionEnabled);
+  h.classList.toggle("lv2",!!lowVisionEnabled&&lowVisionSize>=2);
+  h.classList.toggle("lv3",!!lowVisionEnabled&&lowVisionSize>=3);
+  h.classList.toggle("lv-amarelo",!!lowVisionEnabled&&lowVisionColors===1);
+  h.classList.toggle("lv-branco",!!lowVisionEnabled&&lowVisionColors===2);
+}
+applyLowVision();
+/* 8) Pausa automatica se o fone desconectar */
+let headphonePauseEnabled=store.get("headphonePauseEnabled",true);
+let headsetIds=null, headphonePauseUsedOnline=false;
+async function headsetNow(){
+  try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices)return null;
+    const devs=await navigator.mediaDevices.enumerateDevices();
+    const outs=devs.filter(d=>d.kind==="audiooutput");
+    const named=outs.filter(d=>/headphone|headset|fone|bluetooth|airpods|buds|earphone/i.test(d.label||""));
+    const extra=outs.filter(d=>d.deviceId&&d.deviceId!=="default"&&d.deviceId!=="communications");
+    const pick=named.length?named:extra;
+    return new Set(pick.map(d=>d.deviceId||d.label));
+  }catch(e){return null}
+}
+async function checkHeadsetChange(){
+  const now=await headsetNow();
+  if(now===null)return;
+  const had=headsetIds&&headsetIds.size>0;
+  const gone=had&&now.size===0;
+  headsetIds=now;
+  if(!gone||!headphonePauseEnabled)return;
+  const inMatch=(typeof match!=="undefined"&&match&&!match.paused&&match.phase!=="finished");
+  const inOnline=(typeof onlineMatch!=="undefined"&&onlineMatch&&!onlineMatch.waiting&&!onlineMatch.spectator);
+  if(!inMatch&&!inOnline)return;
+  if(inOnline){
+    if(headphonePauseUsedOnline){speak("Seu fone desconectou de novo. A pausa curta do online ja foi usada nesta partida, para nao virar trapaca. Toque com dois dedos se precisar pausar.",false);return}
+    headphonePauseUsedOnline=true;
+    try{const id=Date.now()+"-"+fb.uid.slice(0,6);
+      http("PUT",dbUrl("/chatTable/"+onlineMatch.id+"/"+id),{fromUid:fb.uid,fromUser:fb.user,fromDisplayName:displayName(),text:"Pausa curta combinada: meu fone desconectou. Volto em ate trinta segundos.",ts:Date.now()}).catch(()=>{});}catch(e){}
+    pauseMenu();
+    speak("Seu fone desconectou. Pausa curta combinada no online, uma vez por partida: avisei a mesa e volto sozinho em trinta segundos se voce nao tocar em Continuar partida. Reconecte o fone com calma.",false);
+    setTimeout(()=>{if(menu&&menu.title==="Pausa"&&onlineMatch){const c=menu.options.find(o=>o.label==="Continuar partida");if(c)c.action()}},30000);
+  }else{
+    pauseMenu();
+    speak("Seu fone desconectou. Pausei a partida na hora para voce nao tomar gol sem ouvir a bola. Reconecte o fone e toque em Continuar partida quando estiver pronto.",false);
+  }
+}
+try{
+  if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener){
+    navigator.mediaDevices.addEventListener("devicechange",()=>{checkHeadsetChange()});
+    headsetNow().then(s=>{headsetIds=s});
+  }
+}catch(e){}
+/* 10) Protecao da conta */
+function deviceIdLocal(){
+  let id=store.get("deviceId","");
+  if(!id){id="dev-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10);store.set("deviceId",id)}
+  return id;
+}
+function deviceLabelLocal(){
+  const ua=navigator.userAgent||"";
+  if(/Android/i.test(ua))return "celular Android";
+  if(/iPhone|iPad/i.test(ua))return "iPhone ou iPad";
+  return "computador ou outro aparelho";
+}
+async function registerThisDevice(){
+  if(!fb.uid||!fb.token)return;
+  const id=deviceIdLocal();
+  await http("PATCH",dbUrl("/profiles/"+fb.uid+"/devices/"+id),{label:deviceLabelLocal(),lastSeen:Date.now()}).catch(()=>{});
+}
+/* Na entrada com senha: aparelho novo pede confirmacao simples falada e
+   avisa os outros aparelhos. Tentativa errada repetida trava a entrada
+   neste aparelho por alguns minutos, sem travar o dono fora da conta:
+   depois do tempo, tenta de novo normal. */
+async function checkNewDeviceOnLogin(create,done){
+  try{
+    if(create){await registerThisDevice();done();return}
+    const r=await http("GET",dbUrl("/profiles/"+fb.uid+"/devices")).catch(()=>({data:null}));
+    const devices=r.data||{};
+    const id=deviceIdLocal();
+    if(devices[id]||!Object.keys(devices).length){await registerThisDevice();done();return}
+    speak("Protecao da conta: entrada de um aparelho novo, "+deviceLabelLocal()+". Foi voce que entrou agora?");
+    showMenu("Aparelho novo na conta",[
+      {label:"Sim, fui eu. Pode entrar",detail:"Este aparelho entra para a lista dos seus aparelhos e os outros sao avisados.",action:async()=>{
+        await registerThisDevice();
+        await http("PUT",dbUrl("/profiles/"+fb.uid+"/securityAlert"),{ts:Date.now(),deviceId:id,label:deviceLabelLocal()}).catch(()=>{});
+        store.set("securityAlertSeen",Date.now());
+        speak("Pronto. Aparelho novo confirmado por voce e os seus outros aparelhos foram avisados.");
+        done();
+      }},
+      {label:"Nao fui eu",detail:"Sai desta conta neste aparelho na hora. Troque sua senha no aparelho de sempre.",action:()=>{
+        store.set("online",null);fb={uid:"",token:"",refresh:"",user:""};
+        speak("Sai da conta neste aparelho. Se nao foi voce, alguem sabe sua senha: entre no seu aparelho de sempre e troque a senha. Sua conta nao foi apagada.");
+        setTimeout(authChoice,900);
+      }},
+    ],"Protecao da conta. Entrada de um aparelho novo. Foi voce? Sim, fui eu. Pode entrar. Deslize para passar e toque duas vezes para escolher.",authChoice);
+  }catch(e){done()}
+}
+async function checkSecurityAlert(){
+  try{
+    if(!fb.uid||!fb.token)return;
+    const r=await http("GET",dbUrl("/profiles/"+fb.uid+"/securityAlert")).catch(()=>({data:null}));
+    const a=r.data;
+    if(a&&a.ts&&a.deviceId!==deviceIdLocal()&&a.ts>store.get("securityAlertSeen",0)){
+      store.set("securityAlertSeen",a.ts);
+      queueSpeak("Protecao da conta: sua conta entrou num aparelho novo, "+(a.label||"outro aparelho")+", e foi confirmado la. Se nao foi voce, troque sua senha.");
+    }
+  }catch(e){}
+}
+function loginLockRemainingMs(user){
+  const lock=store.get("loginLock",null);
+  if(lock&&lock.user===user&&lock.until>Date.now())return lock.until-Date.now();
+  return 0;
+}
+function noteLoginFailure(user){
+  const f=store.get("loginFailures",{user:"",count:0});
+  const count=f.user===user?(f.count||0)+1:1;
+  store.set("loginFailures",{user,count});
+  if(count>=5){store.set("loginLock",{user,until:Date.now()+5*60*1000});store.set("loginFailures",{user,count:0});return true}
+  return false;
+}
+/* 12) Selo de atleta verificado: so com confirmacao real. O selo fica em
+   /verifiedAthletes/<uid>, que o jogador NAO consegue escrever (regra do
+   Firebase: leitura para quem esta logado, escrita de ninguem pelo jogo).
+   So entra depois de confirmacao manual da equipe do jogo, conferindo
+   lista oficial ou a equipe do atleta. Quem nao tem selo joga normal. */
+const verifiedCache={};
+async function fetchVerified(uid){
+  if(!uid)return null;
+  if(uid in verifiedCache)return verifiedCache[uid];
+  try{
+    const r=await http("GET",dbUrl("/verifiedAthletes/"+uid)).catch(()=>({data:null}));
+    verifiedCache[uid]=r.data&&r.data.name?r.data:null;
+  }catch(e){verifiedCache[uid]=null}
+  return verifiedCache[uid];
+}
+function verifiedSpoken(p){
+  const v=p&&p.verified;
+  if(!v)return "";
+  return " Atleta verificado: "+v.name+(v.team?", "+v.team:"")+". Selo confirmado pela equipe do jogo, para ninguem fingir que e esse jogador.";
+}
+async function requestVerifiedSeal(back){
+  await http("PUT",dbUrl("/profiles/"+fb.uid+"/verifiedRequest"),{username:fb.user,displayName:profile,ts:Date.now()}).catch(()=>{});
+  speak("Pedido de selo de atleta verificado enviado. A equipe do jogo confere na lista oficial ou com a sua equipe antes de colocar o selo. Ninguem coloca o selo sozinho, e sem selo voce continua jogando normal.");
+  setTimeout(back,1200);
+}
 function settingsMenu(){
   showMenu("Configurações",[
     {label:"Vibração "+(vibrationEnabled?"ligada":"desligada"),action:()=>{vibrationEnabled=!vibrationEnabled;savePrefs();speak("Vibração "+(vibrationEnabled?"ligada":"desligada")+".");if(vibrationEnabled)buzz(80);setTimeout(settingsMenu,700)}},
@@ -2101,6 +2323,12 @@ function settingsMenu(){
     {label:"Legenda ao vivo da voz "+(captionsEnabled?"ligada":"desligada"),detail:"Na voz ao vivo, a fala vira legenda escrita na tela, transcrita no próprio aparelho em português. Onde o aparelho não tiver reconhecimento de voz, o jogo avisa e a conversa continua sem legenda. Nada é gravado nem mandado em áudio para servidor nosso.",action:()=>{captionsEnabled=!captionsEnabled;store.set("captionsEnabled",captionsEnabled);if(captionsEnabled)startCaptions();else stopCaptions();speak("Legenda ao vivo da voz "+(captionsEnabled?"ligada. Na voz ao vivo, a fala vira legenda na tela.":"desligada."));setTimeout(settingsMenu,900)}},
     {label:"Coração no ouvido no lance decisivo: "+(heartEnabled?"ativado":"desativado"),detail:"No pênalti, no gol de ouro e no fim de jogo apertado, uma batida discreta acelera enquanto você mira. Cala quando a bola sai. Desativado, sem batida.",action:()=>{heartEnabled=!heartEnabled;store.set("heartEnabled",heartEnabled);if(!heartEnabled)stopHeart();speak("Coração no ouvido "+(heartEnabled?"ativado":"desativado")+".");if(heartEnabled){heartBeatOnce(.22);setTimeout(()=>heartBeatOnce(.26),620)}setTimeout(settingsMenu,900)}},
     {label:"Hinos dos países no Mundial: "+(anthemEnabled?"ativado":"desativado"),detail:"Ativado, antes do jogo no Mundial de base, no Mundial principal e na Paralimpíada, o narrador anuncia e toca um trecho do hino dos dois países, um de cada vez. Toque na tela pula. Desativado, a partida começa sem hinos.",action:()=>{anthemEnabled=!anthemEnabled;store.set("anthemEnabled",anthemEnabled);speak("Hinos dos países no Mundial "+(anthemEnabled?"ativado. Antes do jogo no Mundial, toca o hino dos dois países.":"desativado. A partida começa sem hinos."));setTimeout(settingsMenu,900)}},
+    {label:"Tela para baixa visão "+(lowVisionEnabled?"ligada":"desligada"),detail:"Contraste forte e letra enorme para quem enxerga um pouco. Só muda a tela: não muda o som nem o toque de quem joga pelo ouvido.",action:()=>{lowVisionEnabled=!lowVisionEnabled;store.set("lowVisionEnabled",lowVisionEnabled);applyLowVision();speak("Tela para baixa visão "+(lowVisionEnabled?"ligada. Contraste forte, letra "+lowVisionSizeNames[lowVisionSize]+", "+lowVisionColorNames[lowVisionColors]+".":"desligada. A tela voltou ao normal."));setTimeout(settingsMenu,900)}},
+    {label:"Tamanho da letra da baixa visão: "+lowVisionSizeNames[lowVisionSize]+". Toque para mudar",detail:"Cada toque passa para o próximo tamanho: grande, enorme e gigante. Vale com a tela para baixa visão ligada.",action:()=>{lowVisionSize=lowVisionSize>=3?1:lowVisionSize+1;store.set("lowVisionSize",lowVisionSize);if(!lowVisionEnabled){lowVisionEnabled=true;store.set("lowVisionEnabled",true)}applyLowVision();speak("Letra "+lowVisionSizeNames[lowVisionSize]+", tela para baixa visão ligada.");setTimeout(settingsMenu,900)}},
+    {label:"Cores da baixa visão: "+lowVisionColorNames[lowVisionColors]+". Toque para mudar",detail:"Cada toque troca as cores: branca no preto, amarela no preto e preta no branco.",action:()=>{lowVisionColors=(lowVisionColors+1)%3;store.set("lowVisionColors",lowVisionColors);if(!lowVisionEnabled){lowVisionEnabled=true;store.set("lowVisionEnabled",true)}applyLowVision();speak("Cores: "+lowVisionColorNames[lowVisionColors]+".");setTimeout(settingsMenu,900)}},
+    {label:"Pausa automática se o fone desconectar "+(headphonePauseEnabled?"ligada":"desligada"),detail:"Se o fone sem fio cair ou acabar a bateria no meio do lance, o jogo pausa na hora e avisa falado, para você não tomar gol sem ouvir a bola. No online é pausa curta combinada, uma vez por partida, avisando a mesa, para não virar trapaça. Depende do aparelho avisar que o fone saiu.",action:()=>{headphonePauseEnabled=!headphonePauseEnabled;store.set("headphonePauseEnabled",headphonePauseEnabled);speak("Pausa automática se o fone desconectar "+(headphonePauseEnabled?"ligada. Se o fone cair no meio do lance, eu pauso e aviso.":"desligada."));setTimeout(settingsMenu,900)}},
+    {label:"Proteção da conta ligada",detail:"Entrada de aparelho novo pede confirmação falada e avisa seus outros aparelhos. Senha errada muitas vezes seguidas trava a entrada neste aparelho por cinco minutos, sem travar você fora da conta: depois do tempo, tenta de novo normal.",action:()=>{speak("Proteção da conta ligada. Aparelho novo pede confirmação falada e avisa os outros aparelhos. Cinco senhas erradas seguidas travam a entrada neste aparelho por cinco minutos, e depois libera sozinho.");setTimeout(settingsMenu,1200)}},
+    {label:"Atualização que volta sozinha ligada",detail:"A versão anterior boa fica guardada neste aparelho. Se uma versão nova quebrar ao abrir, o jogo volta sozinho para a anterior boa e avisa falado, sem apagar conta, perfil, amigos nem partida salva.",action:()=>{speak("Atualização que volta sozinha ligada. A versão anterior boa fica guardada aqui. Se a nova quebrar ao abrir, volto sozinho para a anterior e aviso, sem apagar nada seu.");setTimeout(settingsMenu,1200)}},
     {label:"Tutorial: como jogar",detail:"Ouvir de novo como deslizar, arremessar, defender, pausar e jogar online.",action:()=>tutorialMenu(0,settingsMenu)},
     {label:"Sobre o jogo",detail:"Quem criou o jogo e créditos.",action:aboutMenu},
     {label:"Voltar ao menu principal",action:mainMenu},
@@ -3205,16 +3433,18 @@ function authForm(create){
     const pass=f.querySelector("#p").value;
     if(user.length<3||!cleanName(user)){speak("Nome de usuário muito curto ou não pode ser usado. Use pelo menos três letras ou números, sem espaço.");return}
     if(pass.length<6){speak("Senha muito curta. Use pelo menos seis letras ou números.");return}
+    const lockMs=create?0:loginLockRemainingMs(user);
+    if(lockMs>0){speak("Proteção da conta: muitas senhas erradas seguidas neste aparelho. Espera "+Math.ceil(lockMs/60000)+" minuto"+(lockMs>60000?"s":"")+" e tenta de novo. Sua conta não está travada, é só uma espera neste aparelho.");return}
     speak(create?"Criando sua conta "+user+". Aguarde um pouco.":"Entrando na conta "+user+". Aguarde um pouco.");
     const url="https://identitytoolkit.googleapis.com/v1/accounts:"+(create?"signUp":"signInWithPassword")+"?key="+FB_KEY;
     try{
       const r=await http("POST",url,{email:user+"@jogogoalball.app",password:pass,returnSecureToken:true},false);
-      if(r.code===200&&r.data.idToken){fb={uid:r.data.localId,token:r.data.idToken,refresh:r.data.refreshToken||"",user};saveAccount();
-        speak(create?"Conta criada! Bem-vindo ao online, "+spokenPerson(displayName(),user)+".":"Bem-vindo de volta, "+spokenPerson(displayName(),user)+".",false);startOnline();return}
+      if(r.code===200&&r.data.idToken){fb={uid:r.data.localId,token:r.data.idToken,refresh:r.data.refreshToken||"",user};saveAccount();store.set("loginFailures",{user,count:0});
+        checkNewDeviceOnLogin(create,()=>{speak(create?"Conta criada! Bem-vindo ao online, "+spokenPerson(displayName(),user)+".":"Bem-vindo de volta, "+spokenPerson(displayName(),user)+".",false);startOnline()});return}
       const msg=(r.data&&r.data.error&&r.data.error.message)||"";
       speak(msg.includes("EMAIL_EXISTS")?"Esse nome de usuário já existe. Escolha outro nome ou entre com sua conta.":
         msg.includes("WEAK_PASSWORD")?"Senha fraca. Use pelo menos seis letras ou números.":
-        "Nome de usuário ou senha não conferem. Tente de novo devagar.");
+        (!create&&noteLoginFailure(user)?"Senha errada muitas vezes seguidas. Proteção da conta: espera cinco minutos neste aparelho e tenta de novo. Sua conta não foi travada.":"Nome de usuário ou senha não conferem. Tente de novo devagar."));
     }catch(err){speak("Não consegui falar com o servidor do online. Confira a internet e tente de novo.")}
   };
 }
@@ -3306,7 +3536,7 @@ async function publishPresence(){
     http("PATCH",dbUrl("/tables/"+onlineMatch.id),{updated:Date.now()}).catch(()=>{});
 }
 function startOnline(){
-  publishPresence();publishProfile();
+  publishPresence();publishProfile();registerThisDevice();checkSecurityAlert();
   clearInterval(presenceTimer);presenceTimer=setInterval(()=>{publishPresence();publishProfile()},10000);
   startInviteWatcher();
   clearInterval(voiceTimer);voiceTimer=setInterval(syncLiveVoice,2000);
@@ -3432,7 +3662,7 @@ function profileSpoken(p){
   const rel=p.kind==="friend"||friendUids.has(p.uid)?" Vocês já são amigos.":p.kind==="request"?" Essa pessoa mandou solicitação de amizade para você.":p.kind==="sent"?" Você já mandou solicitação de amizade para essa pessoa.":"";
   const fav=isBlocked(p.uid)?" Você bloqueou essa pessoa.":isFavorite(p.uid)?" Está nos seus favoritos.":"";
   const seen=isBlocked(p.uid)?"":" "+lastSeenText(p);
-  return "Perfil de "+spokenPerson(p.displayName,p.username)+"."+rel+fav+seen+" Estatísticas: "+(st.matches||0)+" partidas, "+(st.wins||0)+" vitórias, "+(st.losses||0)+" derrotas, "+(st.draws||0)+" empates, "+(st.goals||0)+" gols e "+(st.defenses||0)+" defesas.";
+  return "Perfil de "+spokenPerson(p.displayName,p.username)+"."+verifiedSpoken(p)+rel+fav+seen+" Estatísticas: "+(st.matches||0)+" partidas, "+(st.wins||0)+" vitórias, "+(st.losses||0)+" derrotas, "+(st.draws||0)+" empates, "+(st.goals||0)+" gols e "+(st.defenses||0)+" defesas.";
 }
 /* Favoritos do perfil (pedido de Kauã em 25/12/2026): fica salvo no
    aparelho e no Firebase, dentro do próprio perfil
@@ -3522,6 +3752,7 @@ async function toggleFavorite(p){
 }
 async function openProfile(base,back=onlineMenu,backIsMesa=false){
   profileTarget={...base};
+  profileTarget.verified=await fetchVerified(base.uid);
   if(friendUids.has(base.uid))profileTarget.kind="friend";
   if(!favoriteUids)favoriteUids=favoritesLocal();
   if(!blockedUids)blockedUids=blockedLocal();
@@ -3533,15 +3764,17 @@ async function openProfile(base,back=onlineMenu,backIsMesa=false){
     const opts=[];
     if(p.uid===fb.uid){
       opts.push({label:"Ver estatísticas",action:()=>{speak(profileSpoken(p));setTimeout(render,700)}});
+      if(p.verified)opts.push({label:"✓ Selo de atleta verificado: "+p.verified.name+(p.verified.team?", "+p.verified.team:""),detail:"Selo confirmado pela equipe do jogo conferindo lista oficial ou a sua equipe. Ninguém coloca o selo sozinho.",action:()=>{speak(verifiedSpoken(p));setTimeout(render,900)}});
+      else opts.push({label:"Pedir selo de atleta verificado",detail:"Para atleta de verdade não ser imitado. A equipe do jogo confere na lista oficial ou com a sua equipe antes de colocar o selo. Ninguém coloca o selo sozinho, e sem selo você joga normal.",action:()=>requestVerifiedSeal(render)});
       opts.push({label:"Voltar",action:back});
-      showMenu("Perfil",opts,profileSpoken(p)+" Esse é o seu perfil. Ver estatísticas. Deslize para passar e toque duas vezes para escolher.",back);
+      showMenu(p.verified?"Perfil ✓ atleta verificado":"Perfil",opts,profileSpoken(p)+" Esse é o seu perfil. Ver estatísticas. Deslize para passar e toque duas vezes para escolher.",back);
       return;
     }
     if(isBlocked(p.uid)){
       opts.push({label:"Ver estatísticas",action:()=>{speak(profileSpoken(p));setTimeout(render,700)}});
       opts.push({label:"Desbloquear pessoa",action:async()=>{await unblockPerson(p);setTimeout(render,900)}});
       opts.push({label:"Voltar",action:back});
-      showMenu("Perfil",opts,profileSpoken(p)+" Ver estatísticas. Deslize para passar e toque duas vezes para escolher.",back);
+      showMenu(p.verified?"Perfil ✓ atleta verificado":"Perfil",opts,profileSpoken(p)+" Ver estatísticas. Deslize para passar e toque duas vezes para escolher.",back);
       return;
     }
     opts.push({label:"Mandar mensagem privada",action:()=>messageForm(p,back,backIsMesa)});
@@ -3598,7 +3831,7 @@ async function openProfile(base,back=onlineMenu,backIsMesa=false){
       }});
     }
     opts.push({label:"Voltar",action:back});
-    showMenu("Perfil",opts,profileSpoken(p)+" Mandar mensagem privada. Deslize para passar e toque duas vezes para escolher.",back);
+    showMenu(p.verified?"Perfil ✓ atleta verificado":"Perfil",opts,profileSpoken(p)+" Mandar mensagem privada. Deslize para passar e toque duas vezes para escolher.",back);
   };
   render();
   // Confere a relação de verdade, venha de onde vier o perfil.
