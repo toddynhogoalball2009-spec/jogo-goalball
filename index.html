@@ -1428,7 +1428,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.29-4";
+const SITE_VERSION="2026.12.29-5";
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
   return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
@@ -2097,6 +2097,8 @@ function settingsMenu(){
     {label:"Arremessar com o movimento do celular: "+(motionThrowEnabled?"ativado":"desativado"),detail:"Vem desativado. Ativado por você aqui, na hora de arremessar você balança o celular para o lado que quer: gesto fraco, bola fraca; gesto forte, bola forte. O toque continua valendo. Se o aparelho não tiver sensor ou não liberar, segue no toque.",action:()=>setMotionThrow(!motionThrowEnabled)},
     {label:"Defender inclinando o celular: "+(tiltDefendEnabled?"ativado":"desativado"),detail:"Vem desativado. Ativado por você aqui, na hora de defender você inclina bem o celular para a esquerda ou para a direita e defende daquele lado, sem tocar na tela. No centro, toca na tela. Segura firme para não derrubar. O toque continua valendo. Se o aparelho não tiver sensor ou não liberar, segue no toque.",action:()=>setTiltDefend(!tiltDefendEnabled)},
     {label:"Descrição falada da foto, uniforme e bandeira "+(photoDescEnabled?"ligada":"desligada"),detail:"Antes da partida, na foto oficial, o narrador descreve a posição de cada titular, as cores do uniforme, a bandeira e o nome escrito de cada time, para quem não vê a tela. Toque na tela pula.",action:()=>{photoDescEnabled=!photoDescEnabled;store.set("photoDescEnabled",photoDescEnabled);speak("Descrição falada da foto, uniforme e bandeira "+(photoDescEnabled?"ligada. Na foto oficial, você ouve posição, cores, bandeira e nome escrito.":"desligada. A foto oficial volta à descrição curtinha."));setTimeout(settingsMenu,900)}},
+    {label:"Limpar a voz dos amigos no chat "+(cleanVoiceEnabled?"ligada":"desligada"),detail:"No chat de voz ao vivo, o aparelho tira barulho de rua, televisão e vento da voz de quem fala, com a supressão de ruído e eco que o aparelho oferece. Não mexe no som da bola e nada é gravado.",action:()=>{cleanVoiceEnabled=!cleanVoiceEnabled;store.set("cleanVoiceEnabled",cleanVoiceEnabled);if(liveVoice)liveVoice.setCleanVoice(cleanVoiceEnabled);speak("Limpar a voz dos amigos "+(cleanVoiceEnabled?"ligada. Na voz ao vivo, o aparelho tira o barulho de fundo da voz de quem fala.":"desligada. A voz ao vivo vai do jeito que o microfone captar."));setTimeout(settingsMenu,900)}},
+    {label:"Legenda ao vivo da voz "+(captionsEnabled?"ligada":"desligada"),detail:"Na voz ao vivo, a fala vira legenda escrita na tela, transcrita no próprio aparelho em português. Onde o aparelho não tiver reconhecimento de voz, o jogo avisa e a conversa continua sem legenda. Nada é gravado nem mandado em áudio para servidor nosso.",action:()=>{captionsEnabled=!captionsEnabled;store.set("captionsEnabled",captionsEnabled);if(captionsEnabled)startCaptions();else stopCaptions();speak("Legenda ao vivo da voz "+(captionsEnabled?"ligada. Na voz ao vivo, a fala vira legenda na tela.":"desligada."));setTimeout(settingsMenu,900)}},
     {label:"Coração no ouvido no lance decisivo: "+(heartEnabled?"ativado":"desativado"),detail:"No pênalti, no gol de ouro e no fim de jogo apertado, uma batida discreta acelera enquanto você mira. Cala quando a bola sai. Desativado, sem batida.",action:()=>{heartEnabled=!heartEnabled;store.set("heartEnabled",heartEnabled);if(!heartEnabled)stopHeart();speak("Coração no ouvido "+(heartEnabled?"ativado":"desativado")+".");if(heartEnabled){heartBeatOnce(.22);setTimeout(()=>heartBeatOnce(.26),620)}setTimeout(settingsMenu,900)}},
     {label:"Hinos dos países no Mundial: "+(anthemEnabled?"ativado":"desativado"),detail:"Ativado, antes do jogo no Mundial de base, no Mundial principal e na Paralimpíada, o narrador anuncia e toca um trecho do hino dos dois países, um de cada vez. Toque na tela pula. Desativado, a partida começa sem hinos.",action:()=>{anthemEnabled=!anthemEnabled;store.set("anthemEnabled",anthemEnabled);speak("Hinos dos países no Mundial "+(anthemEnabled?"ativado. Antes do jogo no Mundial, toca o hino dos dois países.":"desativado. A partida começa sem hinos."));setTimeout(settingsMenu,900)}},
     {label:"Tutorial: como jogar",detail:"Ouvir de novo como deslizar, arremessar, defender, pausar e jogar online.",action:()=>tutorialMenu(0,settingsMenu)},
@@ -3738,6 +3740,7 @@ function renderTextChat(scope,msgs){
   const opts=[
     {label:voiceLabel(),action:()=>{toggleVoiceChat();setTimeout(()=>renderTextChat(scope,msgs),700)}},
     {label:"Escrever no chat de texto "+chatWhere(scope),action:()=>textChatForm(scope)},
+    {label:"Ditar recado de voz em texto "+chatWhere(scope),action:()=>dictateTextChat(scope)},
   ];
   if(!msgs.length)opts.push({label:"Nenhuma mensagem no chat de texto "+chatWhere(scope)+" ainda",action:()=>{speak("Nenhuma mensagem ainda. Escolha escrever no chat de texto.");setTimeout(()=>renderTextChat(scope,msgs),700)}});
   else for(const m of msgs)opts.push({label:spoken(m),action:()=>{speak(spoken(m));setTimeout(()=>renderTextChat(scope,msgs),700)}});
@@ -3791,6 +3794,26 @@ function createLiveVoice(cfg){
   const roomPath=()=>"/voiceRooms/"+encodeURIComponent(room);
   const spoken=p=>{const d=(p.displayName||"").trim(),u=(p.username||"").trim();return !d?u:(!u||d.toLowerCase()===u.toLowerCase()?d:d+", usuário "+u)};
   function emit(type,msg,extra){try{cfg.onEvent&&cfg.onEvent(Object.assign({type,message:msg||""},extra||{}))}catch(e){}}
+  /* Limpar a voz (tecnologia forte 1, escolha de Kauã 29/12/2026):
+     supressão de ruído, cancelamento de eco e ganho automático que o
+     aparelho/navegador oferece de verdade no WebRTC, mais isolamento
+     de voz quando o aparelho declara suporte. Sem prometer IA que
+     não existe, sem gravar nada e sem mexer no som da bola. */
+  function audioConstraints(){
+    const clean=!cfg.cleanVoice||cfg.cleanVoice();
+    const a={echoCancellation:clean,noiseSuppression:clean,autoGainControl:clean,channelCount:1};
+    try{
+      const sup=navigator.mediaDevices.getSupportedConstraints&&navigator.mediaDevices.getSupportedConstraints();
+      if(sup&&sup.voiceIsolation)a.voiceIsolation=clean;
+    }catch(e){}
+    return a;
+  }
+  async function applyCleanVoice(){
+    if(!stream)return;
+    for(const t of stream.getAudioTracks()){
+      try{await t.applyConstraints(audioConstraints())}catch(e){}
+    }
+  }
   async function publishPeer(){
     if(!enabled||!room)return;
     await req("PUT",roomPath()+"/peers/"+cfg.uid(),{username:cfg.username(),displayName:cfg.displayName(),muted,ts:Date.now()}).catch(()=>{});
@@ -3927,7 +3950,7 @@ function createLiveVoice(cfg){
     room=newRoom; generation++; const gen=generation;
     try{
       if(!navigator.mediaDevices||!window.RTCPeerConnection)throw new Error("unsupported");
-      stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1},video:false});
+      stream=await navigator.mediaDevices.getUserMedia({audio:audioConstraints(),video:false});
     }catch(e){
       room="";stream=null;
       emit("mic-denied",e&&e.message==="unsupported"
@@ -3939,9 +3962,10 @@ function createLiveVoice(cfg){
     stream.getAudioTracks().forEach(t=>t.enabled=!muted);
     enabled=true;heartbeat=0;poll.warnedCap=false;poll.warnedNet=false;
     await publishPeer();
-    emit("entered",room==="lobby"
+    emit("entered",(room==="lobby"
       ?"Você entrou na voz ao vivo da sala principal. Fale normalmente. Toque de novo para silenciar o microfone."
-      :"Você entrou na voz ao vivo da mesa. Fale normalmente, na espera e durante o jogo. Toque de novo para silenciar o microfone.");
+      :"Você entrou na voz ao vivo da mesa. Fale normalmente, na espera e durante o jogo. Toque de novo para silenciar o microfone.")
+      +(!cfg.cleanVoice||cfg.cleanVoice()?" Limpar a voz está ligada: o aparelho tira o barulho de fundo da sua voz.":""));
     poll(gen);
     return true;
   }
@@ -3967,6 +3991,7 @@ function createLiveVoice(cfg){
   }
   return {
     start,stop,setMuted,
+    setCleanVoice(){applyCleanVoice()},
     toggleMute(){setMuted(!muted);return muted},
     isEnabled:()=>enabled,isMuted:()=>muted,room:()=>room,
     async sync(wantEnabled,wantRoom,wantMuted){
@@ -3977,6 +4002,104 @@ function createLiveVoice(cfg){
   };
 }
 
+
+/* Limpar a voz + legenda ao vivo (tecnologia forte 1 e 3, escolhas
+   de Kauã 29/12/2026). Limpeza usa o que o aparelho oferece no
+   WebRTC (ver audioConstraints). Legenda: cada aparelho transcreve a
+   PRÓPRIA fala em português com o reconhecimento de voz do aparelho,
+   mostra na tela e manda só o TEXTO da legenda para quem está na
+   mesma voz ao vivo; áudio não é gravado nem mandado para servidor
+   nosso. Onde não houver reconhecimento de voz, avisa com
+   honestidade uma vez e a conversa segue sem legenda, sem travar. */
+let cleanVoiceEnabled=store.get("cleanVoiceEnabled",true);
+let captionsEnabled=store.get("captionsEnabled",true);
+let captionRec=null,captionTimer=null,captionWarned=false,lastCaptionTs=0,captionEl=null;
+function showCaption(name,text){
+  if(!captionEl){
+    captionEl=document.createElement("div");
+    captionEl.setAttribute("role","status");captionEl.setAttribute("aria-live","polite");
+    captionEl.style.cssText="position:fixed;left:4%;right:4%;bottom:4%;z-index:9999;background:rgba(0,0,0,.82);color:#fff;font-size:1.25rem;line-height:1.35;padding:.6rem .9rem;border-radius:.8rem;text-align:center;pointer-events:none";
+    document.body.appendChild(captionEl);
+  }
+  captionEl.textContent=name+": "+text;
+  captionEl.style.display="block";
+  clearTimeout(showCaption._t);
+  showCaption._t=setTimeout(()=>{if(captionEl)captionEl.style.display="none"},7000);
+}
+function captionRoomPath(){return "/voiceRooms/"+encodeURIComponent(voiceRoom())+"/captions"}
+async function pollCaptions(){
+  if(!liveVoiceWanted||!captionsEnabled||!fb.uid)return;
+  try{
+    const r=await http("GET",dbUrl(captionRoomPath())).catch(()=>({data:null}));
+    const now=Date.now();
+    const fresh=Object.entries(r.data||{})
+      .filter(([uid,c])=>uid!==fb.uid&&c&&c.text&&(c.ts||0)>lastCaptionTs&&now-(c.ts||0)<30000)
+      .sort((a,b)=>(a[1].ts||0)-(b[1].ts||0));
+    for(const [uid,c] of fresh){lastCaptionTs=Math.max(lastCaptionTs,c.ts||0);showCaption(c.name||"Amigo",c.text)}
+  }catch(e){}
+}
+function startCaptions(){
+  if(!captionsEnabled||!liveVoiceWanted||captionRec)return;
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){
+    if(!captionWarned){captionWarned=true;speak("Legenda ao vivo não está disponível neste aparelho, porque ele não tem reconhecimento de voz aqui. A conversa continua normal, sem legenda.",false)}
+    return;
+  }
+  lastCaptionTs=Date.now();
+  clearInterval(captionTimer);captionTimer=setInterval(pollCaptions,1500);
+  try{
+    const rec=new SR();captionRec=rec;
+    rec.lang="pt-BR";rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;
+    rec.onresult=e=>{
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        const text=(e.results[i][0].transcript||"").trim();
+        if(!text)continue;
+        showCaption("Você",text);
+        if(e.results[i].isFinal&&fb.uid){
+          http("PUT",dbUrl(captionRoomPath()+"/"+fb.uid),
+            {name:displayName()||fb.user||"Jogador",text,ts:Date.now()}).catch(()=>{});
+        }
+      }
+    };
+    rec.onerror=e=>{
+      if(e&&(e.error==="not-allowed"||e.error==="service-not-allowed")){
+        if(!captionWarned){captionWarned=true;speak("O reconhecimento de voz não foi liberado neste aparelho. A conversa continua normal, sem legenda.",false)}
+        stopCaptions();
+      }
+    };
+    rec.onend=()=>{
+      if(captionRec===rec)captionRec=null;
+      if(liveVoiceWanted&&captionsEnabled)setTimeout(startCaptions,600);
+    };
+    rec.start();
+  }catch(e){captionRec=null}
+}
+function stopCaptions(){
+  clearInterval(captionTimer);captionTimer=null;
+  if(captionRec){const r=captionRec;captionRec=null;try{r.onend=null;r.stop()}catch(e){}}
+  if(captionEl)captionEl.style.display="none";
+}
+/* Recado de voz em texto: ditar e o recado entra como mensagem de
+   texto no mesmo chat, legível pelo leitor de tela. */
+function dictateTextChat(scope){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){speak("Ditar recado de voz em texto não está disponível neste aparelho, porque ele não tem reconhecimento de voz aqui. Escreva no chat de texto.");return}
+  speak("Pode ditar o recado. Ele vira texto no chat "+chatWhere(scope)+".",false);
+  try{
+    const rec=new SR();rec.lang="pt-BR";rec.interimResults=false;rec.maxAlternatives=1;
+    rec.onresult=async e=>{
+      const text=(e.results[0][0].transcript||"").trim();
+      if(!text){speak("Não entendi o recado. Tente ditar de novo.");return}
+      const id=Date.now()+"-"+fb.uid.slice(0,6);
+      const r=await http("PUT",dbUrl(chatPath(scope)+"/"+id),
+        {fromUid:fb.uid,fromUser:fb.user,fromDisplayName:displayName(),text,ts:Date.now()}).catch(()=>({code:0}));
+      speak(r.code>=200&&r.code<300?"Recado ditado enviado em texto: "+text:"Não consegui enviar o recado ditado agora.");
+      setTimeout(()=>openTextChat(scope),900);
+    };
+    rec.onerror=()=>speak("Não consegui ouvir o recado ditado. Tente de novo ou escreva no chat de texto.");
+    rec.start();
+  }catch(e){speak("Não consegui abrir o ditado neste aparelho. Escreva no chat de texto.")}
+}
 function voiceRoom(){return onlineMatch?onlineMatch.id:"lobby"}
 function voiceLabel(where){
   if(!liveVoiceWanted)return "Falar por voz ao vivo: entrar e falar";
@@ -3988,9 +4111,9 @@ function ensureLiveVoice(){
   if(liveVoice)return liveVoice;
   liveVoice=createLiveVoice({
     dbBase:FB_DB,uid:()=>fb.uid,token:()=>fb.token,refreshToken,
-    username:()=>fb.user,displayName,
+    username:()=>fb.user,displayName,cleanVoice:()=>cleanVoiceEnabled,
     onEvent:e=>{if(e.message)speak(e.message,false);
-      if(e.type==="mic-denied")liveVoiceWanted=false;}
+      if(e.type==="mic-denied"){liveVoiceWanted=false;stopCaptions();}}
   });
   return liveVoice;
 }
@@ -4005,13 +4128,14 @@ async function toggleVoiceChat(){
     liveVoiceWanted=true;
     speak("Para entrar na voz ao vivo, autorize o microfone. É conversa ao vivo. O microfone fica ligado até você silenciar ou sair.",false);
     const ok=await v.start(voiceRoom());
-    if(!ok)liveVoiceWanted=false;
+    if(!ok)liveVoiceWanted=false; else startCaptions();
   }else{
     v.toggleMute();
   }
 }
 async function leaveLiveVoice(){
   liveVoiceWanted=false;
+  stopCaptions();
   if(liveVoice)await liveVoice.stop(true);
 }
 function makeSeat(seat,side,uid,username,display,team,personName,bot=false,level=1){
