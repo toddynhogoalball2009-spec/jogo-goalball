@@ -1486,6 +1486,13 @@ function mainMenu(){
   ];
   if(voiceMenuEnabled)mainOpts.unshift(voiceMenuOption());
   if(updateAvailable)mainOpts.unshift(updateMenuOption());
+  if(typeof simpleLanguageEnabled!=="undefined"&&simpleLanguageEnabled&&!window.__simpleMore){
+    const keep=["Atualizar o jogo agora","Jogar online","Jogar offline","Configurações"];
+    const simpleOpts=mainOpts.filter(o=>keep.includes(o.label)).map(o=>({label:o.label,detail:o.label==="Jogar online"?"Jogar com outras pessoas.":o.label==="Jogar offline"?"Jogar sozinho, sem internet.":o.label==="Configurações"?"Mudar som, voz e opções.":o.detail,action:o.action}));
+    simpleOpts.push({label:"Mais opções",detail:"Mostrar todas as opções do menu.",action:()=>{window.__simpleMore=true;mainMenu();setTimeout(()=>window.__simpleMore=false,50)}});
+    showMenu("Menu principal",simpleOpts,"Menu principal, linguagem simples. Jogar online. Deslize para passar pelas opções e toque duas vezes para escolher.");
+    setTimeout(checkSiteUpdate,800);return;
+  }
   showMenu("Menu principal",mainOpts,"Menu principal."+trophyDescription+" "+(updateAvailable?"Tem atualização nova do jogo. A primeira opção é Atualizar o jogo agora. ":"")+"Jogar online. Deslize para passar pelas opções e toque duas vezes para escolher.");
   setTimeout(checkSiteUpdate,800);
 }
@@ -1494,7 +1501,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.30-1";
+const SITE_VERSION="2026.12.30-2";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -2165,6 +2172,16 @@ function applyLowVision(){
   h.classList.toggle("lv-branco",!!lowVisionEnabled&&lowVisionColors===2);
 }
 applyLowVision();
+/* Linguagem simples (opcao 7, escolha de Kauã 30/12/2026): menu com
+   menos opcoes por vez, palavras faceis e confirmacao antes de sair
+   da partida. Desligada por padrao. */
+let simpleLanguageEnabled=store.get("simpleLanguageEnabled",false);
+function confirmLeaveMatch(doLeave){
+  showMenu("Sair da partida?",[
+    {label:"Não, continuar jogando",detail:"Volta para a partida. Nada se perde.",action:()=>pauseMenu()},
+    {label:"Sim, sair da partida",detail:"Sai da partida e volta para o menu.",action:doLeave}
+  ],"Você quer sair da partida? Não, continuar jogando. Deslize e toque duas vezes para escolher.");
+}
 /* 8) Pausa automatica se o fone desconectar */
 let headphonePauseEnabled=store.get("headphonePauseEnabled",true);
 let headsetIds=null, headphonePauseUsedOnline=false;
@@ -2387,6 +2404,7 @@ function settingsMenu(){
     {label:"Legenda ao vivo da voz "+(captionsEnabled?"ligada":"desligada"),detail:"Na voz ao vivo, a fala vira legenda escrita na tela, transcrita no próprio aparelho em português. Onde o aparelho não tiver reconhecimento de voz, o jogo avisa e a conversa continua sem legenda. Nada é gravado nem mandado em áudio para servidor nosso.",action:()=>{captionsEnabled=!captionsEnabled;store.set("captionsEnabled",captionsEnabled);if(captionsEnabled)startCaptions();else stopCaptions();speak("Legenda ao vivo da voz "+(captionsEnabled?"ligada. Na voz ao vivo, a fala vira legenda na tela.":"desligada."));setTimeout(settingsMenu,900)}},
     {label:"Coração no ouvido no lance decisivo: "+(heartEnabled?"ativado":"desativado"),detail:"No pênalti, no gol de ouro e no fim de jogo apertado, uma batida discreta acelera enquanto você mira. Cala quando a bola sai. Desativado, sem batida.",action:()=>{heartEnabled=!heartEnabled;store.set("heartEnabled",heartEnabled);if(!heartEnabled)stopHeart();speak("Coração no ouvido "+(heartEnabled?"ativado":"desativado")+".");if(heartEnabled){heartBeatOnce(.22);setTimeout(()=>heartBeatOnce(.26),620)}setTimeout(settingsMenu,900)}},
     {label:"Hinos dos países no Mundial: "+(anthemEnabled?"ativado":"desativado"),detail:"Ativado, antes do jogo no Mundial de base, no Mundial principal e na Paralimpíada, o narrador anuncia e toca um trecho do hino dos dois países, um de cada vez. Toque na tela pula. Desativado, a partida começa sem hinos.",action:()=>{anthemEnabled=!anthemEnabled;store.set("anthemEnabled",anthemEnabled);speak("Hinos dos países no Mundial "+(anthemEnabled?"ativado. Antes do jogo no Mundial, toca o hino dos dois países.":"desativado. A partida começa sem hinos."));setTimeout(settingsMenu,900)}},
+    {label:"Linguagem simples "+(simpleLanguageEnabled?"ligada":"desligada"),detail:"Menu com poucas opções, palavras fáceis e pergunta antes de sair da partida. Para quem está começando.",action:()=>{simpleLanguageEnabled=!simpleLanguageEnabled;store.set("simpleLanguageEnabled",simpleLanguageEnabled);speak("Linguagem simples "+(simpleLanguageEnabled?"ligada. O menu vai mostrar poucas opções e palavras fáceis.":"desligada. O menu voltou ao normal."));setTimeout(settingsMenu,900)}},
     {label:"Tela para baixa visão "+(lowVisionEnabled?"ligada":"desligada"),detail:"Contraste forte e letra enorme para quem enxerga um pouco. Só muda a tela: não muda o som nem o toque de quem joga pelo ouvido.",action:()=>{lowVisionEnabled=!lowVisionEnabled;store.set("lowVisionEnabled",lowVisionEnabled);applyLowVision();speak("Tela para baixa visão "+(lowVisionEnabled?"ligada. Contraste forte, letra "+lowVisionSizeNames[lowVisionSize]+", "+lowVisionColorNames[lowVisionColors]+".":"desligada. A tela voltou ao normal."));setTimeout(settingsMenu,900)}},
     {label:"Tamanho da letra da baixa visão: "+lowVisionSizeNames[lowVisionSize]+". Toque para mudar",detail:"Cada toque passa para o próximo tamanho: grande, enorme e gigante. Vale com a tela para baixa visão ligada.",action:()=>{lowVisionSize=lowVisionSize>=3?1:lowVisionSize+1;store.set("lowVisionSize",lowVisionSize);if(!lowVisionEnabled){lowVisionEnabled=true;store.set("lowVisionEnabled",true)}applyLowVision();speak("Letra "+lowVisionSizeNames[lowVisionSize]+", tela para baixa visão ligada.");setTimeout(settingsMenu,900)}},
     {label:"Cores da baixa visão: "+lowVisionColorNames[lowVisionColors]+". Toque para mudar",detail:"Cada toque troca as cores: branca no preto, amarela no preto e preta no branco.",action:()=>{lowVisionColors=(lowVisionColors+1)%3;store.set("lowVisionColors",lowVisionColors);if(!lowVisionEnabled){lowVisionEnabled=true;store.set("lowVisionEnabled",true)}applyLowVision();speak("Cores: "+lowVisionColorNames[lowVisionColors]+".");setTimeout(settingsMenu,900)}},
@@ -3420,11 +3438,14 @@ function pauseMenu(){
   if(match&&matchHighlights.length)opts.push({label:"Ouvir os melhores momentos",action:()=>{const ms=playHighlights();setTimeout(pauseMenu,ms+800)}});
   if(onlineMatch)opts.push({label:voiceLabel(),action:()=>{toggleVoiceChat();setTimeout(pauseMenu,600)}});
   opts.push({label:onlineMatch&&!onlineMatch.waiting&&!onlineMatch.spectator?"Salvar partida online e voltar aos menus":"Voltar aos menus",action:()=>{
+    const doLeave=()=>{
     if(onlineMatch){
       const savedNow=saveOnlineMatch();
       leaveTable(savedNow?"Partida online salva neste aparelho. Para continuar, entre no Jogar online e escolha Continuar partida online salva. Ninguém fica esperando parado: ao continuar, a mesa reabre e quem estava é convidado de volta.":"Você voltou aos menus do online.");
     }
     else{if(match)clearTimeout(match.clockTimer);match=null;showResumeNotice(mainMenu)}
+    };
+    if(typeof simpleLanguageEnabled!=="undefined"&&simpleLanguageEnabled)confirmLeaveMatch(doLeave);else doLeave();
   }});
   showMenu("Pausa",opts,"Pausa. "+score+" Continuar partida. Deslize para passar e toque duas vezes para escolher.");
 }
