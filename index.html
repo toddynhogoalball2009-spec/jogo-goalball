@@ -1494,7 +1494,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.29-8";
+const SITE_VERSION="2026.12.30-1";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -2391,6 +2391,7 @@ function settingsMenu(){
     {label:"Tamanho da letra da baixa visão: "+lowVisionSizeNames[lowVisionSize]+". Toque para mudar",detail:"Cada toque passa para o próximo tamanho: grande, enorme e gigante. Vale com a tela para baixa visão ligada.",action:()=>{lowVisionSize=lowVisionSize>=3?1:lowVisionSize+1;store.set("lowVisionSize",lowVisionSize);if(!lowVisionEnabled){lowVisionEnabled=true;store.set("lowVisionEnabled",true)}applyLowVision();speak("Letra "+lowVisionSizeNames[lowVisionSize]+", tela para baixa visão ligada.");setTimeout(settingsMenu,900)}},
     {label:"Cores da baixa visão: "+lowVisionColorNames[lowVisionColors]+". Toque para mudar",detail:"Cada toque troca as cores: branca no preto, amarela no preto e preta no branco.",action:()=>{lowVisionColors=(lowVisionColors+1)%3;store.set("lowVisionColors",lowVisionColors);if(!lowVisionEnabled){lowVisionEnabled=true;store.set("lowVisionEnabled",true)}applyLowVision();speak("Cores: "+lowVisionColorNames[lowVisionColors]+".");setTimeout(settingsMenu,900)}},
     {label:"Pausa automática se o fone desconectar "+(headphonePauseEnabled?"ligada":"desligada"),detail:"Se o fone sem fio cair ou acabar a bateria no meio do lance, o jogo pausa na hora e avisa falado, para você não tomar gol sem ouvir a bola. No online é pausa curta combinada, uma vez por partida, avisando a mesa, para não virar trapaça. Depende do aparelho avisar que o fone saiu.",action:()=>{headphonePauseEnabled=!headphonePauseEnabled;store.set("headphonePauseEnabled",headphonePauseEnabled);speak("Pausa automática se o fone desconectar "+(headphonePauseEnabled?"ligada. Se o fone cair no meio do lance, eu pauso e aviso.":"desligada."));setTimeout(settingsMenu,900)}},
+    {label:"Opções da conta",detail:"Mudar nome de usuário e mudar senha da conta do online.",action:accountOptionsMenu},
     {label:"Proteção da conta ligada",detail:"Entrada de aparelho novo pede confirmação falada e avisa seus outros aparelhos. Senha errada muitas vezes seguidas trava a entrada neste aparelho por cinco minutos, sem travar você fora da conta: depois do tempo, tenta de novo normal.",action:()=>{speak("Proteção da conta ligada. Aparelho novo pede confirmação falada e avisa os outros aparelhos. Cinco senhas erradas seguidas travam a entrada neste aparelho por cinco minutos, e depois libera sozinho.");setTimeout(settingsMenu,1200)}},
     {label:"Atualização que volta sozinha ligada",detail:"A versão anterior boa fica guardada neste aparelho. Se uma versão nova quebrar ao abrir, o jogo volta sozinho para a anterior boa e avisa falado, sem apagar conta, perfil, amigos nem partida salva.",action:()=>{speak("Atualização que volta sozinha ligada. A versão anterior boa fica guardada aqui. Se a nova quebrar ao abrir, volto sozinho para a anterior e aviso, sem apagar nada seu.");setTimeout(settingsMenu,1200)}},
     {label:"Tutorial: como jogar",detail:"Ouvir de novo como deslizar, arremessar, defender, pausar e jogar online.",action:()=>tutorialMenu(0,settingsMenu)},
@@ -3511,6 +3512,82 @@ function authForm(create){
         (!create&&noteLoginFailure(user)?"Senha errada muitas vezes seguidas. Proteção da conta: espera cinco minutos neste aparelho e tenta de novo. Sua conta não foi travada.":"Nome de usuário ou senha não conferem. Tente de novo devagar."));
     }catch(err){speak("Não consegui falar com o servidor do online. Confira a internet e tente de novo.")}
   };
+}
+
+/* Opções da conta (pedido de Kauã 30/12/2026): nas Configurações,
+   mudar nome de usuário e mudar senha. Conta é nome+senha, sem e-mail
+   de verdade: por dentro o nome vira nome@jogogoalball.app no Firebase.
+   Trocar nome = trocar esse endereço; trocar senha = accounts:update.
+   Pede a senha atual e entra de novo antes, porque o Firebase exige
+   entrada recente para mexer em nome e senha. */
+function savedAccountUser(){const saved=store.get("online",null);return fb.user||(saved&&saved.user)||""}
+function accountOptionsMenu(){
+  const user=savedAccountUser();
+  if(!user){showMenu("Opções da conta",[
+    {label:"Entrar na conta do online",detail:"Primeiro entre na sua conta. Depois volte aqui para mudar nome ou senha.",action:()=>enterOnline()},
+    {label:"Voltar às configurações",action:settingsMenu},
+  ],"Opções da conta. Você ainda não entrou na conta do online neste aparelho. Entrar na conta do online. Deslize para passar e toque duas vezes para escolher.",settingsMenu);return}
+  showMenu("Opções da conta",[
+    {label:"Minha conta: "+user,detail:"Este é seu nome de usuário atual.",action:()=>{speak("Sua conta é "+user+".");setTimeout(accountOptionsMenu,900)}},
+    {label:"Mudar nome de usuário",detail:"Escolha um nome novo. Amigos, perfil e estatísticas continuam na mesma conta.",action:changeUsernameForm},
+    {label:"Mudar senha",detail:"Escreva a senha atual e a senha nova.",action:changePasswordForm},
+    {label:"Voltar às configurações",action:settingsMenu},
+  ],"Opções da conta, "+user+". Mudar nome de usuário. Deslize para passar e toque duas vezes para escolher.",settingsMenu);
+}
+async function reauthAccount(pass){
+  const user=savedAccountUser();if(!user)return null;
+  const r=await http("POST","https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+FB_KEY,{email:user+"@jogogoalball.app",password:pass,returnSecureToken:true},false);
+  if(r.code===200&&r.data.idToken){fb={uid:r.data.localId,token:r.data.idToken,refresh:r.data.refreshToken||fb.refresh||"",user};saveAccount();return r.data}
+  return null;
+}
+async function updateAccountAuth(fields){
+  const r=await http("POST","https://identitytoolkit.googleapis.com/v1/accounts:update?key="+FB_KEY,Object.assign({idToken:fb.token,returnSecureToken:true},fields),false);
+  if(r.code===200&&r.data.idToken){fb.token=r.data.idToken;if(r.data.refreshToken)fb.refresh=r.data.refreshToken;saveAccount();return r}
+  return r;
+}
+function accountForm(title,fields,button,spoken,onSubmit){
+  menu=null;optsEl.innerHTML="";
+  const f=document.createElement("form");
+  f.innerHTML=fields.map(x=>'<label for="'+x.id+'">'+x.label+'</label><input id="'+x.id+'" type="'+(x.type||"text")+'" autocomplete="'+(x.auto||"off")+'" autocapitalize="none">').join("")+
+   '<button class="opt" type="submit">'+button+'</button><button class="opt" type="button" id="back">Voltar</button>';
+  optsEl.appendChild(f);speak(spoken);
+  f.querySelector("#back").onclick=accountOptionsMenu;
+  f.onsubmit=async e=>{e.preventDefault();const vals={};fields.forEach(x=>vals[x.id]=f.querySelector("#"+x.id).value);await onSubmit(vals)};
+}
+function changePasswordForm(){
+  accountForm("Mudar senha",[
+    {id:"cur",label:"Senha atual",type:"password",auto:"current-password"},
+    {id:"next",label:"Senha nova",type:"password",auto:"new-password"},
+  ],"Mudar senha","Mudar senha. Escreva a senha atual e a senha nova, com pelo menos seis letras ou números.",async v=>{
+    if(v.next.length<6){speak("Senha nova muito curta. Use pelo menos seis letras ou números.");return}
+    speak("Mudando sua senha. Aguarde um pouco.");
+    try{
+      if(!await reauthAccount(v.cur)){speak("Senha atual não confere. Tente de novo devagar.");return}
+      const r=await updateAccountAuth({password:v.next});
+      if(r.code===200){speak("Senha mudada! Use a senha nova na próxima entrada.");setTimeout(accountOptionsMenu,1200);return}
+      const msg=(r.data&&r.data.error&&r.data.error.message)||"";
+      speak(msg.includes("WEAK_PASSWORD")?"Senha nova fraca. Use pelo menos seis letras ou números.":"Não consegui mudar a senha agora. Confira a internet e tente de novo.");
+    }catch(err){speak("Não consegui falar com o servidor do online. Confira a internet e tente de novo.")}
+  });
+}
+function changeUsernameForm(){
+  accountForm("Mudar nome de usuário",[
+    {id:"user",label:"Nome de usuário novo",auto:"username"},
+    {id:"cur",label:"Senha atual",type:"password",auto:"current-password"},
+  ],"Mudar nome","Mudar nome de usuário. Escreva o nome novo, sem espaço, e sua senha atual. Amigos e estatísticas continuam.",async v=>{
+    const user=v.user.trim().replace(/\s+/g,"").toLowerCase();
+    if(user.length<3||!cleanName(user)){speak("Nome muito curto ou não pode ser usado. Use pelo menos três letras ou números, sem espaço.");return}
+    if(user===savedAccountUser()){speak("Esse já é seu nome de usuário.");return}
+    speak("Mudando seu nome para "+user+". Aguarde um pouco.");
+    try{
+      if(!await reauthAccount(v.cur)){speak("Senha atual não confere. Tente de novo devagar.");return}
+      const r=await updateAccountAuth({email:user+"@jogogoalball.app"});
+      if(r.code===200){fb.user=user;saveAccount();publishProfile();publishPresence();
+        speak("Nome mudado! Agora sua conta é "+user+". Entre com esse nome e a mesma senha.");setTimeout(accountOptionsMenu,1400);return}
+      const msg=(r.data&&r.data.error&&r.data.error.message)||"";
+      speak(msg.includes("EMAIL_EXISTS")?"Esse nome de usuário já existe. Escolha outro nome.":"Não consegui mudar o nome agora. Confira a internet e tente de novo.");
+    }catch(err){speak("Não consegui falar com o servidor do online. Confira a internet e tente de novo.")}
+  });
 }
 function seatAt(t,seat){
   if(!t)return null;
