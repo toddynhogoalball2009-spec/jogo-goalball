@@ -1446,8 +1446,39 @@ setInterval(()=>{
     else if(onlineMatch&&onlineMatch.phase==="wait"&&typeof pollTable==="function"){pollInFlight=false;pollTable()}
   }catch(e){}
 },1000);
+/* Computador com teclado (escolha de Kauã 30/12/2026): mesmo site,
+   mesma conta e mesma mesa. Menus: setas e Enter. Partida: A S D ou
+   setas defendem/arremessam quicada; Z X C arremessa lisa; Shift junto
+   forca forte, Alt junto fraca; P ou Esc pausa; V voz ao vivo. */
+function keyboardZone(e){
+  const k=(e.key||"").toLowerCase();
+  if(k==="a"||k==="z"||e.key==="ArrowLeft")return 0;
+  if(k==="s"||k==="x"||e.key==="ArrowDown")return 1;
+  if(k==="d"||k==="c"||e.key==="ArrowRight")return 2;
+  return -1;
+}
 document.addEventListener("keydown",e=>{
-  if(e.target.tagName==="INPUT")return;
+  if(e.target&&(e.target.tagName==="INPUT"||e.target.tagName==="TEXTAREA"))return;
+  const inMatch=!!(match||onlineMatch);
+  if(inMatch&&(e.key==="p"||e.key==="P"||e.key==="Escape")){e.preventDefault();pauseMenu();return}
+  if(inMatch&&(e.key==="v"||e.key==="V")){e.preventDefault();toggleVoiceChat();return}
+  const zone=keyboardZone(e);
+  if(zone>=0&&inMatch&&!readerGate){
+    e.preventDefault();
+    const k=(e.key||"").toLowerCase();
+    const type=(k==="z"||k==="x"||k==="c")?0:1; // Z X C lisa, resto quicada
+    const force=e.shiftKey?2:(e.altKey?0:1);
+    if(match&&match.phase==="attack"&&!match.paused){matchAttack(zone,force,type);return}
+    if(match&&match.phase==="defend"&&!match.paused){matchDefend(zone);return}
+    if(onlineMatch&&(onlineMatch.phase==="attack"||onlineMatch.phase==="defend")){
+      const x=zone===0?innerWidth/6:zone===2?innerWidth*5/6:innerWidth/2;
+      // onlineTouch le zona pelo x e forca/tipo pelo gesto; gesto sintetico:
+      const dy=force===2?-60:force===0?60:0;
+      onlineTouch(x,0,dy,0,Math.abs(dy));
+      return;
+    }
+    if(match&&match.phase==="referee"){buzz(40);statusEl.textContent="Espera o play do árbitro para arremessar.";return}
+  }
   if(e.key==="ArrowDown"||e.key==="ArrowRight")moveSel(1);
   else if(e.key==="ArrowUp"||e.key==="ArrowLeft")moveSel(-1);
   else if(e.key==="Enter")confirmSel();
@@ -1501,7 +1532,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.30-4";
+const SITE_VERSION="2026.12.30-5";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -2837,29 +2868,64 @@ function aboutMenu(){
    TalkBack/VoiceOver, então cada passo é uma tela de menu com o texto
    curto no aviso e nas opções. Pular é fácil e quem já joga nunca fica
    preso nele: só aparece sozinho se não houver nada salvo no aparelho. */
-const tutorialSteps=[
- "Bem-vindo ao World Goalball Championship 2027, versão dois mil e vinte e sete. Este tutorial é rapidinho e dá para pular quando quiser. Nos menus, deslize para passar pelas opções ouvindo cada uma, e toque duas vezes para escolher.",
- "Nos menus, quem fala é o leitor de tela do seu celular, o TalkBack ou o VoiceOver, do jeito normal. Só na hora da partida o jogo avisa para suspender o leitor de tela. Aí o narrador do jogo assume e fala tudo: placar, quem arremessa e para onde a bola vai. Quando a partida acaba, o jogo avisa para reativar o leitor de tela e voltar aos menus.",
- "Para arremessar, espere o árbitro falar Quiet please, apitar e falar Play. A torcida cala antes do arremesso. Deslize o dedo para a esquerda ou para a direita para bola lisa, que rola no chão. Toque no lado para bola quicada, que bate quicando. O barulho das duas é bem diferente. Deslize em curva para a bola mudar de lado no caminho. Depois do Play, você tem dez segundos para arremessar: aos sete, dois toques curtinhos avisam; aos dez, é falta por demora. Bola forte demais pode sair alta demais, high ball, ou longa demais, long ball, e também é falta. Antes da partida, a ficha falada do adversário conta titulares e técnico, e um toque pula. Se você arremessar sempre no mesmo canto, o adversário aprende nesta partida e fecha esse canto: varia o lado. No lance decisivo, o coração acelera no ouvido.",
- "Para defender, ouça de que lado a bola vem, com fone fica melhor: esquerda, centro ou direita. Toque naquele lado da tela para defender. A defesa é do mesmo jeito para bola lisa e para bola quicada. Você tem alguns segundos, sem pressa.",
- "Durante a partida, toque com dois dedos para pausar. Na pausa dá para continuar, ouvir o placar, ouvir a dica do técnico de IA, salvar a partida online para continuar depois e voltar aos menus. Toque com três dedos para entrar ou sair da voz ao vivo no online.",
- "No Jogar online, você cria sua conta com nome de usuário e senha. Dá para criar uma mesa aberta ou privada, entrar numa mesa que já existe, convidar amigos e adicionar bot na sua mesa. Em Meus amigos, o jogo avisa quando um amigo entra no online e fala as mensagens privadas que chegarem.",
- "No Jogar offline não precisa de internet: partida nas competições, campeonato de pontos, modo carreira e modo técnico. Empatou, tem prorrogação de gol de ouro de seis minutos e, se não sair gol, decisão por penalidades. Pronto: bom jogo! Este tutorial fica guardado nas Configurações, em Tutorial: como jogar."
-];
+function detectDeviceKind(){
+  const ua=navigator.userAgent||"";
+  if(/iPhone|iPad|iPod/i.test(ua))return "iphone";
+  if(/Android/i.test(ua))return "android";
+  return "computador";
+}
+const deviceNames={computador:"computador",android:"Android",iphone:"iPhone"};
+function tutorialStepsFor(kind){
+  const menuStep=kind==="computador"
+    ?"Nos menus do computador, use as setas para cima e para baixo para ouvir cada opção, e Enter para escolher. O narrador do jogo fala tudo."
+    :kind==="android"
+    ?"Nos menus, quem fala é o TalkBack do seu Android, do jeito normal: deslize para passar pelas opções ouvindo cada uma, e toque duas vezes para escolher. Só na hora da partida o jogo avisa para suspender o TalkBack. Aí o narrador do jogo assume e fala tudo."
+    :"Nos menus, quem fala é o VoiceOver do seu iPhone, do jeito normal: deslize para passar pelas opções ouvindo cada uma, e toque duas vezes para escolher. Só na hora da partida o jogo avisa para suspender o VoiceOver. Aí o narrador do jogo assume e fala tudo.";
+  const attackStep=kind==="computador"
+    ?"Para arremessar no teclado, espere o árbitro falar Quiet please, apitar e falar Play. A torcida cala antes do arremesso. Tecla A arremessa na esquerda, S no centro e D na direita, bola quicada. Teclas Z, X e C arremessam bola lisa, que rola no chão. Shift junto é força forte, Alt junto é força fraca. Depois do Play, você tem dez segundos para arremessar."
+    :"Para arremessar, espere o árbitro falar Quiet please, apitar e falar Play. A torcida cala antes do arremesso. Deslize o dedo para a esquerda ou para a direita para bola lisa, que rola no chão. Toque no lado para bola quicada, que bate quicando. Depois do Play, você tem dez segundos para arremessar: aos sete, dois toques curtinhos avisam; aos dez, é falta por demora.";
+  const defendStep=kind==="computador"
+    ?"Para defender no teclado, ouça de que lado a bola vem, com fone fica melhor: esquerda, centro ou direita. Aperte A para esquerda, S para centro e D para direita. As setas para esquerda, para baixo e para direita também defendem. A defesa é do mesmo jeito para bola lisa e para bola quicada."
+    :"Para defender, ouça de que lado a bola vem, com fone fica melhor: esquerda, centro ou direita. Toque naquele lado da tela para defender. A defesa é do mesmo jeito para bola lisa e para bola quicada. Você tem alguns segundos, sem pressa.";
+  const pauseStep=kind==="computador"
+    ?"Durante a partida, aperte P ou Esc para pausar. Na pausa dá para continuar, ouvir o placar, ouvir a dica do técnico de IA e voltar aos menus. Aperte V para entrar ou sair da voz ao vivo no online."
+    :"Durante a partida, toque com dois dedos para pausar. Na pausa dá para continuar, ouvir o placar, ouvir a dica do técnico de IA, salvar a partida online para continuar depois e voltar aos menus. Toque com três dedos para entrar ou sair da voz ao vivo no online.";
+  return [
+   "Bem-vindo ao World Goalball Championship 2027, versão dois mil e vinte e sete. Este é o tutorial do "+deviceNames[kind]+". Ele é rapidinho e dá para pular quando quiser. No fim do tutorial dá para ouvir o tutorial de outro aparelho: computador, Android ou iPhone.",
+   menuStep,
+   attackStep,
+   defendStep,
+   pauseStep,
+   "No Jogar online, você cria sua conta com nome de usuário e senha, a mesma conta no celular e no computador. Dá para criar uma mesa aberta ou privada, entrar numa mesa que já existe, convidar amigos e adicionar bot na sua mesa.",
+   "No Jogar offline não precisa de internet: partida nas competições, campeonato de pontos, modo carreira e modo técnico. Empatou, tem prorrogação de gol de ouro de seis minutos e, se não sair gol, decisão por penalidades. Pronto: bom jogo! Este tutorial fica guardado nas Configurações, em Tutorial: como jogar."
+  ];
+}
+const tutorialSteps=tutorialStepsFor(detectDeviceKind());
 function tutorialDoneMark(){store.set("tutorialDone",true)}
-function tutorialMenu(step=0,back){
-  step=Math.max(0,Math.min(tutorialSteps.length-1,step));
-  const last=step===tutorialSteps.length-1;
+function tutorialMenu(step=0,back,kind){
+  kind=kind||detectDeviceKind();
+  const steps=tutorialStepsFor(kind);
+  step=Math.max(0,Math.min(steps.length-1,step));
+  const last=step===steps.length-1;
   const opts=[];
   opts.push({label:last?"Terminar o tutorial e ir ao menu principal":"Ouvir o próximo passo do tutorial",
-    detail:"Passo "+(step+1)+" de "+tutorialSteps.length+".",
-    action:()=>{if(last){tutorialDoneMark();mainMenu()}else tutorialMenu(step+1,back)}});
-  opts.push({label:"Ouvir este passo de novo",action:()=>tutorialMenu(step,back)});
-  if(step>0)opts.push({label:"Voltar ao passo anterior",action:()=>tutorialMenu(step-1,back)});
+    detail:"Passo "+(step+1)+" de "+steps.length+", tutorial do "+deviceNames[kind]+".",
+    action:()=>{if(last){tutorialDoneMark();mainMenu()}else tutorialMenu(step+1,back,kind)}});
+  opts.push({label:"Ouvir este passo de novo",action:()=>tutorialMenu(step,back,kind)});
+  if(step>0)opts.push({label:"Voltar ao passo anterior",action:()=>tutorialMenu(step-1,back,kind)});
+  opts.push({label:"Ouvir tutorial de outro aparelho",detail:"Computador, Android ou iPhone.",action:()=>tutorialDeviceMenu(back)});
   if(!last)opts.push({label:"Pular o tutorial e ir ao menu principal",detail:"Ele fica guardado nas Configurações.",action:()=>{tutorialDoneMark();mainMenu()}});
-  showMenu("Tutorial: como jogar, passo "+(step+1)+" de "+tutorialSteps.length,opts,
-    "Tutorial, passo "+(step+1)+" de "+tutorialSteps.length+". "+tutorialSteps[step]+" Deslize para passar pelas opções e toque duas vezes para escolher.",
+  const how=kind==="computador"?"Use as setas para passar pelas opções e Enter para escolher.":"Deslize para passar pelas opções e toque duas vezes para escolher.";
+  showMenu("Tutorial: como jogar, passo "+(step+1)+" de "+steps.length,opts,
+    "Tutorial do "+deviceNames[kind]+", passo "+(step+1)+" de "+steps.length+". "+steps[step]+" "+how,
     back||mainMenu);
+}
+function tutorialDeviceMenu(back){
+  showMenu("Tutorial de qual aparelho?",[
+    {label:"Tutorial do computador",detail:"Teclado: setas e Enter nos menus, A S D e Z X C na partida.",action:()=>tutorialMenu(0,back,"computador")},
+    {label:"Tutorial do Android",detail:"TalkBack nos menus e toque na partida.",action:()=>tutorialMenu(0,back,"android")},
+    {label:"Tutorial do iPhone",detail:"VoiceOver nos menus e toque na partida.",action:()=>tutorialMenu(0,back,"iphone")},
+  ],"Escolha o aparelho do tutorial: computador, Android ou iPhone. O jogo já reconheceu o seu aparelho, mas dá para ouvir o tutorial de outro.",back||mainMenu);
 }
 function bootGame(){
   if(store.get("tutorialDone",false)){mainMenu();return}
