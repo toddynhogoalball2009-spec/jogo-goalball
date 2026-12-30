@@ -1501,7 +1501,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.30-3";
+const SITE_VERSION="2026.12.30-4";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -2237,6 +2237,22 @@ applyLowVision();
    menos opcoes por vez, palavras faceis e confirmacao antes de sair
    da partida. Desligada por padrao. */
 let simpleLanguageEnabled=store.get("simpleLanguageEnabled",false);
+/* Leitura tatica depois do lance (primeira lista 30/12/2026, opcao 8,
+   escolha de Kauã): depois que o lance acaba, conta a chance daquele
+   arremesso virar gol e o que funcionou, so com dado real do lance
+   (canto, forca, tipo de bola, onde a defesa foi e forca dos times).
+   Nunca fala por cima da bola: em defesa que abre contra-ataque, a
+   leitura espera e sai junto do proximo resultado falado. */
+let tacticalEnabled=store.get("tacticalEnabled",true);
+function tacticalText(mine,zone,force,type,goal,defZone){
+  let chance=38+(force===2?18:force===0?-10:6)+(zone===1?-6:8);
+  chance+=Math.round(((mine?match.my.strength-match.opp.strength:match.opp.strength-match.my.strength)||0)/4);
+  if(defZone===zone)chance-=22; else if(defZone<0)chance+=24; else chance+=16;
+  chance=Math.max(5,Math.min(95,chance));
+  const tipo=type===0?"bola deslizada":"bola quicada";
+  const defesa=defZone===zone?"a defesa leu o canto e chegou junto":defZone<0?"a defesa nao chegou a tempo":"a defesa foi para outro lado";
+  return "Leitura tatica: chance de gol de "+chance+" por cento. "+(zone===1?"Centro":"Canto da "+sides[zone])+", "+forces[force]+", "+tipo+"; "+defesa+". "+(goal?"Funcionou: o arremesso passou.":"Nao virou gol desta vez.");
+}
 function confirmLeaveMatch(doLeave){
   showMenu("Sair da partida?",[
     {label:"Não, continuar jogando",detail:"Volta para a partida. Nada se perde.",action:()=>pauseMenu()},
@@ -2466,6 +2482,7 @@ function settingsMenu(){
     {label:"Legenda ao vivo da voz "+(captionsEnabled?"ligada":"desligada"),detail:"Na voz ao vivo, a fala vira legenda escrita na tela, transcrita no próprio aparelho em português. Onde o aparelho não tiver reconhecimento de voz, o jogo avisa e a conversa continua sem legenda. Nada é gravado nem mandado em áudio para servidor nosso.",action:()=>{captionsEnabled=!captionsEnabled;store.set("captionsEnabled",captionsEnabled);if(captionsEnabled)startCaptions();else stopCaptions();speak("Legenda ao vivo da voz "+(captionsEnabled?"ligada. Na voz ao vivo, a fala vira legenda na tela.":"desligada."));setTimeout(settingsMenu,900)}},
     {label:"Coração no ouvido no lance decisivo: "+(heartEnabled?"ativado":"desativado"),detail:"No pênalti, no gol de ouro e no fim de jogo apertado, uma batida discreta acelera enquanto você mira. Cala quando a bola sai. Desativado, sem batida.",action:()=>{heartEnabled=!heartEnabled;store.set("heartEnabled",heartEnabled);if(!heartEnabled)stopHeart();speak("Coração no ouvido "+(heartEnabled?"ativado":"desativado")+".");if(heartEnabled){heartBeatOnce(.22);setTimeout(()=>heartBeatOnce(.26),620)}setTimeout(settingsMenu,900)}},
     {label:"Hinos dos países no Mundial: "+(anthemEnabled?"ativado":"desativado"),detail:"Ativado, antes do jogo no Mundial de base, no Mundial principal e na Paralimpíada, o narrador anuncia e toca um trecho do hino dos dois países, um de cada vez. Toque na tela pula. Desativado, a partida começa sem hinos.",action:()=>{anthemEnabled=!anthemEnabled;store.set("anthemEnabled",anthemEnabled);speak("Hinos dos países no Mundial "+(anthemEnabled?"ativado. Antes do jogo no Mundial, toca o hino dos dois países.":"desativado. A partida começa sem hinos."));setTimeout(settingsMenu,900)}},
+    {label:"Leitura tática depois do lance "+(tacticalEnabled?"ligada":"desligada"),detail:"Depois que o lance acaba, o narrador conta a chance daquele arremesso virar gol e o que funcionou: canto, força e tipo de bola, só com dado real do lance. Nunca fala por cima da bola; se abrir contra-ataque, espera o próximo resultado falado.",action:()=>{tacticalEnabled=!tacticalEnabled;store.set("tacticalEnabled",tacticalEnabled);speak("Leitura tática depois do lance "+(tacticalEnabled?"ligada. Depois de cada lance eu conto a chance de gol, o canto, a força e o tipo de bola.":"desligada."));setTimeout(settingsMenu,900)}},
     {label:"Linguagem simples "+(simpleLanguageEnabled?"ligada":"desligada"),detail:"Menu com poucas opções, palavras fáceis e pergunta antes de sair da partida. Para quem está começando.",action:()=>{simpleLanguageEnabled=!simpleLanguageEnabled;store.set("simpleLanguageEnabled",simpleLanguageEnabled);speak("Linguagem simples "+(simpleLanguageEnabled?"ligada. O menu vai mostrar poucas opções e palavras fáceis.":"desligada. O menu voltou ao normal."));setTimeout(settingsMenu,900)}},
     {label:"Tela para baixa visão "+(lowVisionEnabled?"ligada":"desligada"),detail:"Contraste forte e letra enorme para quem enxerga um pouco. Só muda a tela: não muda o som nem o toque de quem joga pelo ouvido.",action:()=>{lowVisionEnabled=!lowVisionEnabled;store.set("lowVisionEnabled",lowVisionEnabled);applyLowVision();speak("Tela para baixa visão "+(lowVisionEnabled?"ligada. Contraste forte, letra "+lowVisionSizeNames[lowVisionSize]+", "+lowVisionColorNames[lowVisionColors]+".":"desligada. A tela voltou ao normal."));setTimeout(settingsMenu,900)}},
     {label:"Tamanho da letra da baixa visão: "+lowVisionSizeNames[lowVisionSize]+". Toque para mudar",detail:"Cada toque passa para o próximo tamanho: grande, enorme e gigante. Vale com a tela para baixa visão ligada.",action:()=>{lowVisionSize=lowVisionSize>=3?1:lowVisionSize+1;store.set("lowVisionSize",lowVisionSize);if(!lowVisionEnabled){lowVisionEnabled=true;store.set("lowVisionEnabled",true)}applyLowVision();speak("Letra "+lowVisionSizeNames[lowVisionSize]+", tela para baixa visão ligada.");setTimeout(settingsMenu,900)}},
@@ -3238,6 +3255,7 @@ function nextTurn(myAttack){
 }
 function matchAttack(zone,force,type=1,curveFrom=-1){
   if(!match||match.phase!=="attack")return;
+  match.lastThrowType=type;
   clearThrowClock();
   match.phase="wait";
   ballSound(zone,force,type,curveFrom);
@@ -3327,6 +3345,11 @@ function resolveShot(mine,zone,force,defZone){
     if(mine)match.pen.myTaken++;else match.pen.oppTaken++;
     text+=" "+penScoreText();
   }
+  if(tacticalEnabled){
+    const tac=tacticalText(mine,zone,force,mine?(match.lastThrowType??1):(match.oppType??1),goal,defZone);
+    if(defense&&!wasCounter&&match.tiebreak!=="penalties")match.pendingTactical=tac;
+    else text=(match.pendingTactical?match.pendingTactical+" ":"")+text+" "+tac,match.pendingTactical="";
+  }
   recordPlay(mine,zone,force,goal,defense,text,wasCounter);
   try{const ac=match.aiCoach||(match.aiCoach={myThrows:[0,0,0],myGoals:[0,0,0],oppThrows:[0,0,0],conceded:[0,0,0],myDefs:[0,0,0],streak:0});
     if(mine){ac.myThrows[zone]++;if(goal){ac.myGoals[zone]++;ac.streak=ac.streak>0?ac.streak+1:1}}
@@ -3354,7 +3377,7 @@ function resolveShot(mine,zone,force,defZone){
       try{playReal(realSounds.timeOut,.95*refereeVolumeFactor(),3000,1,"arbitro")}catch(e){}
       setTimeout(()=>speak("Tempo pedido pelo "+team.name+", do técnico "+team.coach+". A equipe se organiza na quadra e o jogo já continua.",false),1500);
       setTimeout(()=>{if(match&&!match.paused)nextTurn(nextMine)},5200);return}
-    nextTurn(nextMine)};setTimeout(goNext,goal?3900:defense?700:2900);
+    nextTurn(nextMine)};setTimeout(goNext,(goal?3900:defense?700:2900)+(tacticalEnabled&&!(defense&&!wasCounter)?1800:0));
 }
 function botPhrase(botScored){
   const c=match.bot.category;
