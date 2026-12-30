@@ -1501,7 +1501,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.30-2";
+const SITE_VERSION="2026.12.30-3";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -2150,6 +2150,67 @@ async function setTiltDefend(on){
   setTimeout(settingsMenu,900);
 }
 if(tiltDefendEnabled)ensureTiltListener();
+
+/* Defender com gesto opcional (primeira lista 30/12/2026, opcao 7,
+   escolha de Kauã): DESLIGADO por padrao. Alem do toque, um gesto
+   curto e claro com o celular para a esquerda defende na esquerda e
+   para a direita defende na direita; centro segue no toque. Usa o
+   sensor de movimento que o aparelho oferece aqui no jogo. Nao
+   promete pulseira, relogio nem fone: se o aparelho nao tiver sensor
+   ou nao liberar, segue no toque. So na hora de defender. */
+let gestureDefendEnabled=store.get("gestureDefendEnabled",false);
+let gestureLastAt=0,gestureListenerOn=false;
+const GESTURE_THRESHOLD=14;
+function gestureDefendClassify(ax){
+  if(ax===null||ax===undefined||isNaN(ax))return -1;
+  if(ax<=-GESTURE_THRESHOLD)return 0;
+  if(ax>=GESTURE_THRESHOLD)return 2;
+  return -1;
+}
+function gestureDefendReady(){
+  if(!gestureDefendEnabled||readerGate)return false;
+  if(match)return match.phase==="defend"&&!match.paused&&!match.coachMode;
+  if(onlineMatch)return onlineMatch.phase==="defend"&&!onlineMatch.spectator&&!onlineMatch.waiting;
+  return false;
+}
+function onDeviceMotionDefend(e){
+  if(!gestureDefendReady())return;
+  if(Date.now()-gestureLastAt<1500)return;
+  const a=e.acceleration;
+  const zone=gestureDefendClassify(a?a.x:null);
+  if(zone<0)return;
+  gestureLastAt=Date.now(); buzz(50);
+  if(match){matchDefend(zone);return}
+  onlineTouch((zone+.5)*innerWidth/3,0,0,0,0);
+}
+function ensureGestureListener(){
+  if(gestureListenerOn)return;
+  gestureListenerOn=true;
+  window.addEventListener("devicemotion",onDeviceMotionDefend,{passive:true});
+}
+async function setGestureDefend(on){
+  if(!on){gestureDefendEnabled=false;store.set("gestureDefendEnabled",false);speak("Defender com gesto desativado. Defesa no toque, do jeito normal.");setTimeout(settingsMenu,900);return}
+  if(typeof DeviceMotionEvent==="undefined"){
+    speak("Este aparelho não oferece sensor de movimento aqui. Sem problema: defesa no toque, do jeito normal.");
+    setTimeout(settingsMenu,900);return;
+  }
+  try{
+    if(typeof DeviceMotionEvent.requestPermission==="function"){
+      const r=await DeviceMotionEvent.requestPermission();
+      if(r!=="granted"){
+        speak("O sensor de movimento não foi liberado. Sem problema: defesa no toque, do jeito normal.");
+        setTimeout(settingsMenu,900);return;
+      }
+    }
+  }catch(e){
+    speak("Não consegui ligar o sensor de movimento. Sem problema: defesa no toque, do jeito normal.");
+    setTimeout(settingsMenu,900);return;
+  }
+  gestureDefendEnabled=true;store.set("gestureDefendEnabled",true);ensureGestureListener();
+  speak("Defender com gesto ativado. Segura firme o celular. Na hora de defender, faz um gesto curto e claro com o celular para a esquerda para defender na esquerda, e para a direita para defender na direita. No centro, toca na tela. O toque continua valendo. Não é pulseira, relógio nem fone: é o sensor deste aparelho, se ele tiver.");
+  setTimeout(settingsMenu,900);
+}
+if(gestureDefendEnabled)ensureGestureListener();
 function volumeOption(label,get,set,preview){
   return {label:label+": "+get()+" por cento. Toque para mudar",detail:"Cada toque diminui vinte e cinco por cento e toca uma prévia. Depois de zero, volta para cem por cento.",action:()=>{set(nextVolumePercent(get()));savePrefs();speak(label+": "+get()+" por cento.");setTimeout(preview,1100);setTimeout(settingsMenu,700)}};
 }
@@ -2399,6 +2460,7 @@ function settingsMenu(){
     {label:"Falar com o jogo nos menus: "+(voiceMenuEnabled?"ativado":"desativado"),detail:"Vem desativado. Desativado, os menus seguem no deslizar normal. Ativado por você aqui, aparece Falar com o jogo no menu, na mesa esperando e na pausa: dá para falar tudo numa frase, tipo criar mesa, botar bots e convidar. O microfone só é pedido quando você usar, e nada é gravado nem mandado para servidor nosso.",action:()=>{voiceMenuEnabled=!voiceMenuEnabled;store.set("voiceMenuEnabled",voiceMenuEnabled);speak("Falar com o jogo nos menus "+(voiceMenuEnabled?"ativado. No menu principal, escolha Falar com o jogo e fale o que quer.":"desativado. Os menus seguem no deslizar normal."));setTimeout(settingsMenu,900)}},
     {label:"Arremessar com o movimento do celular: "+(motionThrowEnabled?"ativado":"desativado"),detail:"Vem desativado. Ativado por você aqui, na hora de arremessar você balança o celular para o lado que quer: gesto fraco, bola fraca; gesto forte, bola forte. O toque continua valendo. Se o aparelho não tiver sensor ou não liberar, segue no toque.",action:()=>setMotionThrow(!motionThrowEnabled)},
     {label:"Defender inclinando o celular: "+(tiltDefendEnabled?"ativado":"desativado"),detail:"Vem desativado. Ativado por você aqui, na hora de defender você inclina bem o celular para a esquerda ou para a direita e defende daquele lado, sem tocar na tela. No centro, toca na tela. Segura firme para não derrubar. O toque continua valendo. Se o aparelho não tiver sensor ou não liberar, segue no toque.",action:()=>setTiltDefend(!tiltDefendEnabled)},
+    {label:"Defender com gesto: "+(gestureDefendEnabled?"ativado":"desativado"),detail:"Vem desativado. Ativado por você aqui, na hora de defender um gesto curto e claro com o celular para a esquerda ou para a direita defende daquele lado, além do toque. No centro, toca na tela. Segura firme. Não promete pulseira, relógio nem fone: usa o sensor de movimento deste aparelho, se ele tiver e liberar. Sem sensor, segue no toque.",action:()=>setGestureDefend(!gestureDefendEnabled)},
     {label:"Descrição falada da foto, uniforme e bandeira "+(photoDescEnabled?"ligada":"desligada"),detail:"Antes da partida, na foto oficial, o narrador descreve a posição de cada titular, as cores do uniforme, a bandeira e o nome escrito de cada time, para quem não vê a tela. Toque na tela pula.",action:()=>{photoDescEnabled=!photoDescEnabled;store.set("photoDescEnabled",photoDescEnabled);speak("Descrição falada da foto, uniforme e bandeira "+(photoDescEnabled?"ligada. Na foto oficial, você ouve posição, cores, bandeira e nome escrito.":"desligada. A foto oficial volta à descrição curtinha."));setTimeout(settingsMenu,900)}},
     {label:"Limpar a voz dos amigos no chat "+(cleanVoiceEnabled?"ligada":"desligada"),detail:"No chat de voz ao vivo, o aparelho tira barulho de rua, televisão e vento da voz de quem fala, com a supressão de ruído e eco que o aparelho oferece. Não mexe no som da bola e nada é gravado.",action:()=>{cleanVoiceEnabled=!cleanVoiceEnabled;store.set("cleanVoiceEnabled",cleanVoiceEnabled);if(liveVoice)liveVoice.setCleanVoice(cleanVoiceEnabled);speak("Limpar a voz dos amigos "+(cleanVoiceEnabled?"ligada. Na voz ao vivo, o aparelho tira o barulho de fundo da voz de quem fala.":"desligada. A voz ao vivo vai do jeito que o microfone captar."));setTimeout(settingsMenu,900)}},
     {label:"Legenda ao vivo da voz "+(captionsEnabled?"ligada":"desligada"),detail:"Na voz ao vivo, a fala vira legenda escrita na tela, transcrita no próprio aparelho em português. Onde o aparelho não tiver reconhecimento de voz, o jogo avisa e a conversa continua sem legenda. Nada é gravado nem mandado em áudio para servidor nosso.",action:()=>{captionsEnabled=!captionsEnabled;store.set("captionsEnabled",captionsEnabled);if(captionsEnabled)startCaptions();else stopCaptions();speak("Legenda ao vivo da voz "+(captionsEnabled?"ligada. Na voz ao vivo, a fala vira legenda na tela.":"desligada."));setTimeout(settingsMenu,900)}},
