@@ -457,17 +457,30 @@ if("speechSynthesis" in window){pickVoice();speechSynthesis.onvoiceschanged=pick
 function stopLiveEventExplanation(updateStatus=false){
   if(!liveEventExplaining)return false;
   liveEventExplaining=false;liveEventExplainToken++;
-  speechGen++;speechQueue=[];
+  speechGen++;speechQueue=[];interruptCurrentSpeech();
   if(updateStatus)statusEl.textContent="Explicação parada. Aperte Como funciona o evento ao vivo para ouvir de novo.";
   return true;
 }
-let speechQueue=[],speechSpeaking=false,speechStartedAt=0,speechWatchdog=null,currentSpeechItem=null,speechGen=0,pendingSpeech=null;
+let speechQueue=[],speechSpeaking=false,speechStartedAt=0,speechWatchdog=null,currentSpeechItem=null,speechGen=0,pendingSpeech=null,speechCancelledAt=0;
 /* Contra-ataque: narrador calado durante a janela, só a bola.
    IMPORTANTE (causa do narrador mudo): NÃO usar speechSynthesis.cancel()
-   na rotina. No Android/WebView, cancelar trava a voz: as falas
-   seguintes ficam pendentes e nunca saem. Antes, quando funcionava,
-   o jogo falava direto, sem cancelar. Interromper aqui é só limpar a
-   fila do jogo; a frase curta que já está saindo termina sozinha. */
+   no app Android/WebView, onde cancelar trava a voz: as falas seguintes
+   ficam pendentes e nunca saem. Lá, interromper é só limpar a fila do
+   jogo e a frase curta que já está saindo termina sozinha. Fora do app
+   (site no iPhone), cancelar funciona e é necessário: sem isso a frase
+   velha termina por cima do lance novo e o narrador fica um lance
+   atrasado, inclusive falando durante o contra-ataque. */
+function cancelNativeSpeech(){
+  if(APP_MODE||!("speechSynthesis" in window))return;
+  try{speechSynthesis.cancel();speechCancelledAt=Date.now()}catch(e){}
+}
+function interruptCurrentSpeech(){
+  const item=currentSpeechItem;
+  if(APP_MODE){abandonStuckSpeech(true);return} // app Android: comportamento de antes, sem cancelar
+  if(item)item.abandoned=true; // fala cortada não dispara hooks.onend
+  cancelNativeSpeech();
+  if(item&&item.finish)item.finish();
+}
 let narratorSilentCounter=false;
 /* Decisão do Todynho (21/12/2026): narradorzinho SÓ na hora de jogar.
    Nos menus quem fala é o TalkBack/VoiceOver: speak() fora da partida
@@ -477,23 +490,34 @@ let narratorSilentCounter=false;
 let narratorMatchMode=false, readerGate=false;
 function setNarratorMatchMode(on){
   narratorMatchMode=!!on;
-  speechGen++;speechQueue=[];pendingSpeech=null;abandonStuckSpeech(true);
+  speechGen++;speechQueue=[];pendingSpeech=null;interruptCurrentSpeech();
 }
 function endCounterSilence(){narratorSilentCounter=false}
 function silenceNarratorForCounter(){
   narratorSilentCounter=true;
   try{stopCleanAudios(["arbitro","torcida","ambiente","defesa","efeito"])}catch(e){} // contra-ataque: só a bola
   try{stopHeart()}catch(e){}
-  speechGen++;speechQueue=[];pendingSpeech=null;abandonStuckSpeech(true);
+  speechGen++;speechQueue=[];pendingSpeech=null;interruptCurrentSpeech();
 }
 function speechChunks(text){
   // Frases curtas: fala longa some no Android e frase curta também
-  // deixa o contra-ataque quase só com a bola.
+  // deixa o contra-ataque quase só com a bola. Frase longa sem ponto
+  // quebra entre palavras, nunca no meio de uma palavra.
   const parts=String(text).match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[String(text)];
   const out=[];let cur="";
+  const pushLong=t=>{
+    let rest=t;
+    while(rest.length>90){
+      let cut=rest.lastIndexOf(" ",90);
+      if(cut<40)cut=rest.indexOf(" ",90); // palavra gigante: corta no espaço seguinte
+      if(cut<0)break;
+      out.push(rest.slice(0,cut).trim());rest=rest.slice(cut+1).trim();
+    }
+    return rest;
+  };
   for(const p of parts){const t=p.trim();if(!t)continue;
-    if((cur+" "+t).trim().length>95&&cur){out.push(cur.trim());cur=t}else cur=(cur+" "+t).trim();
-    while(cur.length>140){out.push(cur.slice(0,140));cur=cur.slice(140)}}
+    if((cur+" "+t).trim().length>80&&cur){out.push(cur.trim());cur=t}else cur=(cur+" "+t).trim();
+    if(cur.length>90)cur=pushLong(cur)}
   if(cur.trim())out.push(cur.trim());
   return out.length?out:[String(text)];
 }
@@ -501,13 +525,18 @@ function abandonStuckSpeech(force=false){
   // Fala que nunca começou (ex.: pedida antes do primeiro toque, o
   // iPhone e o Android descartam) não pode segurar a fila: sem isso,
   // cada fala da partida entra atrás dela e é apagada pela seguinte,
-  // e o narrador nunca entra. Solta sem cancelar a voz do aparelho.
+  // e o narrador nunca entra. Fora do app, cancela a tentativa para ela
+  // não começar atrasada falando informação velha; no app, só solta.
   const item=currentSpeechItem;
-  if(item&&!item.started&&(force||Date.now()-speechStartedAt>800)){item.abandoned=true;if(item.finish)item.finish()}
+  if(item&&!item.started&&(force||Date.now()-speechStartedAt>800)){item.abandoned=true;cancelNativeSpeech();if(item.finish)item.finish()}
 }
 function pumpSpeech(){
   if(!speechUnlocked)return; // espera o primeiro toque: falar antes dele é descartado no iPhone e no Android
   if(speechSpeaking||!speechQueue.length)return;
+  // Logo depois de um cancel(), o Safari pode engolir a fala seguinte:
+  // espera um instante curto antes de mandar a próxima frase.
+  const sinceCancel=Date.now()-speechCancelledAt;
+  if(sinceCancel<90){setTimeout(pumpSpeech,90-sinceCancel);return}
   if(!("speechSynthesis" in window)){speechQueue=[];statusEl.textContent="Narrador não disponível neste aparelho. Use o TalkBack nos menus.";return}
   const item=speechQueue.shift();
   if(item.hooks?.shouldStart&&!item.hooks.shouldStart()){pumpSpeech();return}
@@ -526,11 +555,11 @@ function pumpSpeech(){
     u.onerror=e=>{
       const err=(e&&e.error)||"";
       if(err==="interrupted"||err==="canceled"){finish();return}
-      if(!item.retried){item.retried=true;voice=null;setTimeout(()=>say(true),200);return}
+      if(!item.retried){item.retried=true;voice=null;speechStartedAt=Date.now();setTimeout(()=>say(true),200);return}
       finish();
     };
     try{speechSynthesis.speak(u)}catch(e){
-      if(!item.retried){item.retried=true;voice=null;setTimeout(()=>say(true),200)}else finish();
+      if(!item.retried){item.retried=true;voice=null;speechStartedAt=Date.now();setTimeout(()=>say(true),200)}else finish();
     }
   };
   let done=false;
@@ -547,14 +576,19 @@ function pumpSpeech(){
     if(done||currentSpeechItem!==item){clearInterval(speechWatchdog);return}
     try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
     const elapsed=Date.now()-speechStartedAt;
-    if(!item.started&&elapsed>2500){
-      // Não começou: fala de novo com a voz padrão, SEM cancelar.
-      if(!item.retried){item.retried=true;voice=null;speechStartedAt=Date.now();say(true)}
-      else if(elapsed>5000)finish(); // solta a fila para a próxima
-    }else if(item.started&&elapsed>Math.max(9000,item.text.length*220/Math.max(.5,voiceRates[voiceRateIndex].rate)+5000)){
-      finish(); // começou e nunca terminou: segue para a próxima frase
+    if(!item.started&&elapsed>1200){
+      // Não começou: tenta de novo com a voz padrão. Fora do app cancela
+      // a tentativa anterior, senão ela pode começar atrasada e repetir
+      // a frase ou falar por cima do lance seguinte.
+      if(!item.retried){item.retried=true;voice=null;cancelNativeSpeech();speechStartedAt=Date.now();setTimeout(()=>say(true),120)}
+      else if(elapsed>1800){item.abandoned=true;cancelNativeSpeech();finish()} // solta a fila para a próxima
+    }else if(item.started&&elapsed>Math.max(3500,item.text.length*85/Math.max(.5,voiceRates[voiceRateIndex].rate)+1500)){
+      // Começou e o aviso de fim nunca chegou (acontece no iPhone):
+      // libera a fila em poucos segundos, sem deixar o narrador mudo
+      // por 9 a 26 segundos como na estimativa antiga.
+      cancelNativeSpeech();finish();
     }
-  },700);
+  },400);
 }
 function speak(text,interrupt=true,volume=1,hooks=null){
   text=appText(text);
@@ -565,8 +599,9 @@ function speak(text,interrupt=true,volume=1,hooks=null){
   if(typeof duckMusicForSpeech==="function")duckMusicForSpeech(text);
   if(streamPlaying)return; // transmissão do Evento ao vivo tocando
   if(!("speechSynthesis" in window)){statusEl.textContent=text+" Narrador não disponível neste aparelho. Use o TalkBack nos menus.";return}
-  // Fala direto, como antes: sem esperar toque e sem cancelar nada.
-  if(interrupt){speechGen++;speechQueue=[];abandonStuckSpeech(true)}
+  // Interromper corta a frase atual fora do app; no app Android só
+  // limpa a fila, como antes, para não travar a voz do WebView.
+  if(interrupt){speechGen++;speechQueue=[];interruptCurrentSpeech()}
   const chunks=speechChunks(text);
   if(!interrupt&&speechQueue.length>6)speechQueue=speechQueue.slice(-6); // sem pilha de anúncio velho cobrindo o lance
   chunks.forEach((c,i)=>speechQueue.push({text:c,volume,hooks,last:i===chunks.length-1}));
@@ -856,7 +891,7 @@ function pushNav(back){
 }
 window.addEventListener("popstate",()=>{
   // Voltar do navegador/telefone navega dentro do jogo.
-  if(match||onlineMatch){pauseMenu();try{history.pushState({goalball:navStack.length},"")}catch(e){}return}
+  if(match||onlineMatch){pauseMenu(true);try{history.pushState({goalball:navStack.length},"")}catch(e){}return}
   const back=navStack.pop()||currentBack;
   restoringNav=true;
   if(back)back();else mainMenu();
@@ -1361,7 +1396,7 @@ function fireWebThrow(dx,dy){
 document.addEventListener("touchstart",e=>{
   if(e.target.closest&&e.target.closest("#music-box")){touchStart=null;return} // tocar no player não vira arremesso/defesa
   if(e.touches.length>=3&&(match||onlineMatch)){cancelWebThrow();touchStart=null;toggleVoiceChat();return}
-  if(e.touches.length>=2&&(match||onlineMatch)){cancelWebThrow();touchStart=null;pauseMenu();return}
+  if(e.touches.length>=2&&(match||onlineMatch)){cancelWebThrow();touchStart=null;pauseMenu(true);return}
   const t=e.changedTouches[0]; touchStart={x:t.clientX,y:t.clientY,t:Date.now(),path:[{x:t.clientX,y:t.clientY}]};
   // Sem tiro automático: o gesto só vale quando desliza de verdade ou solta.
   // Antes, 200ms parado disparava toque na zona inicial (geralmente o centro)
@@ -1460,7 +1495,7 @@ function keyboardZone(e){
 document.addEventListener("keydown",e=>{
   if(e.target&&(e.target.tagName==="INPUT"||e.target.tagName==="TEXTAREA"))return;
   const inMatch=!!(match||onlineMatch);
-  if(inMatch&&(e.key==="p"||e.key==="P"||e.key==="Escape")){e.preventDefault();pauseMenu();return}
+  if(inMatch&&(e.key==="p"||e.key==="P"||e.key==="Escape")){e.preventDefault();pauseMenu(true);return}
   if(inMatch&&(e.key==="v"||e.key==="V")){e.preventDefault();toggleVoiceChat();return}
   const zone=keyboardZone(e);
   if(zone>=0&&inMatch&&!readerGate){
@@ -1532,7 +1567,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.30-5";
+const SITE_VERSION="2026.12.30-6";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -2319,11 +2354,11 @@ async function checkHeadsetChange(){
     headphonePauseUsedOnline=true;
     try{const id=Date.now()+"-"+fb.uid.slice(0,6);
       http("PUT",dbUrl("/chatTable/"+onlineMatch.id+"/"+id),{fromUid:fb.uid,fromUser:fb.user,fromDisplayName:displayName(),text:"Pausa curta combinada: meu fone desconectou. Volto em ate trinta segundos.",ts:Date.now()}).catch(()=>{});}catch(e){}
-    pauseMenu();
+    pauseMenu(true);
     speak("Seu fone desconectou. Pausa curta combinada no online, uma vez por partida: avisei a mesa e volto sozinho em trinta segundos se voce nao tocar em Continuar partida. Reconecte o fone com calma.",false);
     setTimeout(()=>{if(menu&&menu.title==="Pausa"&&onlineMatch){const c=menu.options.find(o=>o.label==="Continuar partida");if(c)c.action()}},30000);
   }else{
-    pauseMenu();
+    pauseMenu(true);
     speak("Seu fone desconectou. Pausei a partida na hora para voce nao tomar gol sem ouvir a bola. Reconecte o fone e toque em Continuar partida quando estiver pronto.",false);
   }
 }
@@ -3143,7 +3178,7 @@ function startOfflineNow(myTeam,bot=null){
   match={my:myTeam,opp,myScore:0,oppScore:0,turn:0,half:1,phase:"intro",bot,solo,myPlayers,oppPlayers,myBench,oppBench,myRot:0,oppRot:0,
     ai:bot? [0.34,0.54,0.74][bot.level] : 0.52, defenseZone:1, defensePos:4, counter:false, counterActive:false, coachMode:!!coachStarters, coachTimeouts:0, career:pendingCareerMatch,careerPhase:pendingCareerPhase,league:pendingLeagueMatch,event:pendingEventMatch,tiebreak:null,pen:null,tieWinner:"",aiCoach:{myThrows:[0,0,0],myGoals:[0,0,0],oppThrows:[0,0,0],conceded:[0,0,0],myDefs:[0,0,0],streak:0}}; pendingCareerMatch=false;pendingCareerPhase=""; pendingLeagueMatch=false; pendingEventMatch=false;
   menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>';
-  $("#pause").onclick=pauseMenu;
+  $("#pause").onclick=()=>pauseMenu(true);
   setCourtVisual(true);
   if(isAnthemCompetition(DATA[compIdx].name))showCountryFlags(myTeam.name,opp.name); else hideCountryFlags();
   const who=mode===1&&person?(" Você joga como "+person+"."):"";
@@ -3363,8 +3398,9 @@ function aiAttack(){
   match.phase="defend";
   const defender=match.solo?match.myPlayers[0]:match.myPlayers[zone];
   defenseCue(zone,force,type);
-  /* uma bola sozinha primeiro; anúncio depois dela */
-  setTimeout(()=>{if(match&&match.phase==="defend")speak(match.coachMode?("Defesa do seu time! "+thrower+" arremessa "+throwTypes[type]+" "+posPhrase(zone,match.defensePos)+", onde está "+defender+"."):("Defenda! "+thrower+" arremessa "+throwTypes[type]+" "+posPhrase(zone,match.defensePos)+", onde está "+defender+". Toque na "+sides[zone]+"!"))},1000);
+  /* Lado primeiro e cedo: a janela de reação é de 2,2 a 3 segundos,
+     então "toque na esquerda" não pode chegar no fim da frase. */
+  setTimeout(()=>{if(match&&match.phase==="defend")speak(match.coachMode?("Defesa na "+sides[zone]+"! "+defender+", posição "+match.defensePos+". "+thrower+" arremessa."):("Defenda na "+sides[zone]+"! Toque na "+sides[zone]+"! "+defender+", posição "+match.defensePos+"."))},350);
   match.defendDeadlineAt=Date.now()+reactionWindowMs(force);
   const expireDefense=()=>{if(!match||match.phase!=="defend")return;
     if(match.paused){match.defendTimer=setTimeout(expireDefense,500);return}
@@ -3404,7 +3440,7 @@ function resolveShot(mine,zone,force,defZone){
     if(!wasCounter)goalSound(mine); // contra-ataque: só a bola, sem torcida
     text=(mine?(match.coachMode?"Gol do seu time! Gol do "+atkTeam.name+"! ":"Gol seu! Gol do "+atkTeam.name+"! É gol do seu time! "):(match.coachMode?"Gol do adversário. Gol do "+atkTeam.name+". ":"Gol do adversário. Gol do "+atkTeam.name+". Não foi gol seu. "))+
       "Arremesso com "+forces[force]+" na "+sides[zone]+(breakthrough?", a bola forte furou a defesa.":defZone<0?", a defesa não chegou a tempo.":", a defesa foi para outro lado.")+
-      " "+scoreText()+" Repito o placar: "+scoreText();
+      " "+scoreText();
     if(match.bot)text+=" "+botPhrase(!mine);
   }
   if(match.tiebreak==="penalties"){
@@ -3434,7 +3470,10 @@ function resolveShot(mine,zone,force,defZone){
     speak(text);
   }
   const nextMine=!mine;match.nextMyAttack=nextMine;
-  const goNext=()=>{if(!match)return;if(match.paused){setTimeout(goNext,600);return}
+  const goNext=(waited=0)=>{if(!match)return;if(match.paused){setTimeout(()=>goNext(waited),600);return}
+    // Depois do gol, o próximo lance espera a narração terminar (com
+    // teto), em vez de cortar o placar no meio com tempo fixo.
+    if(goal&&waited<6000&&(speechSpeaking||speechQueue.length)){setTimeout(()=>goNext(waited+500),500);return}
     if(match.tiebreak==="golden"&&goal){match.tieWinner=mine?"my":"opp";finishMatch();return}
     if(match.tiebreak==="penalties"){const w=penWinner(match.pen);if(w){match.tieWinner=w;finishMatch();return}}
     if(!match.tiebreak&&!match.counter&&(match.turn===6||match.turn===18)&&match.timeoutAt!==match.turn){
@@ -3443,7 +3482,7 @@ function resolveShot(mine,zone,force,defZone){
       try{playReal(realSounds.timeOut,.95*refereeVolumeFactor(),3000,1,"arbitro")}catch(e){}
       setTimeout(()=>speak("Tempo pedido pelo "+team.name+", do técnico "+team.coach+". A equipe se organiza na quadra e o jogo já continua.",false),1500);
       setTimeout(()=>{if(match&&!match.paused)nextTurn(nextMine)},5200);return}
-    nextTurn(nextMine)};setTimeout(goNext,(goal?3900:defense?700:2900)+(tacticalEnabled&&!(defense&&!wasCounter)?1800:0));
+    nextTurn(nextMine)};setTimeout(()=>goNext(0),(goal?3900:defense?700:2900)+(tacticalEnabled&&!(defense&&!wasCounter)?1800:0));
 }
 function botPhrase(botScored){
   const c=match.bot.category;
@@ -3554,14 +3593,18 @@ function aiCoachTipText(){
   return "Técnico de IA: "+tip+" "+scoreText();
 }
 
-function pauseMenu(){
+function pauseMenu(fromMatch=false){
   try{stopHeart()}catch(e){}
+  // Pausar de verdade para a fala do lance fora do app, para o narrador
+  // não falar por cima do menu de pausa. Os redesenhos do menu depois
+  // de um anúncio chamam sem o sinal e não cortam a fala.
+  if(fromMatch===true){speechQueue=[];interruptCurrentSpeech()}
   narratorSilentCounter=false; // pausou: narrador volta a falar no menu de pausa
   if(match){match.paused=true;pauseMatchClock()} if(onlineMatch&&!onlineMatch.waiting&&!onlineMatch.spectator)saveOnlineMatch();
   const score=match?scoreText():(onlineMatch&&onlineMatch.table?("Placar: "+onlineMatch.table.hostTeam+" "+onlineMatch.table.scoreHost+", "+onlineMatch.table.guestTeam+" "+onlineMatch.table.scoreGuest+"."):"");
   const opts=[
     {label:"Continuar partida",action:()=>{
-      if(match){match.paused=false;resumeMatchClock();menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>';$("#pause").onclick=pauseMenu;
+      if(match){match.paused=false;resumeMatchClock();menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>';$("#pause").onclick=()=>pauseMenu(true);
         speak("Jogo retomado. "+scoreText());
         if(match.coachMode){speak("Seu time continua jogando sozinho. Dois dedos pausa para substituição e tempo pedido.",false);if(match.phase==="intro")nextTurn(true);else if(match.phase!=="wait"&&match.phase!=="referee"&&match.phase!=="defend")nextTurn(match.nextMyAttack!==false)}
         else if(match.phase==="attack")speak("Sua vez de atacar. "+attackHowTo,false);
@@ -3603,7 +3646,7 @@ function pauseMenu(){
 function renderOnlineMatchButtons(){
   setCourtVisual(true); updateChiefBanner();
   menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button><button class="opt" id="voice">'+voiceLabel()+'</button>';
-  $("#pause").onclick=pauseMenu;$("#voice").onclick=toggleVoiceChat;
+  $("#pause").onclick=()=>pauseMenu(true);$("#voice").onclick=toggleVoiceChat;
 }
 /* Online: mesmo Firebase e mesmo esquema de mesa do Android.
    Mesa até 6 jogadores, 3 de cada lado; bot entra na mesa do jogador. */
@@ -5816,7 +5859,10 @@ function onEvent(t,ev){
       else ballSound(ev.defenseZone,ev.attackForce,ev.throwType??1,ev.curveFrom??-1);
     }
     const seq0=ev.seq;
-    setTimeout(()=>{if(onlineMatch&&onlineMatch.lastEvent===seq0)speak(text,false)},1600);
+    // Quem defende ouve só o aviso curto com o lado primeiro (abaixo);
+    // o texto completo do evento duplicava o aviso e chegava tarde.
+    const iDefend=!onlineMatch.spectator&&iControlSeat(t,ev.defenderSeat);
+    if(!iDefend)setTimeout(()=>{if(onlineMatch&&onlineMatch.lastEvent===seq0)speak(text,false)},1600);
   }else speak(text,false);
   if(ev.phase==="finished"||t.status==="finished"){
     onlineMatch.phase="finished";clearSavedOnlineMatch();whistle(3);
@@ -5862,8 +5908,9 @@ function onEvent(t,ev){
     onlineMatch.defendLocalTimer=setTimeout(()=>{if(!onlineMatch||onlineMatch.lastEvent!==seq||onlineMatch.phase!=="defend")return;
       onlineMatch.phase="wait"; // não clicou dentro da janela de reação: gol do outro time
       if(onlineMatch.host)hostResolve(-1);else sendOnlineAction("defend",-1,1,1)},reactionWindowMs(ev.attackForce??1));
+    // Lado primeiro e cedo: a janela de reação já está correndo.
     setTimeout(()=>{if(!onlineMatch||onlineMatch.lastEvent!==seq||onlineMatch.phase!=="defend")return;
-      speak("Defenda"+(ev.defenderSeat===onlineMatch.seat?"!":" por "+seatSpoken(seatAt(t,ev.defenderSeat))+", pelos três titulares!")+" Bola "+posPhrase(ev.defenseZone,ev.defensePos)+". Toque na "+sides[ev.defenseZone]+"!")},1650);
+      speak("Defenda na "+sides[ev.defenseZone]+"! Toque na "+sides[ev.defenseZone]+"!"+(ev.defenderSeat===onlineMatch.seat?"":" Defenda por "+seatSpoken(seatAt(t,ev.defenderSeat))+".")+" Posição "+ev.defensePos+".")},350);
   }else if(ev.phase==="defend"){
     onlineMatch.phase="wait";
   }else{
