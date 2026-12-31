@@ -1568,11 +1568,11 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.31-2";
+const SITE_VERSION="2026.12.31-3";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
-  return {label:"Atualizar o jogo agora",detail:"Atualiza sem fechar o aplicativo. Nada se perde.",action:applySiteUpdate};
+  return {label:"Atualizar o jogo agora",detail:APP_MODE?"Atualiza sem fechar o aplicativo. Nada se perde.":"Atualiza sem fechar a página do jogo. Nada se perde.",action:applySiteUpdate};
 }
 function applySiteUpdate(){
   speak("Atualizando o jogo. Um momento.");
@@ -2559,6 +2559,7 @@ function settingsMenu(){
     {label:"Proteção da conta ligada",detail:"Entrada de aparelho novo pede confirmação falada e avisa seus outros aparelhos. Senha errada muitas vezes seguidas trava a entrada neste aparelho por cinco minutos, sem travar você fora da conta: depois do tempo, tenta de novo normal.",action:()=>{speak("Proteção da conta ligada. Aparelho novo pede confirmação falada e avisa os outros aparelhos. Cinco senhas erradas seguidas travam a entrada neste aparelho por cinco minutos, e depois libera sozinho.");setTimeout(settingsMenu,1200)}},
     {label:"Atualização que volta sozinha ligada",detail:"A versão anterior boa fica guardada neste aparelho. Se uma versão nova quebrar ao abrir, o jogo volta sozinho para a anterior boa e avisa falado, sem apagar conta, perfil, amigos nem partida salva.",action:()=>{speak("Atualização que volta sozinha ligada. A versão anterior boa fica guardada aqui. Se a nova quebrar ao abrir, volto sozinho para a anterior e aviso, sem apagar nada seu.");setTimeout(settingsMenu,1200)}},
     {label:"Tutorial: como jogar",detail:"Ouvir de novo como deslizar, arremessar, defender, pausar e jogar online.",action:()=>tutorialMenu(0,settingsMenu)},
+    {label:"Mostrar o tutorial ao abrir o jogo: "+(store.get("tutorialNeverShow",false)?"desativado":"ativado"),detail:"Desativado, o tutorial nunca aparece sozinho ao abrir o jogo, mas continua aqui nas Configurações para ouvir quando quiser. Ativado, ele volta a aparecer na próxima vez que abrir.",action:()=>{const never=!store.get("tutorialNeverShow",false);store.set("tutorialNeverShow",never);if(!never)store.set("tutorialDone",false);speak(never?"Tutorial desativado ao abrir o jogo. Ele continua aqui nas Configurações.":"Tutorial ativado. Ele aparece na próxima vez que abrir o jogo.");setTimeout(settingsMenu,900)}},
     {label:"Sobre o jogo",detail:"Quem criou o jogo e créditos.",action:aboutMenu},
     {label:"Voltar ao menu principal",action:mainMenu},
   ],"Configurações. Vibração, volumes e velocidade da voz.");
@@ -2952,6 +2953,11 @@ function tutorialMenu(step=0,back,kind){
   if(step>0)opts.push({label:"Voltar ao passo anterior",action:()=>tutorialMenu(step-1,back,kind)});
   opts.push({label:"Ouvir tutorial de outro aparelho",detail:"Computador, Android ou iPhone.",action:()=>tutorialDeviceMenu(back)});
   if(!last)opts.push({label:"Pular o tutorial e ir ao menu principal",detail:"Ele fica guardado nas Configurações.",action:()=>{tutorialDoneMark();mainMenu()}});
+  /* Não mostrar mais (pedido do Icaro, 31/12/2026): diferente de pular,
+     fica gravado no aparelho e o tutorial não aparece sozinho ao abrir
+     o jogo. Continua nas Configurações para ouvir quando quiser, e lá
+     dá para voltar a mostrar. */
+  opts.push({label:"Não mostrar mais o tutorial",detail:"Ele não aparece mais ao abrir o jogo. Continua guardado nas Configurações, em Tutorial: como jogar.",action:()=>{store.set("tutorialNeverShow",true);tutorialDoneMark();mainMenu()}});
   const how=kind==="computador"?"Use as setas para passar pelas opções e Enter para escolher.":"Deslize para passar pelas opções e toque duas vezes para escolher.";
   showMenu("Tutorial: como jogar, passo "+(step+1)+" de "+steps.length,opts,
     "Tutorial do "+deviceNames[kind]+", passo "+(step+1)+" de "+steps.length+". "+steps[step]+" "+how,
@@ -2965,6 +2971,7 @@ function tutorialDeviceMenu(back){
   ],"Escolha o aparelho do tutorial: computador, Android ou iPhone. O jogo já reconheceu o seu aparelho, mas dá para ouvir o tutorial de outro.",back||mainMenu);
 }
 function bootGame(){
+  if(store.get("tutorialNeverShow",false)){mainMenu();return}
   if(store.get("tutorialDone",false)){mainMenu();return}
   const jaJoga=store.get("profile",null)||store.get("person","")||store.get("online",null)||store.get("pointsLeague",null)||store.get("career",null);
   if(jaJoga){tutorialDoneMark();mainMenu();return} // quem já joga não fica preso no tutorial
