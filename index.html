@@ -76,7 +76,7 @@ body.app-mode #trophy{width:min(92vw,420px)}
 #photo-stage .photo-player svg{width:100%;height:auto;display:block}
 #photo-stage .photo-player span{display:block;font-size:13px;font-weight:700;line-height:1.25}
 #photo-stage.flash{filter:brightness(2.2)}
-body.match-court{background:linear-gradient(180deg,#06231b 0%,#0b3d2e 34%,#0a4a63 72%,#083b52 100%)}
+body.match-court{touch-action:none;overscroll-behavior:none}body.match-court #app,body.match-court #opts{touch-action:none}body.match-court{background:linear-gradient(180deg,#06231b 0%,#0b3d2e 34%,#0a4a63 72%,#083b52 100%)}
 body.match-court #app{position:relative;z-index:1}
 #court-bg{display:none;position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
 body.match-court #court-bg{display:block}
@@ -1385,14 +1385,24 @@ function playAnthems(compName,teamA,teamB,done){
   setTimeout(next,1600);
 }
 function cancelWebThrow(){if(pendingWebThrow){clearTimeout(pendingWebThrow);pendingWebThrow=null}}
+/* Bola lisa (correção 31/12/2026, relato de Kauã: deslizando estava
+   bloqueada): vale o maior deslize do caminho do dedo, não só onde ele
+   soltou, e o limite é curto (28px). Antes, sem touch-action:none, o
+   navegador cancelava o deslize para rolar a tela e o cancelamento
+   virava bola quicada no centro. */
+function gestureSlide(start,dx,dy){
+  let bx=dx,by=dy;
+  for(const pt of (start&&start.path)||[]){const px=pt.x-start.x,py=pt.y-start.y;if(Math.abs(px)>Math.abs(bx)){bx=px;by=py}}
+  return {dx:bx,dy:by,adx:Math.abs(bx),ady:Math.abs(by),slide:Math.abs(bx)>=28&&Math.abs(bx)>=Math.abs(by)*.5};
+}
 function fireWebThrow(dx,dy){
   cancelWebThrow(); if(!touchStart)return;
-  const start=touchStart,startX=start.x,adx=Math.abs(dx),ady=Math.abs(dy); touchStart=null;
-  const force=ady>45?(dy<0?2:0):1; let zone,type;
-  if(adx>=45&&adx>=ady*.65){type=0;zone=dx<0?0:2}else{type=1;zone=startX<innerWidth/3?0:startX>innerWidth*2/3?2:1}
-  const curve=curveFromGesture(start,start.path,dx,dy,zone);
+  const start=touchStart,startX=start.x; touchStart=null;
+  const g=gestureSlide(start,dx,dy),force=g.ady>45?(g.dy<0?2:0):1; let zone,type;
+  if(g.slide){type=0;zone=g.dx<0?0:2}else{type=1;zone=startX<innerWidth/3?0:startX>innerWidth*2/3?2:1}
+  const curve=curveFromGesture(start,start.path,g.dx,g.dy,zone);
   if(match&&match.phase==="attack")matchAttack(zone,force,type,curve);
-  else if(onlineMatch&&onlineMatch.phase==="attack")onlineTouch(startX,dx,dy,adx,ady,curve);
+  else if(onlineMatch&&onlineMatch.phase==="attack")onlineTouch(startX,g.dx,g.dy,g.adx,g.ady,curve,type);
 }
 document.addEventListener("touchstart",e=>{
   if(e.target.closest&&e.target.closest("#music-box")){touchStart=null;return} // tocar no player não vira arremesso/defesa
@@ -1407,13 +1417,14 @@ document.addEventListener("touchstart",e=>{
   }
 },{passive:true});
 document.addEventListener("touchmove",e=>{
+  if((match||onlineMatch)&&touchStart)e.preventDefault(); // deslize é do jogo, não rola a tela
   if(!pendingWebThrow||!touchStart)return;
   const t=e.changedTouches[0],dx=t.clientX-touchStart.x,dy=t.clientY-touchStart.y;
   touchStart.path.push({x:t.clientX,y:t.clientY});
   /* Deslize reto arremessa na hora. Se o dedo sobe ou desce no meio,
      pode ser arco de efeito: espera soltar para ler a curva inteira. */
-  if(Math.abs(dx)>=45&&Math.abs(dx)>=Math.abs(dy)*.65&&Math.abs(dy)<=38)fireWebThrow(dx,dy);
-},{passive:true});
+  if(Math.abs(dx)>=28&&Math.abs(dx)>=Math.abs(dy)*.5&&Math.abs(dy)<=60)fireWebThrow(dx,dy);
+},{passive:false});
 document.addEventListener("touchend",e=>{
   if(readerGate){
     // v25: depois de suspender o VoiceOver, tocar duas vezes em qualquer
@@ -1432,18 +1443,18 @@ document.addEventListener("touchend",e=>{
   if(match && match.phase==="referee"){cancelWebThrow();buzz(40);statusEl.textContent="Espera o play do árbitro para arremessar.";touchStart=null;return}
   if(match && match.phase==="attack"){
     cancelWebThrow();
-    const force=ady>45?(dy<0?2:0):1;
+    const g=gestureSlide(touchStart,dx,dy),force=g.ady>45?(g.dy<0?2:0):1;
     let zone,type;
-    if(adx>=45&&adx>=ady*.65){type=0;zone=dx<0?0:2} // arrastar/deslizar p/ lado = bola lisa naquele lado
+    if(g.slide){type=0;zone=g.dx<0?0:2} // arrastar/deslizar p/ lado = bola lisa naquele lado
     else{type=1;zone=touchStart.x<innerWidth/3?0:touchStart.x>innerWidth*2/3?2:1} // tocar = quicada
-    const curve=curveFromGesture(touchStart,touchStart.path,dx,dy,zone);
+    const curve=curveFromGesture(touchStart,touchStart.path,g.dx,g.dy,zone);
     matchAttack(zone,force,type,curve); touchStart=null; return;
   }
   if(match && match.phase==="defend"){
     const zone=t.clientX<innerWidth/3?0:t.clientX>innerWidth*2/3?2:1;
     matchDefend(zone); touchStart=null; return;
   }
-  if(onlineMatch){ cancelWebThrow(); const oz=adx>=45&&adx>=ady*.65?(dx<0?0:2):(touchStart.x<innerWidth/3?0:touchStart.x>innerWidth*2/3?2:1); onlineTouch(touchStart.x,dx,dy,adx,ady,curveFromGesture(touchStart,touchStart.path,dx,dy,oz)); touchStart=null; return; }
+  if(onlineMatch){ cancelWebThrow(); const g=gestureSlide(touchStart,dx,dy); const oz=g.slide?(g.dx<0?0:2):(touchStart.x<innerWidth/3?0:touchStart.x>innerWidth*2/3?2:1); onlineTouch(touchStart.x,g.dx,g.dy,g.adx,g.ady,curveFromGesture(touchStart,touchStart.path,g.dx,g.dy,oz),g.slide?0:1); touchStart=null; return; }
   if(!menu){touchStart=null;return}
   if(Math.max(adx,ady)>45){ moveSel((adx>ady?dx:dy)>0?1:-1); }
   else{
@@ -1457,11 +1468,12 @@ document.addEventListener("touchcancel",e=>{
   // Toque cancelado pelo sistema não pode engolir arremesso/defesa.
   if(!touchStart)return;
   cancelWebThrow();
-  const x=touchStart.x; touchStart=null;
-  const zone=x<innerWidth/3?0:x>innerWidth*2/3?2:1;
-  if(match&&match.phase==="attack"){matchAttack(zone,1,1);return}
+  const start=touchStart,x=start.x,last=(start.path||[])[(start.path||[]).length-1]||start;
+  const g=gestureSlide(start,last.x-x,last.y-start.y); touchStart=null;
+  const zone=g.slide?(g.dx<0?0:2):(x<innerWidth/3?0:x>innerWidth*2/3?2:1);
+  if(match&&match.phase==="attack"){matchAttack(zone,g.ady>45?(g.dy<0?2:0):1,g.slide?0:1);return}
   if(match&&match.phase==="defend"){matchDefend(zone);return}
-  if(onlineMatch)onlineTouch(x,0,0,0,0);
+  if(onlineMatch)onlineTouch(x,g.dx,g.dy,g.adx,g.ady,-1,g.slide?0:1);
 },{passive:true});
 /* Anti-travamento 3: vigia de 1s destrava lance preso e fala parada. */
 let watchdogPhase="",watchdogSince=Date.now();
@@ -1568,7 +1580,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.31-4";
+const SITE_VERSION="2026.12.31-5";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -2753,7 +2765,7 @@ function savedIdeas(){
 async function ensureIdeaAuth(){
   if(fb.token&&fb.uid)return true;
   const saved=store.get("online",null);
-  if(saved&&saved.refresh){fb={uid:saved.uid,token:"",refresh:saved.refresh,user:saved.user};return await refreshToken().catch(()=>false)}
+  if(saved&&saved.refresh){fb={uid:saved.uid,token:"",refresh:saved.refresh,user:saved.user,email:saved.email||""};return await refreshToken().catch(()=>false)}
   return false;
 }
 function ideaLoginMenu(){
@@ -3661,7 +3673,7 @@ function renderOnlineMatchButtons(){
 }
 /* Online: mesmo Firebase e mesmo esquema de mesa do Android.
    Mesa até 6 jogadores, 3 de cada lado; bot entra na mesa do jogador. */
-let fb={uid:"",token:"",refresh:"",user:""}, onlineMatch=null, pollTimer=null, presenceTimer=null, inviteTimer=null, voiceTimer=null;
+let fb={uid:"",token:"",refresh:"",user:"",email:""}, onlineMatch=null, pollTimer=null, presenceTimer=null, inviteTimer=null, voiceTimer=null;
 let pendingOnlinePurpose="";
 let profileTarget=null, pollInFlight=false, inviteInFlight=false;
 let friendUids=new Set(), inviteWatcherStarted=false, friendRequestInFlight=false;
@@ -3687,7 +3699,7 @@ async function http(method,url,body,allowRefresh=true){
   return {code:r.status,data};
 }
 const dbUrl=p=>FB_DB+p+".json?auth="+encodeURIComponent(fb.token);
-function saveAccount(){store.set("online",{user:fb.user,uid:fb.uid,refresh:fb.refresh})}
+function saveAccount(){store.set("online",{user:fb.user,email:fb.email||"",uid:fb.uid,refresh:fb.refresh})}
 async function refreshToken(){
   const r=await http("POST","https://securetoken.googleapis.com/v1/token?key="+FB_KEY,{grant_type:"refresh_token",refresh_token:fb.refresh},false);
   if(r.code===200&&r.data.id_token){fb.token=r.data.id_token;fb.uid=r.data.user_id||fb.uid;if(r.data.refresh_token)fb.refresh=r.data.refresh_token;saveAccount();return true}
@@ -3698,7 +3710,7 @@ function enterOnline(purpose=""){
   const saved=store.get("online",null);
   speak(purpose==="spectator"?"Espectador online. Entre na conta para ver partidas ao vivo."
     :"Jogar online. Mesas de até seis, amigos, chat e bots. Time e pessoa, dentro da mesa.");
-  if(saved&&saved.refresh){fb={uid:saved.uid,token:"",refresh:saved.refresh,user:saved.user};
+  if(saved&&saved.refresh){fb={uid:saved.uid,token:"",refresh:saved.refresh,user:saved.user,email:saved.email||""};
     speak("Entrando com sua conta "+spokenPerson(displayName(),fb.user)+". Aguarde um pouco.",false);
     refreshToken().then(ok=>ok?startOnline():authChoice());
   }else authChoice();
@@ -3707,21 +3719,31 @@ function authChoice(){
   showMenu("Conta do online",[
     {label:"Criar conta nova",action:()=>authForm(true)},
     {label:"Entrar com minha conta",action:()=>authForm(false)},
+    {label:"Esqueci minha senha",detail:"Manda um link de redefinir senha para seu e-mail de recuperação.",action:forgotPasswordForm},
     {label:"Voltar",action:()=>{pendingOnlinePurpose="";mainMenu()}},
   ],"Conta do online. Criar conta nova. Deslize para passar e toque duas vezes para escolher.",()=>{pendingOnlinePurpose="";mainMenu()});
 }
 function authForm(create){
   menu=null;optsEl.innerHTML="";
   const f=document.createElement("form");
-  f.innerHTML='<label for="u">Nome de usuário</label><input id="u" autocomplete="username" autocapitalize="none">'+
+  f.innerHTML='<label for="u">'+(create?"Nome de usuário":"Nome de usuário ou e-mail de recuperação")+'</label><input id="u" autocomplete="username" autocapitalize="none">'+
+   (create?'<label for="em">E-mail de recuperação, opcional mas recomendado</label><input id="em" type="email" autocomplete="email" autocapitalize="none">':'')+
    '<label for="p">Senha</label><input id="p" type="password" autocomplete="'+(create?"new-password":"current-password")+'">'+
-   '<button class="opt" type="submit">'+(create?"Criar conta":"Entrar")+'</button><button class="opt" type="button" id="back">Voltar</button>';
+   '<button class="opt" type="submit">'+(create?"Criar conta":"Entrar")+'</button>'+
+   (create?'':'<button class="opt" type="button" id="forgot">Esqueci minha senha</button>')+
+   '<button class="opt" type="button" id="back">Voltar</button>';
   optsEl.appendChild(f);
-  speak((create?"Criar conta nova. ":"Entrar com minha conta. ")+"Escreva nome de usuário e senha no teclado normal. Senha com pelo menos seis letras ou números.");
+  speak((create?"Criar conta nova. Escreva nome de usuário, e-mail de recuperação se quiser recuperar a senha um dia, e senha. ":"Entrar com minha conta. Escreva nome de usuário ou e-mail de recuperação, e senha. ")+"Senha com pelo menos seis letras ou números.");
   f.querySelector("#back").onclick=authChoice;
+  const forgotBtn=f.querySelector("#forgot"); if(forgotBtn)forgotBtn.onclick=forgotPasswordForm;
   f.onsubmit=async e=>{e.preventDefault();
-    const user=f.querySelector("#u").value.trim().replace(/\s+/g,"").toLowerCase();
+    const typed=f.querySelector("#u").value.trim().replace(/\s+/g,"").toLowerCase();
+    const recEmail=create?(f.querySelector("#em").value.trim().toLowerCase()):"";
+    const loginEmail=!create&&typed.includes("@")?typed:"";
+    const user=loginEmail?typed.split("@")[0]:typed;
     const pass=f.querySelector("#p").value;
+    if(recEmail&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(recEmail)){speak("E-mail de recuperação não parece certo. Confira o e-mail ou apague ele e crie sem e-mail.");return}
+    if(loginEmail&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(loginEmail)){speak("E-mail não parece certo. Confira e tente de novo.");return}
     if(user.length<3||!cleanName(user)){speak("Nome de usuário muito curto ou não pode ser usado. Use pelo menos três letras ou números, sem espaço.");return}
     if(pass.length<6){speak("Senha muito curta. Use pelo menos seis letras ou números.");return}
     const lockMs=create?0:loginLockRemainingMs(user);
@@ -3729,11 +3751,13 @@ function authForm(create){
     speak(create?"Criando sua conta "+user+". Aguarde um pouco.":"Entrando na conta "+user+". Aguarde um pouco.");
     const url="https://identitytoolkit.googleapis.com/v1/accounts:"+(create?"signUp":"signInWithPassword")+"?key="+FB_KEY;
     try{
-      const r=await http("POST",url,{email:user+"@jogogoalball.app",password:pass,returnSecureToken:true},false);
-      if(r.code===200&&r.data.idToken){fb={uid:r.data.localId,token:r.data.idToken,refresh:r.data.refreshToken||"",user};saveAccount();store.set("loginFailures",{user,count:0});
+      const accountEmail=create?(recEmail||user+"@jogogoalball.app"):(loginEmail||user+"@jogogoalball.app");
+      const r=await http("POST",url,{email:accountEmail,password:pass,returnSecureToken:true},false);
+      if(r.code===200&&r.data.idToken){fb={uid:r.data.localId,token:r.data.idToken,refresh:r.data.refreshToken||"",user,email:accountEmail.endsWith("@jogogoalball.app")?"":accountEmail};saveAccount();
+        if(loginEmail){try{const pr=await http("GET",dbUrl("/profiles/"+fb.uid));if(pr.data&&pr.data.username){fb.user=pr.data.username;saveAccount()}}catch(e){}}store.set("loginFailures",{user,count:0});
         checkNewDeviceOnLogin(create,()=>{speak(create?"Conta criada! Bem-vindo ao online, "+spokenPerson(displayName(),user)+".":"Bem-vindo de volta, "+spokenPerson(displayName(),user)+".",false);startOnline()});return}
       const msg=(r.data&&r.data.error&&r.data.error.message)||"";
-      speak(msg.includes("EMAIL_EXISTS")?"Esse nome de usuário já existe. Escolha outro nome ou entre com sua conta.":
+      speak(msg.includes("EMAIL_EXISTS")?(recEmail?"Esse e-mail já tem conta. Entre com esse e-mail ou use outro e-mail de recuperação.":"Esse nome de usuário já existe. Escolha outro nome ou entre com sua conta."):
         msg.includes("WEAK_PASSWORD")?"Senha fraca. Use pelo menos seis letras ou números.":
         (!create&&noteLoginFailure(user)?"Senha errada muitas vezes seguidas. Proteção da conta: espera cinco minutos neste aparelho e tenta de novo. Sua conta não foi travada.":"Nome de usuário ou senha não conferem. Tente de novo devagar."));
     }catch(err){speak("Não consegui falar com o servidor do online. Confira a internet e tente de novo.")}
@@ -3747,23 +3771,70 @@ function authForm(create){
    Pede a senha atual e entra de novo antes, porque o Firebase exige
    entrada recente para mexer em nome e senha. */
 function savedAccountUser(){const saved=store.get("online",null);return fb.user||(saved&&saved.user)||""}
+function savedAccountEmail(){const saved=store.get("online",null);return fb.email||(saved&&saved.email)||""}
+/* Esqueci minha senha (pedido de Kauã 31/12/2026): manda link do
+   Firebase para o e-mail de recuperação da conta. Sem código nem
+   senha na conversa; a pessoa abre o link no e-mail, cria senha nova
+   e volta para entrar com e-mail e senha nova. Conta antiga sem
+   e-mail de recuperação precisa entrar uma vez e cadastrar em
+   Configurações, Opções da conta, E-mail de recuperação. */
+function forgotPasswordForm(){
+  menu=null;optsEl.innerHTML="";
+  const f=document.createElement("form");
+  f.innerHTML='<label for="em">E-mail de recuperação da conta</label><input id="em" type="email" autocomplete="email" autocapitalize="none">'+
+   '<button class="opt" type="submit">Mandar link para redefinir a senha</button><button class="opt" type="button" id="back">Voltar</button>';
+  optsEl.appendChild(f);
+  speak("Esqueci minha senha. Escreva o e-mail de recuperação que você cadastrou na conta. Eu mando um link para esse e-mail. Você abre o link, cria uma senha nova e depois entra aqui com esse e-mail e a senha nova. Se sua conta ainda não tem e-mail de recuperação, entre uma vez com nome e senha e cadastre em Configurações, Opções da conta, E-mail de recuperação.");
+  f.querySelector("#back").onclick=authChoice;
+  f.onsubmit=async e=>{e.preventDefault();
+    const email=f.querySelector("#em").value.trim().toLowerCase();
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){speak("E-mail não parece certo. Confira e tente de novo.");return}
+    speak("Mandando o link para "+email+". Aguarde um pouco.");
+    try{
+      const r=await http("POST","https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key="+FB_KEY,{requestType:"PASSWORD_RESET",email},false);
+      if(r.code===200){speak("Pronto. Se esse e-mail for o e-mail de recuperação de uma conta, o link para redefinir a senha chegou nele. Abra seu e-mail, toque no link, crie uma senha nova com pelo menos seis letras ou números. Depois volte aqui, entre com esse e-mail e a senha nova. Se não chegar em alguns minutos, confira o lixo eletrônico.");return}
+      speak("Não consegui mandar agora. Confira o e-mail e a internet e tente de novo.");
+    }catch(err){speak("Não consegui falar com o servidor do online. Confira a internet e tente de novo.")}
+  };
+}
+function recoveryEmailForm(){
+  accountForm("E-mail de recuperação",[
+    {id:"em",label:"E-mail de recuperação novo",type:"email",auto:"email"},
+    {id:"cur",label:"Senha atual",type:"password",auto:"current-password"},
+  ],"Salvar e-mail de recuperação","E-mail de recuperação. Escreva um e-mail de verdade, que você abre no celular, e sua senha atual. Se um dia esquecer a senha, o link para redefinir chega nesse e-mail. Depois de salvar, você também pode entrar com esse e-mail e sua senha.",async v=>{
+    const email=v.em.trim().toLowerCase();
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){speak("E-mail não parece certo. Confira e tente de novo.");return}
+    speak("Salvando seu e-mail de recuperação. Aguarde um pouco.");
+    try{
+      if(!await reauthAccount(v.cur)){speak("Senha atual não confere. Tente de novo devagar.");return}
+      const r=await updateAccountAuth({email});
+      if(r.code===200){fb.email=email;saveAccount();speak("E-mail de recuperação salvo! Se esquecer a senha, toque em Esqueci minha senha e o link chega em "+email+". Você também pode entrar com esse e-mail e sua senha.");setTimeout(accountOptionsMenu,1600);return}
+      const msg=(r.data&&r.data.error&&r.data.error.message)||"";
+      speak(msg.includes("EMAIL_EXISTS")?"Esse e-mail já tem outra conta. Use outro e-mail.":"Não consegui salvar agora. Confira a internet e tente de novo.");
+    }catch(err){speak("Não consegui falar com o servidor do online. Confira a internet e tente de novo.")}
+  });
+}
 function accountOptionsMenu(){
   const user=savedAccountUser();
   if(!user){showMenu("Opções da conta",[
     {label:"Entrar na conta do online",detail:"Primeiro entre na sua conta. Depois volte aqui para mudar nome ou senha.",action:()=>enterOnline()},
+    {label:"Esqueci minha senha",detail:"Manda um link de redefinir senha para seu e-mail de recuperação.",action:forgotPasswordForm},
     {label:"Voltar às configurações",action:settingsMenu},
   ],"Opções da conta. Você ainda não entrou na conta do online neste aparelho. Entrar na conta do online. Deslize para passar e toque duas vezes para escolher.",settingsMenu);return}
   showMenu("Opções da conta",[
     {label:"Minha conta: "+user,detail:"Este é seu nome de usuário atual.",action:()=>{speak("Sua conta é "+user+".");setTimeout(accountOptionsMenu,900)}},
     {label:"Mudar nome de usuário",detail:"Escolha um nome novo. Amigos, perfil e estatísticas continuam na mesma conta.",action:changeUsernameForm},
     {label:"Mudar senha",detail:"Escreva a senha atual e a senha nova.",action:changePasswordForm},
+    {label:"E-mail de recuperação"+(savedAccountEmail()?": "+savedAccountEmail():""),detail:"E-mail de verdade para receber o link se esquecer a senha.",action:recoveryEmailForm},
+    {label:"Esqueci minha senha",detail:"Manda um link de redefinir senha para seu e-mail de recuperação.",action:forgotPasswordForm},
     {label:"Voltar às configurações",action:settingsMenu},
   ],"Opções da conta, "+user+". Mudar nome de usuário. Deslize para passar e toque duas vezes para escolher.",settingsMenu);
 }
 async function reauthAccount(pass){
   const user=savedAccountUser();if(!user)return null;
-  const r=await http("POST","https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+FB_KEY,{email:user+"@jogogoalball.app",password:pass,returnSecureToken:true},false);
-  if(r.code===200&&r.data.idToken){fb={uid:r.data.localId,token:r.data.idToken,refresh:r.data.refreshToken||fb.refresh||"",user};saveAccount();return r.data}
+  const email=savedAccountEmail()||user+"@jogogoalball.app";
+  const r=await http("POST","https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+FB_KEY,{email,password:pass,returnSecureToken:true},false);
+  if(r.code===200&&r.data.idToken){fb={uid:r.data.localId,token:r.data.idToken,refresh:r.data.refreshToken||fb.refresh||"",user,email:email.endsWith("@jogogoalball.app")?"":email};saveAccount();return r.data}
   return null;
 }
 async function updateAccountAuth(fields){
@@ -3807,7 +3878,7 @@ function changeUsernameForm(){
     speak("Mudando seu nome para "+user+". Aguarde um pouco.");
     try{
       if(!await reauthAccount(v.cur)){speak("Senha atual não confere. Tente de novo devagar.");return}
-      const r=await updateAccountAuth({email:user+"@jogogoalball.app"});
+      const r=savedAccountEmail()?{code:200}:await updateAccountAuth({email:user+"@jogogoalball.app"});
       if(r.code===200){fb.user=user;saveAccount();publishProfile();publishPresence();
         speak("Nome mudado! Agora sua conta é "+user+". Entre com esse nome e a mesma senha.");setTimeout(accountOptionsMenu,1400);return}
       const msg=(r.data&&r.data.error&&r.data.error.message)||"";
@@ -5151,7 +5222,7 @@ function startInviteWatcher(){
   inviteWatcherStarted=true;
   const saved=store.get("online",null);
   if(saved&&saved.refresh&&!fb.token){
-    fb={uid:saved.uid,token:"",refresh:saved.refresh,user:saved.user};
+    fb={uid:saved.uid,token:"",refresh:saved.refresh,user:saved.user,email:saved.email||""};
     refreshToken().then(ok=>{if(ok)checkInvitesAndFriendRequests()});
   }
   clearInterval(inviteTimer);
@@ -5959,7 +6030,7 @@ function onlineTouch(x,dx,dy,adx,ady,curveFrom=-1,typeOverride=-1){
     clearOnlineThrowClock();
     const force=ady>45?(dy<0?2:0):1;
     let zone,type;
-    if(typeOverride===0||typeOverride===1){type=typeOverride;zone=tapZone}else if(adx>=45&&adx>=ady*.65){type=0;zone=dx<0?0:2}else{type=1;zone=tapZone} // arrastar= lisa, tocar=quicada
+    if(typeOverride===0||typeOverride===1){type=typeOverride;zone=type===0?(dx<0?0:2):tapZone}else if(adx>=28&&adx>=ady*.5){type=0;zone=dx<0?0:2}else{type=1;zone=tapZone} // arrastar= lisa, tocar=quicada
     onlineMatch.phase="wait";ballSound(zone,force,type,curveFrom);
     if(onlineMatch.host)hostAttackFromSeat(onlineMatch.table.attackerSeat??onlineMatch.seat,zone,force,type,false,curveFrom);
     else{sendOnlineAction("attack",zone,force,type,curveFrom);
