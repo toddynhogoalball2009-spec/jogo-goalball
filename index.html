@@ -1567,7 +1567,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.30-6";
+const SITE_VERSION="2026.12.30-7";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -3398,9 +3398,11 @@ function aiAttack(){
   match.phase="defend";
   const defender=match.solo?match.myPlayers[0]:match.myPlayers[zone];
   defenseCue(zone,force,type);
-  /* Lado primeiro e cedo: a janela de reação é de 2,2 a 3 segundos,
-     então "toque na esquerda" não pode chegar no fim da frase. */
-  setTimeout(()=>{if(match&&match.phase==="defend")speak(match.coachMode?("Defesa na "+sides[zone]+"! "+defender+", posição "+match.defensePos+". "+thrower+" arremessa."):("Defenda na "+sides[zone]+"! Toque na "+sides[zone]+"! "+defender+", posição "+match.defensePos+"."))},350);
+  /* Defesa é pelo som da bola, com fone: o narrador NÃO diz o lado
+     nem "toque na esquerda", senão entrega a dica e cobre o barulho
+     que indica para onde a bola vai (decisão do Icaro, 30/12/2026).
+     Só o modo técnico narra, porque lá quem defende é o time sozinho. */
+  if(match.coachMode)setTimeout(()=>{if(match&&match.phase==="defend")speak("Defesa do seu time! "+thrower+" arremessa.")},350);
   match.defendDeadlineAt=Date.now()+reactionWindowMs(force);
   const expireDefense=()=>{if(!match||match.phase!=="defend")return;
     if(match.paused){match.defendTimer=setTimeout(expireDefense,500);return}
@@ -3608,7 +3610,7 @@ function pauseMenu(fromMatch=false){
         speak("Jogo retomado. "+scoreText());
         if(match.coachMode){speak("Seu time continua jogando sozinho. Dois dedos pausa para substituição e tempo pedido.",false);if(match.phase==="intro")nextTurn(true);else if(match.phase!=="wait"&&match.phase!=="referee"&&match.phase!=="defend")nextTurn(match.nextMyAttack!==false)}
         else if(match.phase==="attack")speak("Sua vez de atacar. "+attackHowTo,false);
-        else if(match.phase==="defend"){speak("Defenda! Toque na "+sides[match.defenseZone]+"!",false);
+        else if(match.phase==="defend"){speak("Defenda! Ouça a bola.",false);
           clearTimeout(match.defendTimer);const dz=match.defenseZone,df=match.oppForce;
           match.defendTimer=setTimeout(()=>{if(match&&!match.paused&&match.phase==="defend")resolveShot(false,dz,df,-1)},6400);}
         else nextTurn(match.nextMyAttack!==false);
@@ -5908,9 +5910,10 @@ function onEvent(t,ev){
     onlineMatch.defendLocalTimer=setTimeout(()=>{if(!onlineMatch||onlineMatch.lastEvent!==seq||onlineMatch.phase!=="defend")return;
       onlineMatch.phase="wait"; // não clicou dentro da janela de reação: gol do outro time
       if(onlineMatch.host)hostResolve(-1);else sendOnlineAction("defend",-1,1,1)},reactionWindowMs(ev.attackForce??1));
-    // Lado primeiro e cedo: a janela de reação já está correndo.
-    setTimeout(()=>{if(!onlineMatch||onlineMatch.lastEvent!==seq||onlineMatch.phase!=="defend")return;
-      speak("Defenda na "+sides[ev.defenseZone]+"! Toque na "+sides[ev.defenseZone]+"!"+(ev.defenderSeat===onlineMatch.seat?"":" Defenda por "+seatSpoken(seatAt(t,ev.defenderSeat))+".")+" Posição "+ev.defensePos+".")},350);
+    /* Sem aviso falado para quem defende: a defesa é pelo som da bola
+       no fone, sem dica de lado do narrador (decisão do Icaro,
+       30/12/2026). O texto completo do evento já é suprimido para o
+       defensor mais acima. */
   }else if(ev.phase==="defend"){
     onlineMatch.phase="wait";
   }else{
