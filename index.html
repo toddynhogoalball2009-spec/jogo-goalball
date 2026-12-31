@@ -328,8 +328,8 @@ const bots=[
 ["Engraçado",[["",["Whindersson Nunes","Tirulipa","Carlinhos Maia","Gkay","Renato Albani","Bruna Louise"]]]]];
 const levels=["fácil","médio","difícil"];
 const sides=["esquerda","centro","direita"], forces=["força fraca","força média","força forte"];
-const throwTypes=["bola quicada","bola quicada"]; /* bola lisa tirada: pouco barulho, não dava para diferenciar o lado */
-const attackHowTo="Toque ou deslize: esquerda, centro ou direita. Para cima, força forte. Para baixo, fraca. Deslize em curva para bola com efeito.";
+const throwTypes=["bola lisa","bola quicada"]; /* 0=lisa (deslizar/arrastar), 1=quicada (tocar) */
+const attackHowTo="Celular em pé, modo retrato. Arraste o dedo para o lado para bola lisa. Toque no lado para bola quicada. Para cima, força forte. Para baixo, fraca. Deslize em curva para bola com efeito.";
 /* Fotos e sons limpos em arquivos de dados (texto) carregados sob demanda:
    fotos-dados.js só quando a tela de pessoa/jogador abre; sons-dados.js só
    quando um som limpo toca pela primeira vez. Assim a abertura fica leve. */
@@ -723,7 +723,7 @@ const goalClips={bola:"data:audio/mpeg;base64,SUQzBAAAAAABBlRYWFgAAAASAAADbWFqb3
 // fora) e tocada por elemento de áudio destravado no toque: no iPhone o
 // caminho antigo (buscar, decodificar e tocar pelo AudioContext parado)
 // fazia a bola não aparecer no site.
-const ballPool=[];let ballPoolIdx=0,ballPan=null;
+const ballPool=[];let ballPoolIdx=0,ballPan=null,ballFilter=null;
 function primeBall(){
   if(ballPool.length)return;
   const a=new Audio(goalClips.bola);a.preload="auto";try{a.load()}catch(e){}ballPool.push(a);
@@ -731,11 +731,12 @@ function primeBall(){
   // mesmo arremessando para a esquerda ou para a direita.
   try{const ac=audio();if(ac.createStereoPanner&&ac.createMediaElementSource){
     const src=ac.createMediaElementSource(a);ballPan=ac.createStereoPanner();ballPan.pan.value=0;
-    src.connect(ballPan);ballPan.connect(ac.destination);}}catch(e){ballPan=null}
+    src.connect(ballPan);ballFilter=ac.createBiquadFilter();ballFilter.type="lowpass";ballFilter.frequency.value=18000;ballPan.connect(ballFilter);ballFilter.connect(ac.destination);}}catch(e){ballPan=null;ballFilter=null}
 }
-function playBallClip(zone,force,curveFrom=-1){
+function playBallClip(zone,force,curveFrom=-1,type=1){
   primeBall();
   try{audio()}catch(e){}
+  if(ballFilter)try{const ac0=audio();ballFilter.frequency.setValueAtTime(type===0?850:18000,ac0.currentTime)}catch(e){} /* mesma bola do Bryan: lisa rola abafada/contínua, quicada bate clara; ritmo não muda */
   if(ballPan)try{
     const ac=audio(),now=ac.currentTime;
     ballPan.pan.cancelScheduledValues(now);
@@ -773,7 +774,7 @@ function ballSound(zone,force=1,type=1,curveFrom=-1){
      áudio de arremesso por cima, nem bola lisa de pouco barulho. */
   lastLocalBallAt=Date.now();lastLocalBallZone=zone;lastLocalBallCurve=curveFrom;
   stopCleanAudios(["bola","arbitro","torcida","ambiente"]);
-  try{playBallClip(zone,force,curveFrom);return}catch(e){}
+  try{playBallClip(zone,force,curveFrom,type);return}catch(e){}
   bells(zone,force,curveFrom);
 }
 
@@ -1433,7 +1434,7 @@ document.addEventListener("touchend",e=>{
     cancelWebThrow();
     const force=ady>45?(dy<0?2:0):1;
     let zone,type;
-    if(adx>=45&&adx>=ady*.65){type=1;zone=dx<0?0:2} // deslizar p/ lado arremessa naquele lado, bola quicada
+    if(adx>=45&&adx>=ady*.65){type=0;zone=dx<0?0:2} // arrastar/deslizar p/ lado = bola lisa naquele lado
     else{type=1;zone=touchStart.x<innerWidth/3?0:touchStart.x>innerWidth*2/3?2:1} // tocar = quicada
     const curve=curveFromGesture(touchStart,touchStart.path,dx,dy,zone);
     matchAttack(zone,force,type,curve); touchStart=null; return;
@@ -1509,7 +1510,7 @@ document.addEventListener("keydown",e=>{
       const x=zone===0?innerWidth/6:zone===2?innerWidth*5/6:innerWidth/2;
       // onlineTouch le zona pelo x e forca/tipo pelo gesto; gesto sintetico:
       const dy=force===2?-60:force===0?60:0;
-      onlineTouch(x,0,dy,0,Math.abs(dy));
+      onlineTouch(x,0,dy,0,Math.abs(dy),-1,type); // Z X C lisa também no online
       return;
     }
     if(match&&match.phase==="referee"){buzz(40);statusEl.textContent="Espera o play do árbitro para arremessar.";return}
@@ -1567,7 +1568,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2026.12.30-7";
+const SITE_VERSION="2026.12.31-1";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -2918,15 +2919,16 @@ function tutorialStepsFor(kind){
     :"Nos menus, quem fala é o VoiceOver do seu iPhone, do jeito normal: deslize para passar pelas opções ouvindo cada uma, e toque duas vezes para escolher. Só na hora da partida o jogo avisa para suspender o VoiceOver. Aí o narrador do jogo assume e fala tudo.";
   const attackStep=kind==="computador"
     ?"Para arremessar no teclado, espere o árbitro falar Quiet please, apitar e falar Play. A torcida cala antes do arremesso. Tecla A arremessa na esquerda, S no centro e D na direita, bola quicada. Teclas Z, X e C arremessam bola lisa, que rola no chão. Shift junto é força forte, Alt junto é força fraca. Depois do Play, você tem dez segundos para arremessar."
-    :"Para arremessar, espere o árbitro falar Quiet please, apitar e falar Play. A torcida cala antes do arremesso. Deslize o dedo para a esquerda ou para a direita para bola lisa, que rola no chão. Toque no lado para bola quicada, que bate quicando. Depois do Play, você tem dez segundos para arremessar: aos sete, dois toques curtinhos avisam; aos dez, é falta por demora.";
+    :"Para arremessar, espere o árbitro falar Quiet please, apitar e falar Play. A torcida cala antes do arremesso. Com o celular em pé, no modo retrato, arraste o dedo deslizando para a esquerda ou para a direita para bola lisa, que rola no chão. Toque no lado, sem arrastar, para bola quicada, que bate quicando. Depois do Play, você tem dez segundos para arremessar: aos sete, dois toques curtinhos avisam; aos dez, é falta por demora.";
   const defendStep=kind==="computador"
     ?"Para defender no teclado, ouça de que lado a bola vem, com fone fica melhor: esquerda, centro ou direita. Aperte A para esquerda, S para centro e D para direita. As setas para esquerda, para baixo e para direita também defendem. A defesa é do mesmo jeito para bola lisa e para bola quicada."
     :"Para defender, ouça de que lado a bola vem, com fone fica melhor: esquerda, centro ou direita. Toque naquele lado da tela para defender. A defesa é do mesmo jeito para bola lisa e para bola quicada. Você tem alguns segundos, sem pressa.";
   const pauseStep=kind==="computador"
     ?"Durante a partida, aperte P ou Esc para pausar. Na pausa dá para continuar, ouvir o placar, ouvir a dica do técnico de IA e voltar aos menus. Aperte V para entrar ou sair da voz ao vivo no online."
     :"Durante a partida, toque com dois dedos para pausar. Na pausa dá para continuar, ouvir o placar, ouvir a dica do técnico de IA, salvar a partida online para continuar depois e voltar aos menus. Toque com três dedos para entrar ou sair da voz ao vivo no online.";
+  const portraitStep=kind==="computador"?"":"Segure o celular em pé, no modo retrato, com a tela comprida para cima. Neste jogo é assim, diferente de outros jogos que são deitados, no modo paisagem. Não vire o celular de lado para jogar.";
   return [
-   "Bem-vindo ao World Goalball Championship 2027, versão dois mil e vinte e sete. Este é o tutorial do "+deviceNames[kind]+". Ele é rapidinho e dá para pular quando quiser. No fim do tutorial dá para ouvir o tutorial de outro aparelho: computador, Android ou iPhone.",
+   "Bem-vindo ao World Goalball Championship 2027, versão dois mil e vinte e sete. Este é o tutorial do "+deviceNames[kind]+". "+portraitStep+" Ele é rapidinho e dá para pular quando quiser. No fim do tutorial dá para ouvir o tutorial de outro aparelho: computador, Android ou iPhone.",
    menuStep,
    attackStep,
    defendStep,
@@ -5936,7 +5938,7 @@ function sendOnlineActionRetry(type,zone,force,throwType,evSeq,attempt,curveFrom
     .catch(()=>{if(attempt<3&&onlineMatch&&onlineMatch.lastEvent===evSeq)
       setTimeout(()=>sendOnlineActionRetry(type,zone,force,throwType,evSeq,attempt+1,curveFrom),700)});
 }
-function onlineTouch(x,dx,dy,adx,ady,curveFrom=-1){
+function onlineTouch(x,dx,dy,adx,ady,curveFrom=-1,typeOverride=-1){
   if(!onlineMatch)return;
   if(onlineMatch.phase==="finished"){
     const zone=x<innerWidth/3?0:x>innerWidth*2/3?2:1;
@@ -5950,7 +5952,7 @@ function onlineTouch(x,dx,dy,adx,ady,curveFrom=-1){
     clearOnlineThrowClock();
     const force=ady>45?(dy<0?2:0):1;
     let zone,type;
-    if(adx>=45&&adx>=ady*.65){type=1;zone=dx<0?0:2}else{type=1;zone=tapZone}
+    if(typeOverride===0||typeOverride===1){type=typeOverride;zone=tapZone}else if(adx>=45&&adx>=ady*.65){type=0;zone=dx<0?0:2}else{type=1;zone=tapZone} // arrastar= lisa, tocar=quicada
     onlineMatch.phase="wait";ballSound(zone,force,type,curveFrom);
     if(onlineMatch.host)hostAttackFromSeat(onlineMatch.table.attackerSeat??onlineMatch.seat,zone,force,type,false,curveFrom);
     else{sendOnlineAction("attack",zone,force,type,curveFrom);
