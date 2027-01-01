@@ -466,6 +466,9 @@ function coachVoice(){
   }catch(e){return voice}
 }
 function speakCoach(text){speak(text,false,1,{priority:0,voice:"coach",matchGate:true})}
+/* Voz do jornalista da carreira: outra voz, mais aguda e rapida que a
+   do narradorzinho e diferente da grave do tecnico, para nao confundir. */
+function speakJournalist(text){speak(text,false,1,{priority:1,voice:"journalist",matchGate:true})}
 function stopLiveEventExplanation(updateStatus=false){
   if(!liveEventExplaining)return false;
   liveEventExplaining=false;liveEventExplainToken++;
@@ -578,9 +581,10 @@ function pumpSpeech(){
     try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
     const u=new SpeechSynthesisUtterance(item.text);u.lang="pt-BR";
     const isCoach=item.hooks?.voice==="coach";
-    if(!useDefaultVoice){const v=isCoach?coachVoice():voice;if(v)u.voice=v}
-    u.pitch=isCoach?.62:1;
-    u.rate=voiceRates[voiceRateIndex].rate*(isCoach?.94:1);
+    const isJournalist=item.hooks?.voice==="journalist";
+    if(!useDefaultVoice){const v=(isCoach||isJournalist)?coachVoice():voice;if(v)u.voice=v}
+    u.pitch=isCoach?.62:isJournalist?1.35:1;
+    u.rate=voiceRates[voiceRateIndex].rate*(isCoach?.94:isJournalist?1.08:1);
     const vol=item.volume*narratorVolumeFactor();
     u.volume=vol>0?Math.min(1,vol):1;
     lastUtterance=u;
@@ -1636,7 +1640,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.01-6";
+const SITE_VERSION="2027.01.01-7";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -2619,7 +2623,6 @@ function beforeMatchMenu(){
     toggleItem("Foto oficial do time",()=>officialPhotoEnabled,v=>{officialPhotoEnabled=v;store.set("officialPhotoEnabled",v);if(v)cameraClick(0)},"Os dois times posam para a foto, com posição, cores do uniforme, bandeira e titulares falados. Toque pula.",beforeMatchMenu,on=>on?"Foto oficial do time ligada.":"Foto oficial do time desligada. A partida começa sem foto oficial."),
     toggleItem("Ficha falada do adversário",()=>opponentCardEnabled,v=>{opponentCardEnabled=v;store.set("opponentCardEnabled",v)},"Ficha curtinha do adversário com titulares, técnico e tamanho do elenco. Toque na tela pula.",beforeMatchMenu),
     {label:"Hinos dos países no Mundial: "+(anthemEnabled?"ativado":"desativado"),detail:"Antes do jogo no Mundial, toca o hino dos dois países. Toque pula.",action:()=>{anthemEnabled=!anthemEnabled;store.set("anthemEnabled",anthemEnabled);speak("Hinos dos países no Mundial "+(anthemEnabled?"ativado":"desativado")+".");setTimeout(beforeMatchMenu,800)}},
-    {label:"Descrição da foto e do uniforme "+(photoDescEnabled?"ligada":"desligada"),detail:"Na foto oficial, o narrador fala posição, cores do uniforme, bandeira e nome do time. Toque pula.",action:()=>{photoDescEnabled=!photoDescEnabled;store.set("photoDescEnabled",photoDescEnabled);speak("Descrição falada da foto, uniforme e bandeira "+(photoDescEnabled?"ligada. Na foto oficial, você ouve posição, cores, bandeira e nome escrito.":"desligada. A foto oficial volta à descrição curtinha."));setTimeout(beforeMatchMenu,900)}},
     {label:"Voltar às pastas de configurações",action:settingsMenu},
   ],"Antes da partida. Apresentação, foto oficial, descrição do uniforme, ficha do adversário e hinos.");
 }
@@ -2691,7 +2694,6 @@ function acessibilidadeMenu(){
 }
 function vozChatMenu(){
   showMenu("Voz e chat online",[
-    {label:"Limpar a voz dos amigos no chat "+(cleanVoiceEnabled?"ligada":"desligada"),detail:"Tira barulho de fundo da voz dos amigos. Não mexe no som da bola. Nada é gravado.",action:()=>{cleanVoiceEnabled=!cleanVoiceEnabled;store.set("cleanVoiceEnabled",cleanVoiceEnabled);if(liveVoice)liveVoice.setCleanVoice(cleanVoiceEnabled);speak("Limpar a voz dos amigos "+(cleanVoiceEnabled?"ligada. Na voz ao vivo, o aparelho tira o barulho de fundo da voz de quem fala.":"desligada. A voz ao vivo vai do jeito que o microfone captar."));setTimeout(vozChatMenu,900)}},
     toggleItem("Legenda ao vivo da voz",()=>captionsEnabled,v=>{captionsEnabled=v;store.set("captionsEnabled",v);if(v)startCaptions();else stopCaptions()},"A fala vira legenda na tela. Se o aparelho não tiver, o jogo avisa e segue sem legenda.",vozChatMenu),
     {label:"Voltar às pastas de configurações",action:settingsMenu},
   ],"Voz e chat online. Limpar a voz dos amigos e legenda ao vivo da voz.");
@@ -2699,8 +2701,6 @@ function vozChatMenu(){
 function contaSegurancaMenu(){
   showMenu("Conta e segurança",[
     {label:"Opções da conta",detail:"Trocar nome, trocar senha, e-mail de recuperação e sair da conta.",action:accountOptionsMenu},
-    {label:"Proteção da conta ligada",detail:"Aparelho novo pede confirmação. Senha errada muitas vezes espera cinco minutos neste aparelho.",action:()=>{speak("Proteção da conta ligada. Aparelho novo pede confirmação falada e avisa os outros aparelhos. Cinco senhas erradas seguidas travam a entrada neste aparelho por cinco minutos, e depois libera sozinho.");setTimeout(contaSegurancaMenu,1200)}},
-    {label:"Atualização que volta sozinha ligada",detail:"Se a versão nova quebrar, o jogo volta sozinho para a anterior boa, sem apagar nada seu.",action:()=>{speak("Atualização que volta sozinha ligada. A versão anterior boa fica guardada aqui. Se a nova quebrar ao abrir, volto sozinho para a anterior e aviso, sem apagar nada seu.");setTimeout(contaSegurancaMenu,1200)}},
     {label:"Voltar às pastas de configurações",action:settingsMenu},
   ],"Conta e segurança. Opções da conta, proteção da conta e atualização que volta sozinha.");
 }
@@ -2719,7 +2719,7 @@ function settingsMenu(){
     {label:"Durante a partida",detail:"Vibração, dicas do técnico, leitura tática, coração no lance decisivo e pausar se o fone cair.",action:duranteMenu},
     {label:"Controles e gestos",detail:"Falar com o jogo nos menus e arremessar e defender com movimento do celular.",action:controlesMenu},
     {label:"Acessibilidade",detail:"Linguagem simples e tela para baixa visão, com tamanho da letra e cores.",action:acessibilidadeMenu},
-    {label:"Voz e chat online",detail:"Limpar a voz dos amigos no chat e legenda ao vivo da voz.",action:vozChatMenu},
+    {label:"Voz e chat online",detail:"Legenda ao vivo da voz dos amigos.",action:vozChatMenu},
     {label:"Conta e segurança",detail:"Opções da conta, proteção da conta e atualização que volta sozinha.",action:contaSegurancaMenu},
     {label:"Ajuda e sobre o jogo",detail:"Tutorial, mostrar o tutorial ao abrir e sobre o jogo, com os créditos.",action:ajudaMenu},
     {label:"Voltar ao menu principal",action:mainMenu},
@@ -6706,7 +6706,7 @@ function careerStart(team,athlete){
   const fixtures=group.slice(1).map(name=>({opp:name,phase:"Fase de grupos",played:false,my:null,oppScore:null}));
   const st={compIdx,compName:DATA[compIdx].name,category,teamName:team.name,athlete,
     group,fixtures,points:0,wins:0,draws:0,losses:0,goalsFor:0,goalsAgainst:0,
-    stage:"grupos",finished:false,champion:false};
+    stage:"grupos",finished:false,champion:false,moral:50,torcida:50,entrevistas:0};
   careerSave(st);
   speak("Carreira criada! Você é "+athlete+", do "+team.name+", no "+st.compName+". Grupo com "+group.join(", ")+". São "+fixtures.length+" jogos na fase de grupos. Os dois primeiros avançam para o mata-mata.");
   setTimeout(careerHub,1200)}
@@ -6720,7 +6720,7 @@ function careerHub(){const st=careerState();if(!st){careerMenu();return}
   if(next)opts.push({label:"Jogar a próxima partida: "+next.phase+" contra "+next.opp,
     detail:"Partida offline da carreira, valendo pela temporada.",action:()=>careerPlayNext()});
   opts.push({label:"Ouvir meu grupo e minha campanha",
-    detail:"Grupo: "+table+". Vitórias "+st.wins+", empates "+st.draws+", derrotas "+st.losses+". Gols feitos "+st.goalsFor+", sofridos "+st.goalsAgainst+".",
+    detail:"Moral "+(st.moral??50)+" de 100. Torcida "+(st.torcida??50)+" de 100. Grupo: "+table+". Vitórias "+st.wins+", empates "+st.draws+", derrotas "+st.losses+". Gols feitos "+st.goalsFor+", sofridos "+st.goalsAgainst+".",
     action:()=>{speak("Grupo: "+table+". Sua campanha: "+st.wins+" vitórias, "+st.draws+" empates, "+st.losses+" derrotas. Gols feitos "+st.goalsFor+", sofridos "+st.goalsAgainst+".");setTimeout(careerHub,900)}});
   opts.push({label:"Voltar para Jogar offline",action:offlineMenu});
   showMenu("Carreira de "+st.athlete,opts,
@@ -6731,9 +6731,67 @@ function careerPlayNext(){const st=careerState();if(!st)return;
   const myTeam=pool().find(t=>t.name===st.teamName);
   const oppTeam=pool().find(t=>t.name===next.opp);
   if(!myTeam||!oppTeam){speak("Não achei os times da carreira. Comece uma carreira nova.");setTimeout(careerMenu,900);return}
+  if(careerInterviewDue(st,next)&&!next.entrevistaFeita){careerInterview(st,next,myTeam,oppTeam);return}
+  careerStartMatch(st,next,myTeam,oppTeam)}
+function careerStartMatch(st,next,myTeam,oppTeam){
   pendingOpponent=oppTeam;pendingCareerMatch=true;pendingCareerPhase=next.phase;
-  speak("Partida da carreira: "+next.phase+". "+st.teamName+" contra "+next.opp+". Você joga como "+st.athlete+".");
+  speak("Partida da carreira: "+next.phase+". "+st.teamName+" contra "+next.opp+". Você joga como "+st.athlete+". Moral "+(st.moral??50)+", torcida "+(st.torcida??50)+".");
   setTimeout(()=>startOffline(myTeam),1000)}
+/* Jornalista da carreira (Kaua 01/01/2027): entrevista falada na estreia,
+   nas quartas, na semifinal, na final e em jogo importante do grupo
+   (ultimo jogo valendo vaga). Pergunta com treta leve, tres respostas e
+   opcao de pular: nunca trava a partida. Resposta mexe na moral do
+   atleta e no apoio da torcida, guardados na carreira. */
+function careerInterviewDue(st,next){
+  if(!st.fixtures.some(f=>f.played))return true; // estreia
+  if(["Quartas de final","Semifinal","Final"].includes(next.phase))return true;
+  const restantes=st.fixtures.filter(f=>!f.played&&f.phase==="Fase de grupos");
+  return next.phase==="Fase de grupos"&&restantes.length===1; // jogo importante: ultimo do grupo
+}
+function careerInterviewQuestion(st,next){
+  const estreia=!st.fixtures.some(f=>f.played);
+  if(estreia)return{q:"Estreia na carreira, "+st.athlete+"! Nervoso ou confiante para enfrentar o "+next.opp+"?",
+    opts:[{label:"Confiante: treinei para isso",moral:8,torcida:6,reply:"Confiança de quem treina. A torcida gostou!"},
+          {label:"Nervoso, mas vou dar tudo",moral:4,torcida:8,reply:"Sinceridade que a torcida abraça. Boa estreia!"},
+          {label:"Sem pressão: é só mais um jogo",moral:2,torcida:-4,reply:"Frio demais, hein? A torcida queria mais fogo."}]};
+  if(next.phase==="Final")return{q:"Final contra o "+next.opp+"! O rival disse que o troféu já é dele. O que você responde?",
+    opts:[{label:"Troféu se ganha em quadra",moral:8,torcida:10,reply:"Resposta de campeão. A torcida explodiu!"},
+          {label:"Respeito o rival, mas viemos pelo título",moral:6,torcida:6,reply:"Respeito e ambição. Bonito de ouvir."},
+          {label:"Ele que fale. Eu jogo",moral:5,torcida:2,reply:"Curto e grosso. A torcida riu."}]};
+  if(next.phase==="Semifinal")return{q:"Semifinal contra o "+next.opp+". Falam que seu time só chegou aqui na sorte. Verdade?",
+    opts:[{label:"Sorte é de quem treina todo dia",moral:8,torcida:8,reply:"Boa! A torcida comprou a briga junto."},
+          {label:"Não ligo para fofoca, foco no jogo",moral:6,torcida:3,reply:"Cabeça fria de semifinalista."},
+          {label:"Se é sorte, que continue",moral:3,torcida:5,reply:"A torcida riu e aplaudiu a malandragem."}]};
+  if(next.phase==="Quartas de final")return{q:"Quartas de final contra o "+next.opp+"! Um jornalista rival escreveu que você some em jogo grande. E aí?",
+    opts:[{label:"Hoje ele vai ter que escrever outra coisa",moral:9,torcida:8,reply:"Provocação respondida. Torcida em pé!"},
+          {label:"Respondo jogando, não falando",moral:7,torcida:4,reply:"Atitude de atleta grande."},
+          {label:"Nem leio essas coisas",moral:2,torcida:-2,reply:"A torcida queria uma resposta mais quente."}]};
+  return{q:"Jogo importante contra o "+next.opp+", valendo vaga. A torcida está cobrando vitória. Como você entra?",
+    opts:[{label:"Com a torcida junto, ninguém segura",moral:6,torcida:10,reply:"A torcida abraçou o time!"},
+          {label:"Um lance de cada vez, sem desespero",moral:7,torcida:4,reply:"Calma de quem sabe o caminho."},
+          {label:"Cobrança faz parte, mas quem joga sou eu",moral:3,torcida:-5,reply:"A torcida não gostou muito dessa."}]};
+}
+function careerInterview(st,next,myTeam,oppTeam){
+  const {q,opts}=careerInterviewQuestion(st,next);
+  const fase=!st.fixtures.some(f=>f.played)?"Estreia":next.phase;
+  speakJournalist("Entrevista do jornalista. "+q);
+  const menuOpts=opts.map(o=>({label:o.label,
+    detail:"Responder assim na entrevista.",
+    action:()=>{
+      st.moral=Math.max(0,Math.min(100,(st.moral??50)+o.moral));
+      st.torcida=Math.max(0,Math.min(100,(st.torcida??50)+o.torcida));
+      st.entrevistas=(st.entrevistas||0)+1;next.entrevistaFeita=true;careerSave(st);
+      speakJournalist(o.reply+" Moral agora "+st.moral+" de 100. Torcida "+st.torcida+" de 100.");
+      showMenu("Entrevista feita",[
+        {label:"Começar a partida: "+next.phase+" contra "+next.opp,action:()=>careerStartMatch(st,next,myTeam,oppTeam)},
+        {label:"Voltar para a carreira",action:careerHub}],
+        o.reply+" Moral "+st.moral+", torcida "+st.torcida+". Pronto para jogar?",careerHub);
+    }}));
+  menuOpts.push({label:"Pular a entrevista e jogar",
+    detail:"Sem responder. Moral e torcida ficam como estão.",
+    action:()=>{next.entrevistaFeita=true;careerSave(st);careerStartMatch(st,next,myTeam,oppTeam)}});
+  showMenu("Jornalista: "+fase,menuOpts,
+    "Entrevista do jornalista. "+q+" Escolha sua resposta, ou pule a entrevista e jogue.",careerHub)}
 function careerOnFinish(m){const st=careerState();if(!st||st.finished)return null;
   const f=careerNext(st);if(!f)return null;
   f.played=true;f.my=m.myScore;f.oppScore=m.oppScore;
@@ -6745,7 +6803,11 @@ function careerOnFinish(m){const st=careerState();if(!st||st.finished)return nul
   else{st.draws++;if(f.phase==="Fase de grupos")st.points+=1}
   let msg="";
   if(f.phase!=="Fase de grupos"){
-    if(careerWon&&f.phase==="Semifinal"){
+    if(careerWon&&f.phase==="Quartas de final"){
+      const semiOpp=st.group.find(n=>n!==st.teamName&&n!==f.opp)||f.opp;
+      st.fixtures.push({opp:semiOpp,phase:"Semifinal",played:false,my:null,oppScore:null});
+      msg=" Você está na semifinal da carreira contra "+semiOpp+"!";
+    }else if(careerWon&&f.phase==="Semifinal"){
       const finalOpp=st.group.find(n=>n!==st.teamName&&n!==f.opp)||f.opp;
       st.fixtures.push({opp:finalOpp,phase:"Final",played:false,my:null,oppScore:null});
       msg=" Você está na final da carreira contra "+finalOpp+"!";
@@ -6756,8 +6818,8 @@ function careerOnFinish(m){const st=careerState();if(!st||st.finished)return nul
   }else if(!careerNext(st)){
     // Fim dos grupos: classificação provisória pelos seus pontos (estrutura do jogo).
     if(st.points>=4){const semiOpp=st.group[st.group.length-1]===st.teamName?st.group[1]:st.group[st.group.length-1];
-      st.fixtures.push({opp:semiOpp,phase:"Semifinal",played:false,my:null,oppScore:null});
-      msg=" Fim da fase de grupos com "+st.points+" pontos. Você avançou para a semifinal contra "+semiOpp+"!";
+      st.fixtures.push({opp:semiOpp,phase:"Quartas de final",played:false,my:null,oppScore:null});
+      msg=" Fim da fase de grupos com "+st.points+" pontos. Você avançou para as quartas de final contra "+semiOpp+"!";
     }else{st.finished=true;msg=" Fim da fase de grupos com "+st.points+" pontos. Desta vez não deu para avançar."}
   }
   careerSave(st);
