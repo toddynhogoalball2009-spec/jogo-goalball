@@ -27,5 +27,8 @@ ok('opções conta completas',['Mudar nome de usuário','Mudar senha','E-mail de
 ok('aviso e-mail uma vez',html.includes('recoveryEmailNoticeShown'));
 ok('versão pública 2027 falada',html.includes('versão dois mil e vinte e sete'));
 ok('sintaxe scripts',(()=>{try{for(const s of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new Function(s[1]);return true}catch(e){console.log(e.message);return false}})());
+ok('pausa online parar ou continuar',['Continuar jogando','Parar jogo atual e voltar para a mesa','confirmStopOnlineMatch','stopOnlineMatchToTable'].every(x=>html.includes(x)));
+ok('espectador pede e senta ao voltar mesa',html.includes('Pedir para parar o jogo atual e jogar desde o começo')&&html.includes('stopRequest')&&html.includes('joinTable(t,null)'));
+ok('parar zera placar e libera companheiro',html.includes('status:"waiting",phase:"wait",scoreHost:0,scoreGuest:0')&&html.includes('st.companion'));
 console.log(fail?`\n${fail} teste(s) falharam. NÃO publique.`:'\nTodos os testes passaram.');
 process.exit(fail?1:0);
