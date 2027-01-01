@@ -454,6 +454,18 @@ function pickVoice(){
   }catch(e){voice=null}
 }
 if("speechSynthesis" in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
+/* Voz do tecnico (Kaua 01/01/2027): diferente da do narradorzinho
+   para nao confundir nem sobrecarregar o narrador. Se o aparelho tiver
+   outra voz em portugues, usa ela; senao, a mesma voz bem mais grave
+   e um pouco mais devagar. Dica entra na fila com prioridade baixa:
+   gol, placar, arbitro e Pode arremessar passam na frente. */
+function coachVoice(){
+  try{
+    const vs=(speechSynthesis.getVoices()||[]).filter(v=>/^pt/i.test(v.lang)&&v.localService!==false);
+    return vs.find(v=>v!==voice)||voice||null;
+  }catch(e){return voice}
+}
+function speakCoach(text){speak(text,false,1,{priority:0,voice:"coach",matchGate:true})}
 function stopLiveEventExplanation(updateStatus=false){
   if(!liveEventExplaining)return false;
   liveEventExplaining=false;liveEventExplainToken++;
@@ -565,8 +577,10 @@ function pumpSpeech(){
     if(currentSpeechItem!==item)return;
     try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}
     const u=new SpeechSynthesisUtterance(item.text);u.lang="pt-BR";
-    if(!useDefaultVoice&&voice)u.voice=voice;
-    u.rate=voiceRates[voiceRateIndex].rate;
+    const isCoach=item.hooks?.voice==="coach";
+    if(!useDefaultVoice){const v=isCoach?coachVoice():voice;if(v)u.voice=v}
+    u.pitch=isCoach?.62:1;
+    u.rate=voiceRates[voiceRateIndex].rate*(isCoach?.94:1);
     const vol=item.volume*narratorVolumeFactor();
     u.volume=vol>0?Math.min(1,vol):1;
     lastUtterance=u;
@@ -1622,7 +1636,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.01-3";
+const SITE_VERSION="2027.01.01-4";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -1981,7 +1995,7 @@ function runVoicePause(kind){
     const txt=match?scoreText():(onlineMatch&&onlineMatch.table?("Placar: "+onlineMatch.table.hostTeam+" "+onlineMatch.table.scoreHost+", "+onlineMatch.table.guestTeam+" "+onlineMatch.table.scoreGuest+"."):"Sem partida agora.");
     speak(txt);setTimeout(pauseMenu,1800);return;
   }
-  if(kind==="tip"){speak(aiCoachTipText());setTimeout(pauseMenu,5200);return}
+  if(kind==="tip"){speakCoach(aiCoachTipText());setTimeout(pauseMenu,5200);return}
   if(kind==="timeout"){
     if(match&&match.coachMode){
       match.coachTimeouts=(match.coachTimeouts||0)+1;
@@ -2593,7 +2607,7 @@ function settingsMenu(){
     {label:"Apresentação dos times com torcida "+(entranceEnabled?"ligada":"desligada"),detail:"Antes da partida, o narrador apresenta os times e os titulares com a torcida gritando. Toque na tela pula.",action:()=>{entranceEnabled=!entranceEnabled;store.set("entranceEnabled",entranceEnabled);speak("Apresentação dos times com torcida "+(entranceEnabled?"ligada":"desligada")+".");if(entranceEnabled)noise(1.2,.3*crowdVolumeFactor());setTimeout(settingsMenu,700)}},
     {label:"Foto oficial do time "+(officialPhotoEnabled?"ligada":"desligada"),detail:"Antes da partida, os dois times posam para a foto, com titulares falados. Toque pula.",action:()=>{officialPhotoEnabled=!officialPhotoEnabled;store.set("officialPhotoEnabled",officialPhotoEnabled);speak("Foto oficial do time "+(officialPhotoEnabled?"ligada. Antes da partida, os dois times posam para a foto oficial.":"desligada. A partida começa sem foto oficial."));if(officialPhotoEnabled)cameraClick(0);setTimeout(settingsMenu,900)}},
     {label:"Ficha falada do adversário "+(opponentCardEnabled?"ligada":"desligada"),detail:"Antes da partida, ficha curtinha do adversário com titulares, técnico e tamanho do elenco da lista do jogo, sem inventar ponto fraco. Toque na tela pula.",action:()=>{opponentCardEnabled=!opponentCardEnabled;store.set("opponentCardEnabled",opponentCardEnabled);speak("Ficha falada do adversário "+(opponentCardEnabled?"ligada. Antes da partida, você ouve a ficha curtinha do adversário.":"desligada. A partida começa sem ficha."));setTimeout(settingsMenu,900)}},
-    {label:"Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas"),detail:"Na pausa e no intervalo, o técnico de IA dá uma dica curta pelo placar e pelos lances.",action:()=>{aiCoachEnabled=!aiCoachEnabled;store.set("aiCoachEnabled",aiCoachEnabled);speak("Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas")+".");setTimeout(settingsMenu,700)}},
+    {label:"Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas"),detail:"Na pausa e no intervalo, o técnico de IA dá uma dica curta, em outra voz, pelo placar e pelos lances.",action:()=>{aiCoachEnabled=!aiCoachEnabled;store.set("aiCoachEnabled",aiCoachEnabled);speak("Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas")+".");setTimeout(settingsMenu,700)}},
     {label:"Falar com o jogo nos menus: "+(voiceMenuEnabled?"ativado":"desativado"),detail:"Vem desligado. Ligado, você fala o que quer nos menus, tipo criar mesa e convidar amigo. Nada é gravado.",action:()=>{voiceMenuEnabled=!voiceMenuEnabled;store.set("voiceMenuEnabled",voiceMenuEnabled);speak("Falar com o jogo nos menus "+(voiceMenuEnabled?"ativado. No menu principal, escolha Falar com o jogo e fale o que quer.":"desativado. Os menus seguem no deslizar normal."));setTimeout(settingsMenu,900)}},
     {label:"Arremessar balançando o celular: "+(motionThrowEnabled?"ativado":"desativado"),detail:"Vem desligado. Ligado, você balança o celular para o lado do arremesso. O toque continua valendo.",action:()=>setMotionThrow(!motionThrowEnabled)},
     {label:"Defender inclinando o celular: "+(tiltDefendEnabled?"ativado":"desativado"),detail:"Vem desligado. Ligado, você inclina o celular para o lado da defesa. No centro, toca na tela. Segura firme.",action:()=>setTiltDefend(!tiltDefendEnabled)},
@@ -3263,7 +3277,7 @@ function scheduleClockTimeout(ms){
       whistle(2);noise(1.5,.3*crowdVolumeFactor());
       queueSpeak("Fim do primeiro tempo. Intervalo entre os tempos. "+scoreText()+" Troca de lado das equipes. Mesa de controle confirma o placar.",2);
       queueSpeak("Árbitro confere vendas e equipamentos antes do segundo tempo. Relógio congelado no intervalo.");
-      if(aiCoachEnabled)queueSpeak(aiCoachTipText());
+      if(aiCoachEnabled)speakCoach(aiCoachTipText());
       halftimeSubstitution();
       match.intervalTimer=setTimeout(resumeAfterInterval,4500);
       return;
@@ -3684,7 +3698,7 @@ function pauseMenu(fromMatch=false){
     opts.push({label:onlineMatch.spectator?"Pedir para parar o jogo atual e jogar desde o começo":"Parar jogo atual e voltar para a mesa",
       detail:onlineMatch.spectator?"Pede ao chefe de mesa para parar esta partida e voltar todo mundo para a mesa. Se ele aceitar, você senta num lugar livre e joga a próxima desde o começo, sem entrar no meio do jogo.":"Para esta partida para todo mundo e volta para a mesa, para quem entrou assistindo poder sentar e jogar a próxima desde o começo. O placar zera.",
       action:confirmStopOnlineMatch});
-  if(match||onlineMatch)opts.push({label:"Ouvir dica do técnico de IA",detail:"Dica curta pelo placar, pelo tempo e pelos lados dos lances. Igual para todo mundo, sem mostrar a jogada do adversário.",action:()=>{speak(aiCoachTipText());setTimeout(pauseMenu,5200)}});
+  if(match||onlineMatch)opts.push({label:"Ouvir dica do técnico de IA",detail:"Dica curta pelo placar, pelo tempo e pelos lados dos lances. Igual para todo mundo, sem mostrar a jogada do adversário.",action:()=>{speakCoach(aiCoachTipText());setTimeout(pauseMenu,5200)}});
   if(voiceMenuEnabled&&(match||onlineMatch))opts.push({label:"Falar com o jogo na pausa",detail:"Fale: qual o placar, dica do técnico, pede tempo ou continuar. Só na pausa, nunca por cima da bola.",action:()=>listenVoiceCommand(true)});
   if(match&&match.coachMode){
     opts.push({label:"Fazer substituição",detail:"Escolher quem sai e quem entra do banco do "+match.my.name+".",action:coachSubOut});
