@@ -116,7 +116,7 @@ html.lv-branco input,html.lv-branco textarea{background:#fff!important;color:#00
    perfil, amigos nem partida salva (nada disso e tocado). */
 (function(){
   window.__wgcBootOk=false;
-  function falar(t){try{var u=new SpeechSynthesisUtterance(t);u.lang="pt-BR";speechSynthesis.speak(u)}catch(e){}}
+  function falar(t){try{var u=new SpeechSynthesisUtterance(t);u.lang="pt-BR";var r=[.75,1,1.45,1.9],i=1;try{i=JSON.parse(localStorage.getItem("goalball-voiceRateIndex")||"1")}catch(e){}u.rate=r[Math.max(0,Math.min(3,Number(i)||0))];speechSynthesis.speak(u)}catch(e){}}
   window.__wgcRollback=function(motivo){
     if(window.__wgcBootOk||sessionStorage.getItem("wgc-rolled-back"))return;
     if(!window.caches)return;
@@ -256,8 +256,8 @@ let refereeVolumePercent=normalizeVolume(store.get("refereeVolume",100));
 let crowdVolumePercent=normalizeVolume(store.get("crowdVolume",100));
 let ballVolumePercent=normalizeVolume(store.get("ballVolume",100)); if(ballVolumePercent<=0)ballVolumePercent=100; // bola nunca muda: zero salvo apagava o barulho no arremesso
 let narratorVolumePercent=normalizeVolume(store.get("narratorVolume",100)); if(narratorVolumePercent<=0)narratorVolumePercent=100;
-const voiceRates=[{label:"lenta",rate:.8},{label:"normal",rate:.98},{label:"rápida",rate:1.15},{label:"muito rápida",rate:1.35}];
-let voiceRateIndex=Math.max(0,Math.min(voiceRates.length-1,Number(store.get("voiceRateIndex",1))||0));
+const voiceRates=[{label:"lenta",rate:.75},{label:"normal",rate:1},{label:"rápida",rate:1.45},{label:"muito rápida",rate:1.9}]; /* diferenca grande de verdade: antes .98/1.15/1.35 parecia tudo igual no ouvido (Kaua 01/01/2027) */
+let voiceRateIndex=(()=>{const v=Number(store.get("voiceRateIndex",1));return Number.isFinite(v)?Math.max(0,Math.min(voiceRates.length-1,v)):1})();
 const refereeVolumeFactor=()=>refereeVolumePercent/100;
 const crowdVolumeFactor=()=>crowdVolumePercent/100;
 const ballVolumeFactor=()=>ballVolumePercent/100;
@@ -530,8 +530,28 @@ function abandonStuckSpeech(force=false){
   const item=currentSpeechItem;
   if(item&&!item.started&&(force||Date.now()-speechStartedAt>800)){item.abandoned=true;cancelNativeSpeech();if(item.finish)item.finish()}
 }
+/* Prioridade da fala (Kaua 01/01/2027): o narrador tem muita coisa para
+   falar e falava coisa sem importancia antes da importante, e a fila
+   atropelava/parava. 0 baixa (chat, esperando, dica, aviso), 1 normal,
+   2 importante (gol, placar, arbitro, resultado), 3 urgente (pode
+   arremessar, que liga o relogio dos dez segundos). Importante passa
+   na frente da baixa na fila; fala baixa/normal velha e descartada
+   (avisando o onend para o jogo nao travar esperando). */
+function dropSpeechItems(items){
+  for(const it of items){if(it.last&&it.hooks?.onend)try{it.hooks.onend()}catch(e){}}
+}
+function pruneSpeechQueue(){
+  const now=Date.now(),keep=[],drop=[];
+  for(const it of speechQueue){(it.expires&&now>it.expires?drop:keep).push(it)}
+  speechQueue=keep;dropSpeechItems(drop);
+  while(speechQueue.length>8){
+    let idx=0;for(let i=1;i<speechQueue.length;i++)if(speechQueue[i].priority<speechQueue[idx].priority)idx=i;
+    dropSpeechItems(speechQueue.splice(idx,1));
+  }
+}
 function pumpSpeech(){
   if(!speechUnlocked)return; // espera o primeiro toque: falar antes dele é descartado no iPhone e no Android
+  pruneSpeechQueue();
   if(speechSpeaking||!speechQueue.length)return;
   // Logo depois de um cancel(), o Safari pode engolir a fala seguinte:
   // espera um instante curto antes de mandar a próxima frase.
@@ -599,12 +619,27 @@ function speak(text,interrupt=true,volume=1,hooks=null){
   if(typeof duckMusicForSpeech==="function")duckMusicForSpeech(text);
   if(streamPlaying)return; // transmissão do Evento ao vivo tocando
   if(!("speechSynthesis" in window)){statusEl.textContent=text+" Narrador não disponível neste aparelho. Use o TalkBack nos menus.";return}
-  // Interromper corta a frase atual fora do app; no app Android só
-  // limpa a fila, como antes, para não travar a voz do WebView.
-  if(interrupt){speechGen++;speechQueue=[];interruptCurrentSpeech()}
+  const priority=hooks?.priority??(interrupt?2:1);
+  // Nao repetir a mesma frase que ja esta na fila ou saindo.
+  if(priority<3&&(currentSpeechItem?.text===text||speechQueue.some(it=>it.text===text&&it.priority>=priority)))return;
+  pruneSpeechQueue();
+  if(interrupt&&priority>=(currentSpeechItem?.priority??0)){
+    // Interromper corta a frase atual fora do app; no app Android só
+    // limpa a fila, como antes, para não travar a voz do WebView.
+    // Fala importante/urgente saindo nao e cortada por fala menor.
+    speechGen++;dropSpeechItems(speechQueue);speechQueue=[];interruptCurrentSpeech();
+  }else if(priority>=2){
+    // Importante/urgente: descarta o que esta na fila abaixo dela.
+    const drop=speechQueue.filter(it=>it.priority<priority);
+    speechQueue=speechQueue.filter(it=>it.priority>=priority);
+    dropSpeechItems(drop);
+  }
   const chunks=speechChunks(text);
-  if(!interrupt&&speechQueue.length>6)speechQueue=speechQueue.slice(-6); // sem pilha de anúncio velho cobrindo o lance
-  chunks.forEach((c,i)=>speechQueue.push({text:c,volume,hooks,last:i===chunks.length-1}));
+  const expires=priority===0?Date.now()+9000:priority===1?Date.now()+25000:0;
+  const items=chunks.map((c,i)=>({text:c,volume,hooks,priority,expires,last:i===chunks.length-1}));
+  const at=speechQueue.findIndex(it=>it.priority<priority);
+  if(at<0)speechQueue.push(...items);else speechQueue.splice(at,0,...items);
+  pruneSpeechQueue();
   pumpSpeech();
 }
 function primeNarratorVoice(){
@@ -632,8 +667,8 @@ document.addEventListener("touchstart",unlockAudio,{passive:true});
 document.addEventListener("pointerdown",unlockAudio,{passive:true});
 document.addEventListener("click",unlockAudio);
 document.addEventListener("keydown",unlockAudio);
-function queueSpeak(text){speak(text,false)}
-function speakReferee(text){speak(text,false,.84*refereeVolumeFactor())}
+function queueSpeak(text,priority=0){speak(text,false,1,{priority})}
+function speakReferee(text){speak(text,false,.84*refereeVolumeFactor(),{priority:2})}
 /* Sons */
 let AC=null;
 function audio(){if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();}if(AC.state==="suspended")AC.resume();return AC}
@@ -1587,7 +1622,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.01-2";
+const SITE_VERSION="2027.01.01-3";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -2553,7 +2588,7 @@ function settingsMenu(){
     volumeOption("Volume da bola",()=>ballVolumePercent,v=>ballVolumePercent=(v<=0?100:v),()=>ballSound(1,1,0)),
     volumeOption("Volume do narrador",()=>narratorVolumePercent,v=>narratorVolumePercent=(v<=0?100:v),()=>speak("Narrador neste volume.")),
     {label:"Volume da música: "+musicVolumePercent+" por cento. Toque para mudar",detail:"Cada toque diminui vinte e cinco por cento.",action:()=>{musicVolumePercent=nextVolumePercent(musicVolumePercent);savePrefs();applyMusicState();speak("Volume da música: "+musicVolumePercent+" por cento.");setTimeout(settingsMenu,700)}},
-    {label:"Velocidade da voz: "+voiceRates[voiceRateIndex].label+". Toque para mudar",detail:"Cada toque passa para a próxima velocidade: lenta, normal, rápida e muito rápida.",action:()=>{voiceRateIndex=(voiceRateIndex+1)%voiceRates.length;savePrefs();speak("Velocidade da voz: "+voiceRates[voiceRateIndex].label+".");setTimeout(settingsMenu,900)}},
+    {label:"Velocidade da voz: "+voiceRates[voiceRateIndex].label+". Toque para mudar",detail:"Cada toque passa para a próxima velocidade: lenta, normal, rápida e muito rápida.",action:()=>{voiceRateIndex=(voiceRateIndex+1)%voiceRates.length;savePrefs();primeNarratorVoice();speak("Velocidade da voz: "+voiceRates[voiceRateIndex].label+". Assim eu falo nesta velocidade.",true,1,{matchGate:true,priority:2});setTimeout(settingsMenu,900)}},
     {label:"Clima de som por competição "+(climateEnabled?"ligado":"desligado"),detail:"Cada competição com seu ambiente de ginásio e torcida, usando os sons limpos de quadra.",action:()=>{climateEnabled=!climateEnabled;store.set("climateEnabled",climateEnabled);speak("Clima de som por competição "+(climateEnabled?"ligado. "+climateName(): "desligado."));if(climateEnabled)setTimeout(()=>climatePreview(),1200);setTimeout(settingsMenu,900)}},
     {label:"Apresentação dos times com torcida "+(entranceEnabled?"ligada":"desligada"),detail:"Antes da partida, o narrador apresenta os times e os titulares com a torcida gritando. Toque na tela pula.",action:()=>{entranceEnabled=!entranceEnabled;store.set("entranceEnabled",entranceEnabled);speak("Apresentação dos times com torcida "+(entranceEnabled?"ligada":"desligada")+".");if(entranceEnabled)noise(1.2,.3*crowdVolumeFactor());setTimeout(settingsMenu,700)}},
     {label:"Foto oficial do time "+(officialPhotoEnabled?"ligada":"desligada"),detail:"Antes da partida, os dois times posam para a foto, com titulares falados. Toque pula.",action:()=>{officialPhotoEnabled=!officialPhotoEnabled;store.set("officialPhotoEnabled",officialPhotoEnabled);speak("Foto oficial do time "+(officialPhotoEnabled?"ligada. Antes da partida, os dois times posam para a foto oficial.":"desligada. A partida começa sem foto oficial."));if(officialPhotoEnabled)cameraClick(0);setTimeout(settingsMenu,900)}},
@@ -3226,7 +3261,7 @@ function scheduleClockTimeout(ms){
     if(matchHalves()===2&&match.clockHalf===1&&!match.intervalAnnounced){
       narratorSilentCounter=false;match.counter=false;match.counterActive=false;match.intervalAnnounced=true;match.clockHalf=2;match.half=2;match.inInterval=true;
       whistle(2);noise(1.5,.3*crowdVolumeFactor());
-      queueSpeak("Fim do primeiro tempo. Intervalo entre os tempos. "+scoreText()+" Troca de lado das equipes. Mesa de controle confirma o placar.");
+      queueSpeak("Fim do primeiro tempo. Intervalo entre os tempos. "+scoreText()+" Troca de lado das equipes. Mesa de controle confirma o placar.",2);
       queueSpeak("Árbitro confere vendas e equipamentos antes do segundo tempo. Relógio congelado no intervalo.");
       if(aiCoachEnabled)queueSpeak(aiCoachTipText());
       halftimeSubstitution();
@@ -3241,7 +3276,7 @@ function resumeAfterInterval(){
   match.clockRemainingMs=matchHalfSeconds()*1000;
   match.clockDeadlineAt=Date.now()+match.clockRemainingMs;
   scheduleClockTimeout(match.clockRemainingMs);
-  queueSpeak("Começa o segundo tempo. Relógio ligado: "+matchDurationLabel()+". "+scoreText());
+  queueSpeak("Começa o segundo tempo. Relógio ligado: "+matchDurationLabel()+". "+scoreText(),2);
 }
 function halftimeSubstitution(){
   if(!match||match.solo)return "";
@@ -3376,7 +3411,7 @@ function nextTurn(myAttack){
     if(!match||match.phase!=="referee"||match.turn!==turnToken)return;
     if(match.paused){setTimeout(release,700);return}
     if(myAttack&&match.coachMode){match.phase="wait";speak("Seu time arremessa.");setTimeout(coachAutoThrow,1300)}
-    else if(myAttack){match.phase="attack";maybeStartHeartOffline();let clockArmed=false;const armClock=()=>{if(clockArmed)return;clockArmed=true;startThrowClock()};speak("Pode arremessar: deslize para bola lisa ou toque para bola quicada."+(motionThrowEnabled?" Ou balance o celular para o lado.":""),false,1,{onend:armClock});setTimeout(armClock,6000)} /* dez segundos de verdade: relógio só depois que o narrador termina, a fala não come o tempo (Kauã 31/12/2026) */
+    else if(myAttack){match.phase="attack";maybeStartHeartOffline();let clockArmed=false;const armClock=()=>{if(clockArmed)return;clockArmed=true;startThrowClock()};speak("Pode arremessar: deslize para bola lisa ou toque para bola quicada."+(motionThrowEnabled?" Ou balance o celular para o lado.":""),false,1,{onend:armClock,priority:3});setTimeout(armClock,6000)} /* dez segundos de verdade: relógio só depois que o narrador termina, a fala não come o tempo (Kauã 31/12/2026) */
     else{match.phase="wait";setTimeout(()=>{if(match&&!match.paused&&match.phase==="wait")aiAttack()},1300)}
   };
   setTimeout(()=>{if(match&&match.phase==="referee"&&match.turn===turnToken)refereeCbdv(true,release)},650);
@@ -3742,7 +3777,7 @@ function hostStopRequestPrompt(uid){
   let name="Um jogador";
   for(let i=0;i<6;i++){const st=seatAt(m.table,i);if(st&&st.uid===uid)name=spokenPerson(st.displayName,st.username)}
   if(name==="Um jogador")name="Quem está assistindo";
-  queueSpeak(name+" pediu para parar o jogo atual e voltar para a mesa, para jogar desde o começo. Toque com dois dedos para pausar e escolher: continuar jogando ou parar jogo atual e voltar para a mesa.");
+  queueSpeak(name+" pediu para parar o jogo atual e voltar para a mesa, para jogar desde o começo. Toque com dois dedos para pausar e escolher: continuar jogando ou parar jogo atual e voltar para a mesa.",2);
 }
 function renderOnlineMatchButtons(){
   setCourtVisual(true); updateChiefBanner();
@@ -5872,7 +5907,7 @@ async function pollTable(){
     if(ev&&ev.seq>onlineMatch.lastEvent){onlineMatch.lastEvent=ev.seq;onEvent(t,ev)}
     else if(t.status==="finished"&&onlineMatch.phase!=="finished"){
       onlineMatch.phase="finished";clearSavedOnlineMatch();
-      speak("A mesa foi encerrada. Placar: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+". Toque com dois dedos para voltar aos menus.");
+      speak("A mesa foi encerrada. Placar: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+". Toque com dois dedos para voltar aos menus.",2);
       recordMyStats(t);
     }
   }catch(e){}
@@ -6065,7 +6100,7 @@ function onEvent(t,ev){
   }else speak(text,false);
   if(ev.phase==="finished"||t.status==="finished"){
     onlineMatch.phase="finished";clearSavedOnlineMatch();whistle(3);
-    if(botRotationHasNext())queueSpeak("Fim da rodada. Placar final: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+". O próximo bot é "+botRotationNextName()+". A próxima rodada começa sozinha em alguns segundos, ou toque no centro para começar já. Toque na esquerda ou na direita para voltar aos menus.");
+    if(botRotationHasNext())queueSpeak("Fim da rodada. Placar final: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+". O próximo bot é "+botRotationNextName()+". A próxima rodada começa sozinha em alguns segundos, ou toque no centro para começar já. Toque na esquerda ou na direita para voltar aos menus.",2);
     else queueSpeak("Fim da partida online. Placar final: "+t.hostTeam+" "+t.scoreHost+", "+t.guestTeam+" "+t.scoreGuest+"."+((ev.tiebreak||t.tiebreak)==="penalties"?" Nas penalidades: "+t.hostTeam+" "+(ev.penHost??t.penHost??0)+", "+t.guestTeam+" "+(ev.penGuest??t.penGuest??0)+".":"")+" Toque com dois dedos para voltar aos menus.");
     recordMyStats(t);scheduleBotRotationNext();return;
   }
@@ -6093,7 +6128,7 @@ function onEvent(t,ev){
     if(myTurn)speak("Sua vez de atacar"+(ev.attackerSeat===onlineMatch.seat?".":" com "+seatSpoken(seatAt(t,ev.attackerSeat))+", pelos três titulares.")+"",false);
     if(onlineMatch.refereePlayedForSeq!==seq){
       onlineMatch.refereePlayedForSeq=seq;
-      const releaseOnline=()=>{if(onlineMatch&&onlineMatch.lastEvent===seq&&onlineMatch.phase==="referee"){onlineMatch.phase="attack";maybeStartHeartOnline(t);let clockArmed=false;const armClock=()=>{if(clockArmed)return;clockArmed=true;startOnlineThrowClock(seq)};speak("Pode arremessar: deslize para bola lisa ou toque para bola quicada.",false,1,{onend:armClock});setTimeout(armClock,6000)}}; /* dez segundos só depois da fala do narrador */
+      const releaseOnline=()=>{if(onlineMatch&&onlineMatch.lastEvent===seq&&onlineMatch.phase==="referee"){onlineMatch.phase="attack";maybeStartHeartOnline(t);let clockArmed=false;const armClock=()=>{if(clockArmed)return;clockArmed=true;startOnlineThrowClock(seq)};speak("Pode arremessar: deslize para bola lisa ou toque para bola quicada.",false,1,{onend:armClock,priority:3});setTimeout(armClock,6000)}}; /* dez segundos só depois da fala do narrador */
       setTimeout(()=>{if(!onlineMatch||onlineMatch.lastEvent!==seq)return;refereeCbdv(true,releaseOnline)},2600);
       setTimeout(releaseOnline,16000);
     }
