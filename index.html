@@ -852,7 +852,7 @@ function curveFromGesture(start,path,dx,dy,finalZone){
 /* Tempo de reação na defesa (pedido do Todynho 19/12): a bola vai para
    um lado e a pessoa tem de 2 a 3 segundos para clicar no lado certo.
    Clicou certo dentro da janela: defesa. Sem clique ou lado errado: gol. */
-function reactionWindowMs(force){return force===2?2200:force===0?3000:2600}
+function reactionWindowMs(force){return force===2?3200:force===0?4500:3800} /* ritmo mais calmo (Kauã 31/12/2026): defesa com tempo de ouvir a bola */
 function defenseCue(zone,force=1,type=1,curveFrom=-1){ /* bola vindo, no lado certo */
   ballSound(zone,force,type,curveFrom);
   buzz(zone===1?[60,40,60]:90);
@@ -1587,7 +1587,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.01-1";
+const SITE_VERSION="2027.01.01-2";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -3350,7 +3350,7 @@ function nextTurn(myAttack){
     const turnToken=match.turn;
     if(myAttack){
       match.myRot++;
-      if(match.coachMode){match.phase="wait";statusEl.textContent="Contra-ataque do seu time!";setTimeout(coachAutoThrow,700);return}
+      if(match.coachMode){match.phase="wait";statusEl.textContent="Contra-ataque do seu time!";setTimeout(coachAutoThrow,1300);return}
       match.phase="attack";
       statusEl.textContent="Contra-ataque! Arremesse agora: deslize ou toque no lado que você quer.";
       buzz(60);startThrowClock();
@@ -3358,7 +3358,7 @@ function nextTurn(myAttack){
     }else{
       match.phase="wait";
       statusEl.textContent="Contra-ataque do "+match.opp.name+". Prepare para defender pelo som da bola.";
-      setTimeout(()=>{if(match&&!match.paused&&match.phase==="wait"&&match.counterActive)aiAttack()},700);
+      setTimeout(()=>{if(match&&!match.paused&&match.phase==="wait"&&match.counterActive)aiAttack()},1500);
     }
     return;
   }
@@ -3375,9 +3375,9 @@ function nextTurn(myAttack){
   const release=()=>{
     if(!match||match.phase!=="referee"||match.turn!==turnToken)return;
     if(match.paused){setTimeout(release,700);return}
-    if(myAttack&&match.coachMode){match.phase="wait";speak("Seu time arremessa.");setTimeout(coachAutoThrow,650)}
-    else if(myAttack){match.phase="attack";speak("Pode arremessar: deslize para bola lisa ou toque para bola quicada."+(motionThrowEnabled?" Ou balance o celular para o lado.":""));maybeStartHeartOffline();startThrowClock()}
-    else{match.phase="wait";setTimeout(()=>{if(match&&!match.paused&&match.phase==="wait")aiAttack()},500)}
+    if(myAttack&&match.coachMode){match.phase="wait";speak("Seu time arremessa.");setTimeout(coachAutoThrow,1300)}
+    else if(myAttack){match.phase="attack";maybeStartHeartOffline();let clockArmed=false;const armClock=()=>{if(clockArmed)return;clockArmed=true;startThrowClock()};speak("Pode arremessar: deslize para bola lisa ou toque para bola quicada."+(motionThrowEnabled?" Ou balance o celular para o lado.":""),false,1,{onend:armClock});setTimeout(armClock,6000)} /* dez segundos de verdade: relógio só depois que o narrador termina, a fala não come o tempo (Kauã 31/12/2026) */
+    else{match.phase="wait";setTimeout(()=>{if(match&&!match.paused&&match.phase==="wait")aiAttack()},1300)}
   };
   setTimeout(()=>{if(match&&match.phase==="referee"&&match.turn===turnToken)refereeCbdv(true,release)},650);
   setTimeout(release,10000); // trava de segurança: nunca fica preso no árbitro
@@ -3392,12 +3392,12 @@ function matchAttack(zone,force,type=1,curveFrom=-1){
   if(foulKind){
     match.turn++;match.counter=false;match.counterActive=false;narratorSilentCounter=false;
     const text=throwFoulText(foulKind,match.my.name)+" "+scoreText();
-    setTimeout(()=>{whistle(2);statusEl.textContent=text;speak(text,false)},1500);
-    setTimeout(()=>{if(match&&match.phase!=="finished"&&!match.paused)nextTurn(false)},3800);
+    setTimeout(()=>{whistle(2);statusEl.textContent=text;speak(text,false)},2000);
+    setTimeout(()=>{if(match&&match.phase!=="finished"&&!match.paused)nextTurn(false)},5000);
     return;
   }
-  setTimeout(()=>speak(curveFrom>=0&&curveFrom!==zone?("Arremessou com efeito: saiu na "+sides[curveFrom]+" e foi para a "+sides[zone]+"."):("Arremessou "+throwTypes[type]+" para a "+sides[zone]+"."),false),1500);
-  setTimeout(()=>{if(match)resolveShot(true,zone,force,aiDefendZone(zone))},force===2?2050:force===0?2350:2200);
+  setTimeout(()=>speak(curveFrom>=0&&curveFrom!==zone?("Arremessou com efeito: saiu na "+sides[curveFrom]+" e foi para a "+sides[zone]+"."):("Arremessou "+throwTypes[type]+" para a "+sides[zone]+"."),false),2000);
+  setTimeout(()=>{if(match)resolveShot(true,zone,force,aiDefendZone(zone))},force===2?3000:force===0?3400:3200);
 }
 function aiDefendZone(zone){
   /* Adversário que aprende só nesta partida (quinta opção, escolha
@@ -3421,8 +3421,8 @@ function aiAttack(){
   if(aiFoul){match.phase="wait";match.turn++;match.counter=false;match.counterActive=false;narratorSilentCounter=false;
     ballSound(zone,force,type);
     const text=throwFoulText(aiFoul,match.opp.name)+" "+scoreText();
-    setTimeout(()=>{whistle(2);statusEl.textContent=text;speak(text,false)},1500);
-    setTimeout(()=>{if(match&&match.phase!=="finished"&&!match.paused)nextTurn(true)},3800);return}
+    setTimeout(()=>{whistle(2);statusEl.textContent=text;speak(text,false)},2000);
+    setTimeout(()=>{if(match&&match.phase!=="finished"&&!match.paused)nextTurn(true)},5000);return}
   match.phase="defend";
   const defender=match.solo?match.myPlayers[0]:match.myPlayers[zone];
   defenseCue(zone,force,type);
@@ -3450,8 +3450,8 @@ function matchDefend(zone){
   const wasCounterDef=!!match.counterActive;
   if(zone===match.defenseZone&&!wasCounterDef)silenceNarratorForCounter(); // defendeu lance normal: contra-ataque vem aí, narrador cala já
   if(!wasCounterDef)defenseThud(zone); // no contra-ataque, só a bola
-  setTimeout(()=>speak("Você defendeu na "+sides[zone]+".",false),1200);
-  setTimeout(()=>resolveShot(false,match.defenseZone,match.oppForce,zone),2100);
+  setTimeout(()=>speak("Você defendeu na "+sides[zone]+".",false),1800);
+  setTimeout(()=>resolveShot(false,match.defenseZone,match.oppForce,zone),3000);
 }
 function resolveShot(mine,zone,force,defZone){
   if(!match||match.phase==="finished"||match.phase==="intro")return;
@@ -3512,7 +3512,7 @@ function resolveShot(mine,zone,force,defZone){
       try{playReal(realSounds.timeOut,.95*refereeVolumeFactor(),3000,1,"arbitro")}catch(e){}
       setTimeout(()=>speak("Tempo pedido pelo "+team.name+", do técnico "+team.coach+". A equipe se organiza na quadra e o jogo já continua.",false),1500);
       setTimeout(()=>{if(match&&!match.paused)nextTurn(nextMine)},5200);return}
-    nextTurn(nextMine)};setTimeout(()=>goNext(0),(goal?3900:defense?700:2900)+(tacticalEnabled&&!(defense&&!wasCounter)?1800:0));
+    nextTurn(nextMine)};setTimeout(()=>goNext(0),(goal?5200:defense?1600:4300)+(tacticalEnabled&&!(defense&&!wasCounter)?1800:0));
 }
 function botPhrase(botScored){
   const c=match.bot.category;
@@ -5936,14 +5936,14 @@ function maybeBotTurn(phase,attackerSeat,defenderSeat,seq,counter=false){
   if(phase==="attack"){
     const atk=seatAt(t,attackerSeat);
     if(atk&&atk.bot&&seatPlaysAlone(t,attackerSeat)){m.attackDeadline=0;
-      setTimeout(()=>{if(onlineMatch&&t.eventSeq===seq&&t.phase==="attack")hostBotAttack(attackerSeat,false)},counter?900:4200);
+      setTimeout(()=>{if(onlineMatch&&t.eventSeq===seq&&t.phase==="attack")hostBotAttack(attackerSeat,false)},counter?1600:5200);
       setTimeout(()=>{if(onlineMatch&&onlineMatch.host&&t.eventSeq===seq&&t.phase==="attack")hostBotAttack(attackerSeat,true)},15000);}
     else{const safetyMs=counter?14000:32000;m.attackDeadline=Date.now()+safetyMs;
       setTimeout(()=>{if(onlineMatch&&onlineMatch.host&&t.eventSeq===seq&&t.phase==="attack"){m.attackDeadline=0;hostThrowFoul(attackerSeat)}},safetyMs+500);}
   }else if(phase==="defend"){
     const def=seatAt(t,defenderSeat);
     if(def&&def.bot&&seatPlaysAlone(t,defenderSeat)){m.deadline=0;
-      setTimeout(()=>{if(onlineMatch&&t.eventSeq===seq&&t.phase==="defend")hostBotDefend(defenderSeat)},1800);
+      setTimeout(()=>{if(onlineMatch&&t.eventSeq===seq&&t.phase==="defend")hostBotDefend(defenderSeat)},2600);
       setTimeout(()=>{if(onlineMatch&&onlineMatch.host&&t.eventSeq===seq&&t.phase==="defend")hostBotDefend(defenderSeat)},7000);}
     else if(m.deadline){
       const wait=Math.max(500,m.deadline-Date.now()+300);
@@ -6061,7 +6061,7 @@ function onEvent(t,ev){
     // Quem defende ouve só o aviso curto com o lado primeiro (abaixo);
     // o texto completo do evento duplicava o aviso e chegava tarde.
     const iDefend=!onlineMatch.spectator&&iControlSeat(t,ev.defenderSeat);
-    if(!iDefend)setTimeout(()=>{if(onlineMatch&&onlineMatch.lastEvent===seq0)speak(text,false)},1600);
+    if(!iDefend)setTimeout(()=>{if(onlineMatch&&onlineMatch.lastEvent===seq0)speak(text,false)},2200);
   }else speak(text,false);
   if(ev.phase==="finished"||t.status==="finished"){
     onlineMatch.phase="finished";clearSavedOnlineMatch();whistle(3);
@@ -6074,7 +6074,7 @@ function onEvent(t,ev){
     onlineMatch.phase="spectate";
     if(ev.phase==="attack"&&!ev.counter&&onlineMatch.refereePlayedForSeq!==seq){
       onlineMatch.refereePlayedForSeq=seq;
-      setTimeout(()=>{if(onlineMatch&&onlineMatch.lastEvent===seq)refereeCbdv()},1300);
+      setTimeout(()=>{if(onlineMatch&&onlineMatch.lastEvent===seq)refereeCbdv()},2200);
     }
     return;
   }
@@ -6093,8 +6093,8 @@ function onEvent(t,ev){
     if(myTurn)speak("Sua vez de atacar"+(ev.attackerSeat===onlineMatch.seat?".":" com "+seatSpoken(seatAt(t,ev.attackerSeat))+", pelos três titulares.")+"",false);
     if(onlineMatch.refereePlayedForSeq!==seq){
       onlineMatch.refereePlayedForSeq=seq;
-      const releaseOnline=()=>{if(onlineMatch&&onlineMatch.lastEvent===seq&&onlineMatch.phase==="referee"){onlineMatch.phase="attack";speak("Pode arremessar: deslize para bola lisa ou toque para bola quicada.",false);maybeStartHeartOnline(t);startOnlineThrowClock(seq)}};
-      setTimeout(()=>{if(!onlineMatch||onlineMatch.lastEvent!==seq)return;refereeCbdv(true,releaseOnline)},1500);
+      const releaseOnline=()=>{if(onlineMatch&&onlineMatch.lastEvent===seq&&onlineMatch.phase==="referee"){onlineMatch.phase="attack";maybeStartHeartOnline(t);let clockArmed=false;const armClock=()=>{if(clockArmed)return;clockArmed=true;startOnlineThrowClock(seq)};speak("Pode arremessar: deslize para bola lisa ou toque para bola quicada.",false,1,{onend:armClock});setTimeout(armClock,6000)}}; /* dez segundos só depois da fala do narrador */
+      setTimeout(()=>{if(!onlineMatch||onlineMatch.lastEvent!==seq)return;refereeCbdv(true,releaseOnline)},2600);
       setTimeout(releaseOnline,16000);
     }
     if(!myTurn){
@@ -6151,7 +6151,7 @@ function onlineTouch(x,dx,dy,adx,ady,curveFrom=-1,typeOverride=-1){
     onlineMatch.phase="wait";ballSound(zone,force,type,curveFrom);
     if(onlineMatch.host)hostAttackFromSeat(onlineMatch.table.attackerSeat??onlineMatch.seat,zone,force,type,false,curveFrom);
     else{sendOnlineAction("attack",zone,force,type,curveFrom);
-      setTimeout(()=>speak(curveFrom>=0&&curveFrom!==zone?("Você arremessou com efeito: saiu na "+sides[curveFrom]+" e foi para a "+sides[zone]+". Esperando a defesa."):("Você arremessou para a "+sides[zone]+". Esperando a defesa."),false),1500);}
+      setTimeout(()=>speak(curveFrom>=0&&curveFrom!==zone?("Você arremessou com efeito: saiu na "+sides[curveFrom]+" e foi para a "+sides[zone]+". Esperando a defesa."):("Você arremessou para a "+sides[zone]+". Esperando a defesa."),false),2100);}
   }else if(onlineMatch.phase==="referee"){
     buzz(40);statusEl.textContent="Espera o play do árbitro para arremessar.";return;
   }else if(onlineMatch.phase==="defend"){
@@ -6159,7 +6159,7 @@ function onlineTouch(x,dx,dy,adx,ady,curveFrom=-1,typeOverride=-1){
     if(zone===onlineMatch.defenseZone&&!onlineMatch.counterActive)silenceNarratorForCounter(); // defendeu lance normal: contra-ataque, narrador cala
     if(!onlineMatch.counterActive)defenseThud(zone); // contra-ataque: só a bola
     if(onlineMatch.host)hostResolve(zone);
-    else{sendOnlineAction("defend",zone,1,1);setTimeout(()=>speak("Você defendeu na "+sides[zone]+".",false),1200)}
+    else{sendOnlineAction("defend",zone,1,1);setTimeout(()=>speak("Você defendeu na "+sides[zone]+".",false),1800)}
   }else speak("Esperando o lance. Toque com dois dedos para pausar e voltar aos menus. Toque com três dedos para entrar na voz ao vivo ou silenciar o microfone.");
 }
 function hostPlayerAction(uid,a){
