@@ -26,5 +26,8 @@ As três prevenções de bug combinadas com Kauã:
 - [ ] Nome público World Goalball Championship 2027; crédito só
       "Foi criado pelo Kauã Mendes".
 - [ ] Sem lote de fotos/sons junto sem Kauã mandar; foto só confirmada.
+- [ ] Pausa online: Continuar jogando ou Parar jogo atual e voltar
+      para a mesa, com confirmação; quem assistia senta e joga desde
+      o começo, placar zerado.
 - [ ] Teste pelo ouvido de Kauã continua pendente até ele dizer que ouviu:
       versão entregue não é versão testada, não afirmar "corrigido" antes.
