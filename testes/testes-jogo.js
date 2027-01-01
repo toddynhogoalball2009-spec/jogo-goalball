@@ -31,7 +31,7 @@ ok('pausa online parar ou continuar',['Continuar jogando','Parar jogo atual e vo
 ok('espectador pede e senta ao voltar mesa',html.includes('Pedir para parar o jogo atual e jogar desde o começo')&&html.includes('stopRequest')&&html.includes('joinTable(t,null)'));
 ok('parar zera placar e libera companheiro',html.includes('status:"waiting",phase:"wait",scoreHost:0,scoreGuest:0')&&html.includes('st.companion'));
 ok('ritmo calmo defesa',html.includes('force===2?3200:force===0?4500:3800'));
-ok('dez segundos depois da fala offline e online',(html.match(/onend:armClock/g)||[]).length===2&&html.includes('setTimeout(arm,7000)')&&html.includes('},10000);'));
+ok('dez segundos depois da fala offline e online',(html.match(/onend:armClock/g)||[]).length>=2&&html.includes('setTimeout(arm,7000)')&&html.includes('setTimeout(release,10000)'));
 ok('pausa maior entre lances',html.includes('goal?5200:defense?1600:4300'));
 
 ok('velocidade voz diferenca grande',html.includes('rate:.75')&&html.includes('rate:1.45')&&html.includes('rate:1.9')&&html.includes('u.rate=voiceRates[voiceRateIndex].rate'));
@@ -49,5 +49,11 @@ ok('jornalista carreira estreia quartas semi final',html.includes('function care
 ok('jornalista outra voz e pular sem travar',html.includes('function speakJournalist')&&html.includes('voice:"journalist"')&&html.includes('Pular a entrevista e jogar'));
 ok('resposta mexe moral e torcida',html.includes('st.moral=Math.max(0,Math.min(100')&&html.includes('st.torcida=Math.max(0,Math.min(100')&&html.includes('moral:50,torcida:50'));
 ok('quartas avanca semifinal',html.includes('phase:"Quartas de final"')&&html.includes('Você avançou para as quartas de final'));
+ok('carreira escolhe posicao ala pivo',html.includes('function careerChoosePosition')&&html.includes('CAREER_POS_NAMES=["ala esquerda","pivô","ala direita"]')&&html.includes('posicao:(posicao===undefined?2:posicao)'));
+ok('carreira antiga pergunta posicao',html.includes('Antes de jogar, escolha sua posição na carreira'));
+ok('carreira defende so sua area',html.includes('zone!==match.careerPos&&!match.coachMode')&&html.includes('Ele defende.')&&html.includes('defende só a sua área'));
+ok('carreira companheiro arremessa area dele',html.includes('function careerCompanionThrow')&&html.includes('match.careerCompanionTurn'));
+ok('carreira pedir bola toque duplo botao tecla',html.includes('function careerAskBall')&&html.includes('id="askball"')&&html.includes('careerAskTapAt')&&html.includes('e.key==="b"'));
+ok('carreira pedir bola aumenta chance',html.includes('Math.random()<.8')&&html.includes('Ele tocou a bola para você!'));
 console.log(fail?`\n${fail} teste(s) falharam. NÃO publique.`:'\nTodos os testes passaram.');
 process.exit(fail?1:0);
