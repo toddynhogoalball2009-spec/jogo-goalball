@@ -31,3 +31,5 @@ As três prevenções de bug combinadas com Kauã:
       o começo, placar zerado.
 - [ ] Teste pelo ouvido de Kauã continua pendente até ele dizer que ouviu:
       versão entregue não é versão testada, não afirmar "corrigido" antes.
+
+- Ritmo calmo: defesa 3,2/3,8/4,5s, pausa entre lances maior, dez segundos só depois que o narrador termina de falar Pode arremessar (offline e online), aviso aos sete e falta aos dez reais.
