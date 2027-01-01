@@ -1120,7 +1120,7 @@ function skipOfficialPhoto(){
    descrita e o nome escrito de cada time, falado na hora para quem
    não vê a tela. Toque pula; relógio só começa depois da foto.
    Ligada por padrão, desligável nas Configurações. */
-let photoDescEnabled=store.get("photoDescEnabled",true);
+let photoDescEnabled=true; /* sempre ligada, sem opcao (Kaua 01/01/2027) */
 const KIT_COLOR_NAMES={"#14532d":"verde-escura","#ffffff":"branca","#facc15":"amarela","#1d4ed8":"azul","#b91c1c":"vermelha","#111827":"preta","#7c3aed":"roxa","#0f766e":"verde-azulada","#1457d9":"azul"};
 function kitColorName(hex){return KIT_COLOR_NAMES[String(hex||"").toLowerCase()]||""}
 function photoTeamDesc(teamName,players){
@@ -1636,7 +1636,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.01-4";
+const SITE_VERSION="2027.01.01-5";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -2193,27 +2193,27 @@ function ensureMotionListener(){
   motionListenerOn=true;
   window.addEventListener("devicemotion",onDeviceMotion,{passive:true});
 }
-async function setMotionThrow(on){
-  if(!on){motionThrowEnabled=false;store.set("motionThrowEnabled",false);speak("Arremessar com o movimento do celular desativado. Arremesso no toque, do jeito normal.");setTimeout(settingsMenu,900);return}
+async function setMotionThrow(on,back){
+  if(!on){motionThrowEnabled=false;store.set("motionThrowEnabled",false);speak("Arremessar com o movimento do celular desativado. Arremesso no toque, do jeito normal.");setTimeout(back||settingsMenu,900);return}
   if(typeof DeviceMotionEvent==="undefined"){
     speak("Este aparelho não tem sensor de movimento aqui. Sem problema: arremesso no toque, do jeito normal.");
-    setTimeout(settingsMenu,900);return;
+    setTimeout(back||settingsMenu,900);return;
   }
   try{
     if(typeof DeviceMotionEvent.requestPermission==="function"){
       const r=await DeviceMotionEvent.requestPermission();
       if(r!=="granted"){
         speak("O sensor de movimento não foi liberado. Sem problema: arremesso no toque, do jeito normal.");
-        setTimeout(settingsMenu,900);return;
+        setTimeout(back||settingsMenu,900);return;
       }
     }
   }catch(e){
     speak("Não consegui ligar o sensor de movimento. Sem problema: arremesso no toque, do jeito normal.");
-    setTimeout(settingsMenu,900);return;
+    setTimeout(back||settingsMenu,900);return;
   }
   motionThrowEnabled=true;store.set("motionThrowEnabled",true);ensureMotionListener();
   speak("Arremessar com o movimento do celular ativado. Na sua vez de arremessar, balance o celular para o lado que você quer: gesto fraco, bola fraca; gesto forte, bola forte. O toque continua valendo.");
-  setTimeout(settingsMenu,900);
+  setTimeout(back||settingsMenu,900);
 }
 if(motionThrowEnabled)ensureMotionListener();
 
@@ -2262,27 +2262,27 @@ function ensureTiltListener(){
   tiltListenerOn=true;
   window.addEventListener("deviceorientation",onDeviceOrientation,{passive:true});
 }
-async function setTiltDefend(on){
-  if(!on){tiltDefendEnabled=false;store.set("tiltDefendEnabled",false);speak("Defender inclinando o celular desativado. Defesa no toque, do jeito normal.");setTimeout(settingsMenu,900);return}
+async function setTiltDefend(on,back){
+  if(!on){tiltDefendEnabled=false;store.set("tiltDefendEnabled",false);speak("Defender inclinando o celular desativado. Defesa no toque, do jeito normal.");setTimeout(back||settingsMenu,900);return}
   if(typeof DeviceOrientationEvent==="undefined"){
     speak("Este aparelho não tem sensor de inclinação aqui. Sem problema: defesa no toque, do jeito normal.");
-    setTimeout(settingsMenu,900);return;
+    setTimeout(back||settingsMenu,900);return;
   }
   try{
     if(typeof DeviceOrientationEvent.requestPermission==="function"){
       const r=await DeviceOrientationEvent.requestPermission();
       if(r!=="granted"){
         speak("O sensor de inclinação não foi liberado. Sem problema: defesa no toque, do jeito normal.");
-        setTimeout(settingsMenu,900);return;
+        setTimeout(back||settingsMenu,900);return;
       }
     }
   }catch(e){
     speak("Não consegui ligar o sensor de inclinação. Sem problema: defesa no toque, do jeito normal.");
-    setTimeout(settingsMenu,900);return;
+    setTimeout(back||settingsMenu,900);return;
   }
   tiltDefendEnabled=true;store.set("tiltDefendEnabled",true);ensureTiltListener();
   speak("Defender inclinando o celular ativado. Segura firme o celular para não derrubar. Na hora de defender, inclina bem para a esquerda para defender na esquerda, e bem para a direita para defender na direita. No centro, toca na tela. O toque continua valendo.");
-  setTimeout(settingsMenu,900);
+  setTimeout(back||settingsMenu,900);
 }
 if(tiltDefendEnabled)ensureTiltListener();
 
@@ -2323,31 +2323,31 @@ function ensureGestureListener(){
   gestureListenerOn=true;
   window.addEventListener("devicemotion",onDeviceMotionDefend,{passive:true});
 }
-async function setGestureDefend(on){
-  if(!on){gestureDefendEnabled=false;store.set("gestureDefendEnabled",false);speak("Defender com gesto desativado. Defesa no toque, do jeito normal.");setTimeout(settingsMenu,900);return}
+async function setGestureDefend(on,back){
+  if(!on){gestureDefendEnabled=false;store.set("gestureDefendEnabled",false);speak("Defender com gesto desativado. Defesa no toque, do jeito normal.");setTimeout(back||settingsMenu,900);return}
   if(typeof DeviceMotionEvent==="undefined"){
     speak("Este aparelho não oferece sensor de movimento aqui. Sem problema: defesa no toque, do jeito normal.");
-    setTimeout(settingsMenu,900);return;
+    setTimeout(back||settingsMenu,900);return;
   }
   try{
     if(typeof DeviceMotionEvent.requestPermission==="function"){
       const r=await DeviceMotionEvent.requestPermission();
       if(r!=="granted"){
         speak("O sensor de movimento não foi liberado. Sem problema: defesa no toque, do jeito normal.");
-        setTimeout(settingsMenu,900);return;
+        setTimeout(back||settingsMenu,900);return;
       }
     }
   }catch(e){
     speak("Não consegui ligar o sensor de movimento. Sem problema: defesa no toque, do jeito normal.");
-    setTimeout(settingsMenu,900);return;
+    setTimeout(back||settingsMenu,900);return;
   }
   gestureDefendEnabled=true;store.set("gestureDefendEnabled",true);ensureGestureListener();
   speak("Defender com gesto ativado. Segura firme o celular. Na hora de defender, faz um gesto curto e claro com o celular para a esquerda para defender na esquerda, e para a direita para defender na direita. No centro, toca na tela. O toque continua valendo. Não é pulseira, relógio nem fone: é o sensor deste aparelho, se ele tiver.");
-  setTimeout(settingsMenu,900);
+  setTimeout(back||settingsMenu,900);
 }
 if(gestureDefendEnabled)ensureGestureListener();
-function volumeOption(label,get,set,preview){
-  return {label:label+": "+get()+" por cento. Toque para mudar",detail:"Cada toque diminui vinte e cinco por cento e toca uma prévia. Depois de zero, volta para cem por cento.",action:()=>{set(nextVolumePercent(get()));savePrefs();speak(label+": "+get()+" por cento.");setTimeout(preview,1100);setTimeout(settingsMenu,700)}};
+function volumeOption(label,get,set,preview,back){
+  return {label:label+": "+get()+" por cento. Toque para mudar",detail:"Cada toque diminui vinte e cinco por cento e toca uma prévia. Depois de zero, volta para cem por cento.",action:()=>{set(nextVolumePercent(get()));savePrefs();speak(label+": "+get()+" por cento.");setTimeout(preview,1100);setTimeout(back||settingsMenu,700)}};
 }
 
 /* ===== Opcoes 2, 8, 10, 11 e 12 da lista avancada de tecnologia
@@ -2594,45 +2594,79 @@ async function requestVerifiedSeal(back){
   await fetchMyVerifiedRequest();
   verifiedSealForm(back);
 }
+/* Configurações limpas (pedido de Kauã 01/01/2027): só o necessário,
+   sem repetida nem boba. Limpar a voz dos amigos fica sempre ligada,
+   sem opção para desativar. Descrição da foto também sempre ligada.
+   Proteção da conta e atualização que volta sozinha seguem ligadas,
+   sem item nas Configurações. Volumes, antes da partida, movimento,
+   baixa visão e tutorial agrupados em submenus. */
+function toggleItem(label,get,set,detail,back,speakText){
+  return {label:label+" "+(get()?"ligada":"desligada"),detail:detail,action:()=>{set(!get());speak(speakText?speakText(get()):label+" "+(get()?"ligada":"desligada")+".");setTimeout(back,800)}};
+}
+function volumesMenu(){
+  showMenu("Volumes",[
+    volumeOption("Volume do árbitro",()=>refereeVolumePercent,v=>refereeVolumePercent=v,()=>whistle(1),volumesMenu),
+    volumeOption("Volume da torcida",()=>crowdVolumePercent,v=>crowdVolumePercent=v,()=>noise(.9,.32*crowdVolumeFactor()),volumesMenu),
+    volumeOption("Volume da bola",()=>ballVolumePercent,v=>ballVolumePercent=(v<=0?100:v),()=>ballSound(1,1,0),volumesMenu),
+    volumeOption("Volume do narrador",()=>narratorVolumePercent,v=>narratorVolumePercent=(v<=0?100:v),()=>speak("Narrador neste volume."),volumesMenu),
+    {label:"Volume da música: "+musicVolumePercent+" por cento. Toque para mudar",detail:"Cada toque diminui vinte e cinco por cento.",action:()=>{musicVolumePercent=nextVolumePercent(musicVolumePercent);savePrefs();applyMusicState();speak("Volume da música: "+musicVolumePercent+" por cento.");setTimeout(volumesMenu,700)}},
+    {label:"Voltar às Configurações",action:settingsMenu},
+  ],"Volumes. Árbitro, torcida, bola, narrador e música.");
+}
+function beforeMatchMenu(){
+  showMenu("Antes da partida",[
+    toggleItem("Apresentação dos times com torcida",()=>entranceEnabled,v=>{entranceEnabled=v;store.set("entranceEnabled",v)},"O narrador apresenta os times e os titulares com a torcida gritando. Toque na tela pula.",beforeMatchMenu),
+    toggleItem("Foto oficial do time",()=>officialPhotoEnabled,v=>{officialPhotoEnabled=v;store.set("officialPhotoEnabled",v);if(v)cameraClick(0)},"Os dois times posam para a foto, com posição, cores do uniforme, bandeira e titulares falados. Toque pula.",beforeMatchMenu,on=>on?"Foto oficial do time ligada.":"Foto oficial do time desligada. A partida começa sem foto oficial."),
+    toggleItem("Ficha falada do adversário",()=>opponentCardEnabled,v=>{opponentCardEnabled=v;store.set("opponentCardEnabled",v)},"Ficha curtinha do adversário com titulares, técnico e tamanho do elenco. Toque na tela pula.",beforeMatchMenu),
+    {label:"Hinos dos países no Mundial: "+(anthemEnabled?"ativado":"desativado"),detail:"Antes do jogo no Mundial, toca o hino dos dois países. Toque pula.",action:()=>{anthemEnabled=!anthemEnabled;store.set("anthemEnabled",anthemEnabled);speak("Hinos dos países no Mundial "+(anthemEnabled?"ativado":"desativado")+".");setTimeout(beforeMatchMenu,800)}},
+    {label:"Clima de som por competição "+(climateEnabled?"ligado":"desligado"),detail:"Cada competição com seu ambiente de ginásio e torcida.",action:()=>{climateEnabled=!climateEnabled;store.set("climateEnabled",climateEnabled);speak("Clima de som por competição "+(climateEnabled?"ligado. "+climateName():"desligado."));if(climateEnabled)setTimeout(()=>climatePreview(),1200);setTimeout(beforeMatchMenu,900)}},
+    {label:"Voltar às Configurações",action:settingsMenu},
+  ],"Antes da partida. Apresentação, foto oficial, ficha, hinos e clima de som.");
+}
+function movementMenu(){
+  showMenu("Jogar mexendo o celular",[
+    {label:"Arremessar balançando o celular: "+(motionThrowEnabled?"ativado":"desativado"),detail:"Vem desligado. Ligado, você balança o celular para o lado do arremesso. O toque continua valendo.",action:()=>setMotionThrow(!motionThrowEnabled,movementMenu)},
+    {label:"Defender inclinando o celular: "+(tiltDefendEnabled?"ativado":"desativado"),detail:"Vem desligado. Ligado, você inclina o celular para o lado da defesa. No centro, toca na tela. Segura firme.",action:()=>setTiltDefend(!tiltDefendEnabled,movementMenu)},
+    {label:"Defender com gesto: "+(gestureDefendEnabled?"ativado":"desativado"),detail:"Vem desligado. Ligado, um gesto curto com o celular defende daquele lado. No centro, toca na tela. Segura firme.",action:()=>setGestureDefend(!gestureDefendEnabled,movementMenu)},
+    {label:"Voltar às Configurações",action:settingsMenu},
+  ],"Jogar mexendo o celular. Tudo vem desligado; o toque continua valendo.");
+}
+function lowVisionMenu(){
+  showMenu("Baixa visão",[
+    toggleItem("Tela para baixa visão",()=>lowVisionEnabled,v=>{lowVisionEnabled=v;store.set("lowVisionEnabled",v);applyLowVision()},"Contraste forte e letra enorme para quem enxerga um pouco. Só muda a tela.",lowVisionMenu,on=>on?"Tela para baixa visão ligada. Letra "+lowVisionSizeNames[lowVisionSize]+", "+lowVisionColorNames[lowVisionColors]+".":"Tela para baixa visão desligada."),
+    {label:"Tamanho da letra: "+lowVisionSizeNames[lowVisionSize]+". Toque para mudar",detail:"Grande, enorme e gigante.",action:()=>{lowVisionSize=lowVisionSize>=3?1:lowVisionSize+1;store.set("lowVisionSize",lowVisionSize);if(!lowVisionEnabled){lowVisionEnabled=true;store.set("lowVisionEnabled",true)}applyLowVision();speak("Letra "+lowVisionSizeNames[lowVisionSize]+", tela para baixa visão ligada.");setTimeout(lowVisionMenu,900)}},
+    {label:"Cores: "+lowVisionColorNames[lowVisionColors]+". Toque para mudar",detail:"Branca no preto, amarela no preto e preta no branco.",action:()=>{lowVisionColors=(lowVisionColors+1)%3;store.set("lowVisionColors",lowVisionColors);if(!lowVisionEnabled){lowVisionEnabled=true;store.set("lowVisionEnabled",true)}applyLowVision();speak("Cores: "+lowVisionColorNames[lowVisionColors]+".");setTimeout(lowVisionMenu,900)}},
+    {label:"Voltar às Configurações",action:settingsMenu},
+  ],"Baixa visão. Tela, tamanho da letra e cores.");
+}
+function tutorialSettingsMenu(){
+  showMenu("Tutorial",[
+    {label:"Ouvir o tutorial: como jogar",detail:"Deslizar, arremessar, defender, pausar e jogar online.",action:()=>tutorialMenu(0,tutorialSettingsMenu)},
+    {label:"Mostrar o tutorial ao abrir o jogo: "+(store.get("tutorialNeverShow",false)?"desativado":"ativado"),detail:"Desativado, o tutorial nunca aparece sozinho ao abrir, mas continua aqui para ouvir quando quiser.",action:()=>{const never=!store.get("tutorialNeverShow",false);store.set("tutorialNeverShow",never);if(!never)store.set("tutorialDone",false);speak(never?"Tutorial desativado ao abrir o jogo.":"Tutorial ativado. Ele aparece na próxima vez que abrir o jogo.");setTimeout(tutorialSettingsMenu,900)}},
+    {label:"Voltar às Configurações",action:settingsMenu},
+  ],"Tutorial. Ouvir como jogar e mostrar ao abrir.");
+}
 function settingsMenu(){
   showMenu("Configurações",[
     {label:"Vibração "+(vibrationEnabled?"ligada":"desligada"),action:()=>{vibrationEnabled=!vibrationEnabled;savePrefs();speak("Vibração "+(vibrationEnabled?"ligada":"desligada")+".");if(vibrationEnabled)buzz(80);setTimeout(settingsMenu,700)}},
-    volumeOption("Volume do árbitro",()=>refereeVolumePercent,v=>refereeVolumePercent=v,()=>whistle(1)),
-    volumeOption("Volume da torcida",()=>crowdVolumePercent,v=>crowdVolumePercent=v,()=>noise(.9,.32*crowdVolumeFactor())),
-    volumeOption("Volume da bola",()=>ballVolumePercent,v=>ballVolumePercent=(v<=0?100:v),()=>ballSound(1,1,0)),
-    volumeOption("Volume do narrador",()=>narratorVolumePercent,v=>narratorVolumePercent=(v<=0?100:v),()=>speak("Narrador neste volume.")),
-    {label:"Volume da música: "+musicVolumePercent+" por cento. Toque para mudar",detail:"Cada toque diminui vinte e cinco por cento.",action:()=>{musicVolumePercent=nextVolumePercent(musicVolumePercent);savePrefs();applyMusicState();speak("Volume da música: "+musicVolumePercent+" por cento.");setTimeout(settingsMenu,700)}},
-    {label:"Velocidade da voz: "+voiceRates[voiceRateIndex].label+". Toque para mudar",detail:"Cada toque passa para a próxima velocidade: lenta, normal, rápida e muito rápida.",action:()=>{voiceRateIndex=(voiceRateIndex+1)%voiceRates.length;savePrefs();primeNarratorVoice();speak("Velocidade da voz: "+voiceRates[voiceRateIndex].label+". Assim eu falo nesta velocidade.",true,1,{matchGate:true,priority:2});setTimeout(settingsMenu,900)}},
-    {label:"Clima de som por competição "+(climateEnabled?"ligado":"desligado"),detail:"Cada competição com seu ambiente de ginásio e torcida, usando os sons limpos de quadra.",action:()=>{climateEnabled=!climateEnabled;store.set("climateEnabled",climateEnabled);speak("Clima de som por competição "+(climateEnabled?"ligado. "+climateName(): "desligado."));if(climateEnabled)setTimeout(()=>climatePreview(),1200);setTimeout(settingsMenu,900)}},
-    {label:"Apresentação dos times com torcida "+(entranceEnabled?"ligada":"desligada"),detail:"Antes da partida, o narrador apresenta os times e os titulares com a torcida gritando. Toque na tela pula.",action:()=>{entranceEnabled=!entranceEnabled;store.set("entranceEnabled",entranceEnabled);speak("Apresentação dos times com torcida "+(entranceEnabled?"ligada":"desligada")+".");if(entranceEnabled)noise(1.2,.3*crowdVolumeFactor());setTimeout(settingsMenu,700)}},
-    {label:"Foto oficial do time "+(officialPhotoEnabled?"ligada":"desligada"),detail:"Antes da partida, os dois times posam para a foto, com titulares falados. Toque pula.",action:()=>{officialPhotoEnabled=!officialPhotoEnabled;store.set("officialPhotoEnabled",officialPhotoEnabled);speak("Foto oficial do time "+(officialPhotoEnabled?"ligada. Antes da partida, os dois times posam para a foto oficial.":"desligada. A partida começa sem foto oficial."));if(officialPhotoEnabled)cameraClick(0);setTimeout(settingsMenu,900)}},
-    {label:"Ficha falada do adversário "+(opponentCardEnabled?"ligada":"desligada"),detail:"Antes da partida, ficha curtinha do adversário com titulares, técnico e tamanho do elenco da lista do jogo, sem inventar ponto fraco. Toque na tela pula.",action:()=>{opponentCardEnabled=!opponentCardEnabled;store.set("opponentCardEnabled",opponentCardEnabled);speak("Ficha falada do adversário "+(opponentCardEnabled?"ligada. Antes da partida, você ouve a ficha curtinha do adversário.":"desligada. A partida começa sem ficha."));setTimeout(settingsMenu,900)}},
-    {label:"Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas"),detail:"Na pausa e no intervalo, o técnico de IA dá uma dica curta, em outra voz, pelo placar e pelos lances.",action:()=>{aiCoachEnabled=!aiCoachEnabled;store.set("aiCoachEnabled",aiCoachEnabled);speak("Dicas do técnico de IA "+(aiCoachEnabled?"ligadas":"desligadas")+".");setTimeout(settingsMenu,700)}},
-    {label:"Falar com o jogo nos menus: "+(voiceMenuEnabled?"ativado":"desativado"),detail:"Vem desligado. Ligado, você fala o que quer nos menus, tipo criar mesa e convidar amigo. Nada é gravado.",action:()=>{voiceMenuEnabled=!voiceMenuEnabled;store.set("voiceMenuEnabled",voiceMenuEnabled);speak("Falar com o jogo nos menus "+(voiceMenuEnabled?"ativado. No menu principal, escolha Falar com o jogo e fale o que quer.":"desativado. Os menus seguem no deslizar normal."));setTimeout(settingsMenu,900)}},
-    {label:"Arremessar balançando o celular: "+(motionThrowEnabled?"ativado":"desativado"),detail:"Vem desligado. Ligado, você balança o celular para o lado do arremesso. O toque continua valendo.",action:()=>setMotionThrow(!motionThrowEnabled)},
-    {label:"Defender inclinando o celular: "+(tiltDefendEnabled?"ativado":"desativado"),detail:"Vem desligado. Ligado, você inclina o celular para o lado da defesa. No centro, toca na tela. Segura firme.",action:()=>setTiltDefend(!tiltDefendEnabled)},
-    {label:"Defender com gesto: "+(gestureDefendEnabled?"ativado":"desativado"),detail:"Vem desligado. Ligado, um gesto curto com o celular defende daquele lado. No centro, toca na tela. Segura firme.",action:()=>setGestureDefend(!gestureDefendEnabled)},
-    {label:"Descrição da foto e do uniforme "+(photoDescEnabled?"ligada":"desligada"),detail:"Na foto oficial, o narrador fala posição, cores do uniforme, bandeira e nome do time. Toque pula.",action:()=>{photoDescEnabled=!photoDescEnabled;store.set("photoDescEnabled",photoDescEnabled);speak("Descrição falada da foto, uniforme e bandeira "+(photoDescEnabled?"ligada. Na foto oficial, você ouve posição, cores, bandeira e nome escrito.":"desligada. A foto oficial volta à descrição curtinha."));setTimeout(settingsMenu,900)}},
-    {label:"Limpar a voz dos amigos no chat "+(cleanVoiceEnabled?"ligada":"desligada"),detail:"Tira barulho de fundo da voz dos amigos. Não mexe no som da bola. Nada é gravado.",action:()=>{cleanVoiceEnabled=!cleanVoiceEnabled;store.set("cleanVoiceEnabled",cleanVoiceEnabled);if(liveVoice)liveVoice.setCleanVoice(cleanVoiceEnabled);speak("Limpar a voz dos amigos "+(cleanVoiceEnabled?"ligada. Na voz ao vivo, o aparelho tira o barulho de fundo da voz de quem fala.":"desligada. A voz ao vivo vai do jeito que o microfone captar."));setTimeout(settingsMenu,900)}},
-    {label:"Legenda ao vivo da voz "+(captionsEnabled?"ligada":"desligada"),detail:"A fala vira legenda na tela. Se o aparelho não tiver esse recurso, o jogo avisa e segue sem legenda.",action:()=>{captionsEnabled=!captionsEnabled;store.set("captionsEnabled",captionsEnabled);if(captionsEnabled)startCaptions();else stopCaptions();speak("Legenda ao vivo da voz "+(captionsEnabled?"ligada. Na voz ao vivo, a fala vira legenda na tela.":"desligada."));setTimeout(settingsMenu,900)}},
-    {label:"Coração no lance decisivo: "+(heartEnabled?"ativado":"desativado"),detail:"No pênalti, no gol de ouro e no fim de jogo apertado, uma batida discreta acelera enquanto você mira. Cala quando a bola sai. Desativado, sem batida.",action:()=>{heartEnabled=!heartEnabled;store.set("heartEnabled",heartEnabled);if(!heartEnabled)stopHeart();speak("Coração no ouvido "+(heartEnabled?"ativado":"desativado")+".");if(heartEnabled){heartBeatOnce(.22);setTimeout(()=>heartBeatOnce(.26),620)}setTimeout(settingsMenu,900)}},
-    {label:"Hinos dos países no Mundial: "+(anthemEnabled?"ativado":"desativado"),detail:"Antes do jogo no Mundial, toca o hino dos dois países. Toque pula.",action:()=>{anthemEnabled=!anthemEnabled;store.set("anthemEnabled",anthemEnabled);speak("Hinos dos países no Mundial "+(anthemEnabled?"ativado. Antes do jogo no Mundial, toca o hino dos dois países.":"desativado. A partida começa sem hinos."));setTimeout(settingsMenu,900)}},
-    {label:"Leitura tática depois do lance "+(tacticalEnabled?"ligada":"desligada"),detail:"Depois do lance, o narrador conta a chance de gol, o canto, a força e o tipo de bola. Nunca fala por cima da bola.",action:()=>{tacticalEnabled=!tacticalEnabled;store.set("tacticalEnabled",tacticalEnabled);speak("Leitura tática depois do lance "+(tacticalEnabled?"ligada. Depois de cada lance eu conto a chance de gol, o canto, a força e o tipo de bola.":"desligada."));setTimeout(settingsMenu,900)}},
-    {label:"Linguagem simples "+(simpleLanguageEnabled?"ligada":"desligada"),detail:"Menu com poucas opções, palavras fáceis e pergunta antes de sair da partida. Para quem está começando.",action:()=>{simpleLanguageEnabled=!simpleLanguageEnabled;store.set("simpleLanguageEnabled",simpleLanguageEnabled);speak("Linguagem simples "+(simpleLanguageEnabled?"ligada. O menu vai mostrar poucas opções e palavras fáceis.":"desligada. O menu voltou ao normal."));setTimeout(settingsMenu,900)}},
-    {label:"Tela para baixa visão "+(lowVisionEnabled?"ligada":"desligada"),detail:"Contraste forte e letra enorme para quem enxerga um pouco. Só muda a tela: não muda o som nem o toque de quem joga pelo ouvido.",action:()=>{lowVisionEnabled=!lowVisionEnabled;store.set("lowVisionEnabled",lowVisionEnabled);applyLowVision();speak("Tela para baixa visão "+(lowVisionEnabled?"ligada. Contraste forte, letra "+lowVisionSizeNames[lowVisionSize]+", "+lowVisionColorNames[lowVisionColors]+".":"desligada. A tela voltou ao normal."));setTimeout(settingsMenu,900)}},
-    {label:"Tamanho da letra da baixa visão: "+lowVisionSizeNames[lowVisionSize]+". Toque para mudar",detail:"Cada toque passa para o próximo tamanho: grande, enorme e gigante. Vale com a tela para baixa visão ligada.",action:()=>{lowVisionSize=lowVisionSize>=3?1:lowVisionSize+1;store.set("lowVisionSize",lowVisionSize);if(!lowVisionEnabled){lowVisionEnabled=true;store.set("lowVisionEnabled",true)}applyLowVision();speak("Letra "+lowVisionSizeNames[lowVisionSize]+", tela para baixa visão ligada.");setTimeout(settingsMenu,900)}},
-    {label:"Cores da baixa visão: "+lowVisionColorNames[lowVisionColors]+". Toque para mudar",detail:"Cada toque troca as cores: branca no preto, amarela no preto e preta no branco.",action:()=>{lowVisionColors=(lowVisionColors+1)%3;store.set("lowVisionColors",lowVisionColors);if(!lowVisionEnabled){lowVisionEnabled=true;store.set("lowVisionEnabled",true)}applyLowVision();speak("Cores: "+lowVisionColorNames[lowVisionColors]+".");setTimeout(settingsMenu,900)}},
-    {label:"Pausar se o fone cair "+(headphonePauseEnabled?"ligada":"desligada"),detail:"Se o fone cair no meio do lance, o jogo pausa e avisa. No online, pausa curta uma vez por partida.",action:()=>{headphonePauseEnabled=!headphonePauseEnabled;store.set("headphonePauseEnabled",headphonePauseEnabled);speak("Pausa automática se o fone desconectar "+(headphonePauseEnabled?"ligada. Se o fone cair no meio do lance, eu pauso e aviso.":"desligada."));setTimeout(settingsMenu,900)}},
+    {label:"Volumes",detail:"Árbitro, torcida, bola, narrador e música.",action:volumesMenu},
+    {label:"Velocidade da voz: "+voiceRates[voiceRateIndex].label+". Toque para mudar",detail:"Lenta, normal, rápida e muito rápida.",action:()=>{voiceRateIndex=(voiceRateIndex+1)%voiceRates.length;savePrefs();primeNarratorVoice();speak("Velocidade da voz: "+voiceRates[voiceRateIndex].label+". Assim eu falo nesta velocidade.",true,1,{matchGate:true,priority:2});setTimeout(settingsMenu,900)}},
+    {label:"Antes da partida",detail:"Apresentação, foto oficial, ficha do adversário, hinos e clima de som.",action:beforeMatchMenu},
+    toggleItem("Dicas do técnico de IA",()=>aiCoachEnabled,v=>{aiCoachEnabled=v;store.set("aiCoachEnabled",v)},"Na pausa e no intervalo, dica curta em outra voz.",settingsMenu),
+    {label:"Falar com o jogo nos menus: "+(voiceMenuEnabled?"ativado":"desativado"),detail:"Vem desligado. Ligado, você fala o que quer nos menus. Nada é gravado.",action:()=>{voiceMenuEnabled=!voiceMenuEnabled;store.set("voiceMenuEnabled",voiceMenuEnabled);speak("Falar com o jogo nos menus "+(voiceMenuEnabled?"ativado":"desativado")+".");setTimeout(settingsMenu,900)}},
+    {label:"Jogar mexendo o celular",detail:"Arremessar balançando, defender inclinando ou com gesto. Vem desligado.",action:movementMenu},
+    toggleItem("Legenda ao vivo da voz",()=>captionsEnabled,v=>{captionsEnabled=v;store.set("captionsEnabled",v);if(v)startCaptions();else stopCaptions()},"A fala vira legenda na tela. Se o aparelho não tiver, o jogo avisa e segue sem legenda.",settingsMenu),
+    {label:"Coração no lance decisivo: "+(heartEnabled?"ativado":"desativado"),detail:"Batida discreta que acelera enquanto você mira. Cala quando a bola sai.",action:()=>{heartEnabled=!heartEnabled;store.set("heartEnabled",heartEnabled);if(!heartEnabled)stopHeart();speak("Coração no ouvido "+(heartEnabled?"ativado":"desativado")+".");if(heartEnabled){heartBeatOnce(.22);setTimeout(()=>heartBeatOnce(.26),620)}setTimeout(settingsMenu,900)}},
+    toggleItem("Leitura tática depois do lance",()=>tacticalEnabled,v=>{tacticalEnabled=v;store.set("tacticalEnabled",v)},"Depois do lance, chance de gol, canto, força e tipo de bola. Nunca por cima da bola.",settingsMenu),
+    toggleItem("Linguagem simples",()=>simpleLanguageEnabled,v=>{simpleLanguageEnabled=v;store.set("simpleLanguageEnabled",v)},"Menu com poucas opções e palavras fáceis.",settingsMenu),
+    {label:"Baixa visão",detail:"Contraste forte, letra enorme e cores.",action:lowVisionMenu},
+    toggleItem("Pausar se o fone cair",()=>headphonePauseEnabled,v=>{headphonePauseEnabled=v;store.set("headphonePauseEnabled",v)},"Se o fone cair no meio do lance, o jogo pausa e avisa.",settingsMenu),
     {label:"Opções da conta",detail:"Trocar nome, trocar senha, e-mail de recuperação e sair da conta.",action:accountOptionsMenu},
-    {label:"Proteção da conta ligada",detail:"Aparelho novo pede confirmação. Senha errada muitas vezes espera cinco minutos neste aparelho.",action:()=>{speak("Proteção da conta ligada. Aparelho novo pede confirmação falada e avisa os outros aparelhos. Cinco senhas erradas seguidas travam a entrada neste aparelho por cinco minutos, e depois libera sozinho.");setTimeout(settingsMenu,1200)}},
-    {label:"Atualização que volta sozinha ligada",detail:"Se a versão nova quebrar, o jogo volta sozinho para a anterior boa, sem apagar nada seu.",action:()=>{speak("Atualização que volta sozinha ligada. A versão anterior boa fica guardada aqui. Se a nova quebrar ao abrir, volto sozinho para a anterior e aviso, sem apagar nada seu.");setTimeout(settingsMenu,1200)}},
-    {label:"Tutorial: como jogar",detail:"Ouvir de novo como deslizar, arremessar, defender, pausar e jogar online.",action:()=>tutorialMenu(0,settingsMenu)},
-    {label:"Mostrar o tutorial ao abrir o jogo: "+(store.get("tutorialNeverShow",false)?"desativado":"ativado"),detail:"Desativado, o tutorial nunca aparece sozinho ao abrir o jogo, mas continua aqui nas Configurações para ouvir quando quiser. Ativado, ele volta a aparecer na próxima vez que abrir.",action:()=>{const never=!store.get("tutorialNeverShow",false);store.set("tutorialNeverShow",never);if(!never)store.set("tutorialDone",false);speak(never?"Tutorial desativado ao abrir o jogo. Ele continua aqui nas Configurações.":"Tutorial ativado. Ele aparece na próxima vez que abrir o jogo.");setTimeout(settingsMenu,900)}},
+    {label:"Tutorial",detail:"Ouvir como jogar.",action:tutorialSettingsMenu},
     {label:"Sobre o jogo",detail:"Quem criou o jogo e créditos.",action:aboutMenu},
     {label:"Voltar ao menu principal",action:mainMenu},
-  ],"Configurações. Vibração, volumes e velocidade da voz.");
+  ],"Configurações. Só o necessário: vibração, volumes, voz, partida, conta e tutorial.");
 }
-
 /* Música por link (pedido de Todynho 19/12/2026):
    colar link do YouTube (vídeo/playlist, embed oficial youtube-nocookie)
    ou link direto de áudio, tocando dentro do jogo sem baixar nada.
@@ -4843,7 +4877,7 @@ function createLiveVoice(cfg){
    mesma voz ao vivo; áudio não é gravado nem mandado para servidor
    nosso. Onde não houver reconhecimento de voz, avisa com
    honestidade uma vez e a conversa segue sem legenda, sem travar. */
-let cleanVoiceEnabled=store.get("cleanVoiceEnabled",true);
+let cleanVoiceEnabled=true; /* sempre ligada, sem opcao para desativar (Kaua 01/01/2027) */
 let captionsEnabled=store.get("captionsEnabled",true);
 let captionRec=null,captionTimer=null,captionWarned=false,lastCaptionTs=0,captionEl=null;
 function showCaption(name,text){
