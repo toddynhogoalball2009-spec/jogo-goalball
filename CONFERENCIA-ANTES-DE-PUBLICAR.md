@@ -39,3 +39,5 @@ As três prevenções de bug combinadas com Kauã:
 - Dica do técnico sai em outra voz (grave, outra voz pt se houver), prioridade baixa, nunca na voz do narradorzinho.
 
 - Configurações limpas: só o necessário, agrupado em submenus (Volumes, Antes da partida, Jogar mexendo o celular, Baixa visão, Tutorial); limpar a voz dos amigos sempre ligada sem opção para desativar; descrição da foto sempre ligada; proteção da conta e atualização que volta sozinha ligadas sem item nas Configurações.
+
+- Jornalista da carreira: entrevista falada em outra voz na estreia, quartas, semifinal, final e jogo importante do grupo; tres respostas mexem moral/torcida; pular entrevista nunca trava a partida.
