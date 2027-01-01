@@ -33,5 +33,12 @@ ok('parar zera placar e libera companheiro',html.includes('status:"waiting",phas
 ok('ritmo calmo defesa',html.includes('force===2?3200:force===0?4500:3800'));
 ok('dez segundos depois da fala offline e online',(html.match(/onend:armClock/g)||[]).length===2&&html.includes('setTimeout(arm,7000)')&&html.includes('},10000);'));
 ok('pausa maior entre lances',html.includes('goal?5200:defense?1600:4300'));
+
+ok('velocidade voz diferenca grande',html.includes('rate:.75')&&html.includes('rate:1.45')&&html.includes('rate:1.9')&&html.includes('u.rate=voiceRates[voiceRateIndex].rate'));
+ok('amostra falada ao trocar velocidade',html.includes('Assim eu falo nesta velocidade')&&html.includes('matchGate:true,priority:2'));
+ok('prioridade fila narrador',html.includes('function pruneSpeechQueue')&&html.includes('function dropSpeechItems')&&html.includes('speechQueue.findIndex(it=>it.priority<priority)'));
+ok('pode arremessar urgente offline e online',(html.match(/onend:armClock,priority:3/g)||[]).length===2);
+ok('queueSpeak baixa e arbitro importante',html.includes('function queueSpeak(text,priority=0)')&&html.includes('speakReferee')&&html.includes('{priority:2}'));
+ok('fila descarta velha sem travar onend',(()=>{let speechQueue=[{text:'velha',priority:0,expires:1,last:true,hooks:{onend:()=>speechQueue.fired=1}},{text:'gol',priority:2,expires:0,last:true}];const m=html.match(/function dropSpeechItems[\s\S]*?\n}\nfunction pruneSpeechQueue\(\)\{[\s\S]*?\n}/);if(!m)return false;eval(m[0]);pruneSpeechQueue();return speechQueue.length===1&&speechQueue[0].text==='gol'&&speechQueue.fired===1})());
 console.log(fail?`\n${fail} teste(s) falharam. NÃO publique.`:'\nTodos os testes passaram.');
 process.exit(fail?1:0);
