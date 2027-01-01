@@ -1636,7 +1636,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.01-5";
+const SITE_VERSION="2027.01.01-6";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -2619,9 +2619,9 @@ function beforeMatchMenu(){
     toggleItem("Foto oficial do time",()=>officialPhotoEnabled,v=>{officialPhotoEnabled=v;store.set("officialPhotoEnabled",v);if(v)cameraClick(0)},"Os dois times posam para a foto, com posição, cores do uniforme, bandeira e titulares falados. Toque pula.",beforeMatchMenu,on=>on?"Foto oficial do time ligada.":"Foto oficial do time desligada. A partida começa sem foto oficial."),
     toggleItem("Ficha falada do adversário",()=>opponentCardEnabled,v=>{opponentCardEnabled=v;store.set("opponentCardEnabled",v)},"Ficha curtinha do adversário com titulares, técnico e tamanho do elenco. Toque na tela pula.",beforeMatchMenu),
     {label:"Hinos dos países no Mundial: "+(anthemEnabled?"ativado":"desativado"),detail:"Antes do jogo no Mundial, toca o hino dos dois países. Toque pula.",action:()=>{anthemEnabled=!anthemEnabled;store.set("anthemEnabled",anthemEnabled);speak("Hinos dos países no Mundial "+(anthemEnabled?"ativado":"desativado")+".");setTimeout(beforeMatchMenu,800)}},
-    {label:"Clima de som por competição "+(climateEnabled?"ligado":"desligado"),detail:"Cada competição com seu ambiente de ginásio e torcida.",action:()=>{climateEnabled=!climateEnabled;store.set("climateEnabled",climateEnabled);speak("Clima de som por competição "+(climateEnabled?"ligado. "+climateName():"desligado."));if(climateEnabled)setTimeout(()=>climatePreview(),1200);setTimeout(beforeMatchMenu,900)}},
-    {label:"Voltar às Configurações",action:settingsMenu},
-  ],"Antes da partida. Apresentação, foto oficial, ficha, hinos e clima de som.");
+    {label:"Descrição da foto e do uniforme "+(photoDescEnabled?"ligada":"desligada"),detail:"Na foto oficial, o narrador fala posição, cores do uniforme, bandeira e nome do time. Toque pula.",action:()=>{photoDescEnabled=!photoDescEnabled;store.set("photoDescEnabled",photoDescEnabled);speak("Descrição falada da foto, uniforme e bandeira "+(photoDescEnabled?"ligada. Na foto oficial, você ouve posição, cores, bandeira e nome escrito.":"desligada. A foto oficial volta à descrição curtinha."));setTimeout(beforeMatchMenu,900)}},
+    {label:"Voltar às pastas de configurações",action:settingsMenu},
+  ],"Antes da partida. Apresentação, foto oficial, descrição do uniforme, ficha do adversário e hinos.");
 }
 function movementMenu(){
   showMenu("Jogar mexendo o celular",[
@@ -2646,26 +2646,84 @@ function tutorialSettingsMenu(){
     {label:"Voltar às Configurações",action:settingsMenu},
   ],"Tutorial. Ouvir como jogar e mostrar ao abrir.");
 }
+/* Configurações em 8 pastas por categoria (ideia do Icaro, 01/01/2027,
+   combinada com o Todynho): a lista principal mostra só as pastas e
+   cada pasta guarda as opções daquela categoria. */
+function sonsMenu(){
+  showMenu("Sons e volumes",[
+    volumeOption("Volume do árbitro",()=>refereeVolumePercent,v=>refereeVolumePercent=v,()=>whistle(1),sonsMenu),
+    volumeOption("Volume da torcida",()=>crowdVolumePercent,v=>crowdVolumePercent=v,()=>noise(.9,.32*crowdVolumeFactor()),sonsMenu),
+    volumeOption("Volume da bola",()=>ballVolumePercent,v=>ballVolumePercent=(v<=0?100:v),()=>ballSound(1,1,0),sonsMenu),
+    volumeOption("Volume do narrador",()=>narratorVolumePercent,v=>narratorVolumePercent=(v<=0?100:v),()=>speak("Narrador neste volume."),sonsMenu),
+    {label:"Volume da música: "+musicVolumePercent+" por cento. Toque para mudar",detail:"Cada toque diminui vinte e cinco por cento.",action:()=>{musicVolumePercent=nextVolumePercent(musicVolumePercent);savePrefs();applyMusicState();speak("Volume da música: "+musicVolumePercent+" por cento.");setTimeout(sonsMenu,700)}},
+    {label:"Velocidade da voz: "+voiceRates[voiceRateIndex].label+". Toque para mudar",detail:"Lenta, normal, rápida e muito rápida.",action:()=>{voiceRateIndex=(voiceRateIndex+1)%voiceRates.length;savePrefs();primeNarratorVoice();speak("Velocidade da voz: "+voiceRates[voiceRateIndex].label+". Assim eu falo nesta velocidade.",true,1,{matchGate:true,priority:2});setTimeout(sonsMenu,900)}},
+    {label:"Clima de som por competição "+(climateEnabled?"ligado":"desligado"),detail:"Cada competição com seu ambiente de ginásio e torcida.",action:()=>{climateEnabled=!climateEnabled;store.set("climateEnabled",climateEnabled);speak("Clima de som por competição "+(climateEnabled?"ligado. "+climateName():"desligado."));if(climateEnabled)setTimeout(()=>climatePreview(),1200);setTimeout(sonsMenu,900)}},
+    {label:"Voltar às pastas de configurações",action:settingsMenu},
+  ],"Sons e volumes. Árbitro, torcida, bola, narrador, música, velocidade da voz e clima de som.");
+}
+function duranteMenu(){
+  showMenu("Durante a partida",[
+    {label:"Vibração "+(vibrationEnabled?"ligada":"desligada"),action:()=>{vibrationEnabled=!vibrationEnabled;savePrefs();speak("Vibração "+(vibrationEnabled?"ligada":"desligada")+".");if(vibrationEnabled)buzz(80);setTimeout(duranteMenu,700)}},
+    toggleItem("Dicas do técnico de IA",()=>aiCoachEnabled,v=>{aiCoachEnabled=v;store.set("aiCoachEnabled",v)},"Na pausa e no intervalo, dica curta em outra voz.",duranteMenu),
+    toggleItem("Leitura tática depois do lance",()=>tacticalEnabled,v=>{tacticalEnabled=v;store.set("tacticalEnabled",v)},"Depois do lance, chance de gol, canto, força e tipo de bola. Nunca por cima da bola.",duranteMenu),
+    {label:"Coração no lance decisivo: "+(heartEnabled?"ativado":"desativado"),detail:"Batida discreta que acelera enquanto você mira. Cala quando a bola sai.",action:()=>{heartEnabled=!heartEnabled;store.set("heartEnabled",heartEnabled);if(!heartEnabled)stopHeart();speak("Coração no ouvido "+(heartEnabled?"ativado":"desativado")+".");if(heartEnabled){heartBeatOnce(.22);setTimeout(()=>heartBeatOnce(.26),620)}setTimeout(duranteMenu,900)}},
+    toggleItem("Pausar se o fone cair",()=>headphonePauseEnabled,v=>{headphonePauseEnabled=v;store.set("headphonePauseEnabled",v)},"Se o fone cair no meio do lance, o jogo pausa e avisa.",duranteMenu),
+    {label:"Voltar às pastas de configurações",action:settingsMenu},
+  ],"Durante a partida. Vibração, dicas do técnico, leitura tática, coração e pausar se o fone cair.");
+}
+function controlesMenu(){
+  showMenu("Controles e gestos",[
+    {label:"Falar com o jogo nos menus: "+(voiceMenuEnabled?"ativado":"desativado"),detail:"Vem desligado. Ligado, você fala o que quer nos menus. Nada é gravado.",action:()=>{voiceMenuEnabled=!voiceMenuEnabled;store.set("voiceMenuEnabled",voiceMenuEnabled);speak("Falar com o jogo nos menus "+(voiceMenuEnabled?"ativado":"desativado")+".");setTimeout(controlesMenu,900)}},
+    {label:"Arremessar balançando o celular: "+(motionThrowEnabled?"ativado":"desativado"),detail:"Vem desligado. Ligado, você balança o celular para o lado do arremesso. O toque continua valendo.",action:()=>setMotionThrow(!motionThrowEnabled,controlesMenu)},
+    {label:"Defender inclinando o celular: "+(tiltDefendEnabled?"ativado":"desativado"),detail:"Vem desligado. Ligado, você inclina o celular para o lado da defesa. No centro, toca na tela. Segura firme.",action:()=>setTiltDefend(!tiltDefendEnabled,controlesMenu)},
+    {label:"Defender com gesto: "+(gestureDefendEnabled?"ativado":"desativado"),detail:"Vem desligado. Ligado, um gesto curto com o celular defende daquele lado. No centro, toca na tela. Segura firme.",action:()=>setGestureDefend(!gestureDefendEnabled,controlesMenu)},
+    {label:"Voltar às pastas de configurações",action:settingsMenu},
+  ],"Controles e gestos. Falar com o jogo nos menus e jogar mexendo o celular.");
+}
+function acessibilidadeMenu(){
+  showMenu("Acessibilidade",[
+    toggleItem("Linguagem simples",()=>simpleLanguageEnabled,v=>{simpleLanguageEnabled=v;store.set("simpleLanguageEnabled",v)},"Menu com poucas opções e palavras fáceis.",acessibilidadeMenu),
+    toggleItem("Tela para baixa visão",()=>lowVisionEnabled,v=>{lowVisionEnabled=v;store.set("lowVisionEnabled",v);applyLowVision()},"Contraste forte e letra enorme para quem enxerga um pouco. Só muda a tela.",acessibilidadeMenu,on=>on?"Tela para baixa visão ligada. Letra "+lowVisionSizeNames[lowVisionSize]+", "+lowVisionColorNames[lowVisionColors]+".":"Tela para baixa visão desligada."),
+    {label:"Tamanho da letra da baixa visão: "+lowVisionSizeNames[lowVisionSize]+". Toque para mudar",detail:"Grande, enorme e gigante.",action:()=>{lowVisionSize=lowVisionSize>=3?1:lowVisionSize+1;store.set("lowVisionSize",lowVisionSize);if(!lowVisionEnabled){lowVisionEnabled=true;store.set("lowVisionEnabled",true)}applyLowVision();speak("Letra "+lowVisionSizeNames[lowVisionSize]+", tela para baixa visão ligada.");setTimeout(acessibilidadeMenu,900)}},
+    {label:"Cores da baixa visão: "+lowVisionColorNames[lowVisionColors]+". Toque para mudar",detail:"Branca no preto, amarela no preto e preta no branco.",action:()=>{lowVisionColors=(lowVisionColors+1)%3;store.set("lowVisionColors",lowVisionColors);if(!lowVisionEnabled){lowVisionEnabled=true;store.set("lowVisionEnabled",true)}applyLowVision();speak("Cores: "+lowVisionColorNames[lowVisionColors]+".");setTimeout(acessibilidadeMenu,900)}},
+    {label:"Voltar às pastas de configurações",action:settingsMenu},
+  ],"Acessibilidade. Linguagem simples e tela para baixa visão, com tamanho da letra e cores.");
+}
+function vozChatMenu(){
+  showMenu("Voz e chat online",[
+    {label:"Limpar a voz dos amigos no chat "+(cleanVoiceEnabled?"ligada":"desligada"),detail:"Tira barulho de fundo da voz dos amigos. Não mexe no som da bola. Nada é gravado.",action:()=>{cleanVoiceEnabled=!cleanVoiceEnabled;store.set("cleanVoiceEnabled",cleanVoiceEnabled);if(liveVoice)liveVoice.setCleanVoice(cleanVoiceEnabled);speak("Limpar a voz dos amigos "+(cleanVoiceEnabled?"ligada. Na voz ao vivo, o aparelho tira o barulho de fundo da voz de quem fala.":"desligada. A voz ao vivo vai do jeito que o microfone captar."));setTimeout(vozChatMenu,900)}},
+    toggleItem("Legenda ao vivo da voz",()=>captionsEnabled,v=>{captionsEnabled=v;store.set("captionsEnabled",v);if(v)startCaptions();else stopCaptions()},"A fala vira legenda na tela. Se o aparelho não tiver, o jogo avisa e segue sem legenda.",vozChatMenu),
+    {label:"Voltar às pastas de configurações",action:settingsMenu},
+  ],"Voz e chat online. Limpar a voz dos amigos e legenda ao vivo da voz.");
+}
+function contaSegurancaMenu(){
+  showMenu("Conta e segurança",[
+    {label:"Opções da conta",detail:"Trocar nome, trocar senha, e-mail de recuperação e sair da conta.",action:accountOptionsMenu},
+    {label:"Proteção da conta ligada",detail:"Aparelho novo pede confirmação. Senha errada muitas vezes espera cinco minutos neste aparelho.",action:()=>{speak("Proteção da conta ligada. Aparelho novo pede confirmação falada e avisa os outros aparelhos. Cinco senhas erradas seguidas travam a entrada neste aparelho por cinco minutos, e depois libera sozinho.");setTimeout(contaSegurancaMenu,1200)}},
+    {label:"Atualização que volta sozinha ligada",detail:"Se a versão nova quebrar, o jogo volta sozinho para a anterior boa, sem apagar nada seu.",action:()=>{speak("Atualização que volta sozinha ligada. A versão anterior boa fica guardada aqui. Se a nova quebrar ao abrir, volto sozinho para a anterior e aviso, sem apagar nada seu.");setTimeout(contaSegurancaMenu,1200)}},
+    {label:"Voltar às pastas de configurações",action:settingsMenu},
+  ],"Conta e segurança. Opções da conta, proteção da conta e atualização que volta sozinha.");
+}
+function ajudaMenu(){
+  showMenu("Ajuda e sobre o jogo",[
+    {label:"Tutorial: como jogar",detail:"Ouvir de novo como deslizar, arremessar, defender, pausar e jogar online.",action:()=>tutorialMenu(0,ajudaMenu)},
+    {label:"Mostrar o tutorial ao abrir o jogo: "+(store.get("tutorialNeverShow",false)?"desativado":"ativado"),detail:"Desativado, o tutorial nunca aparece sozinho ao abrir, mas continua aqui para ouvir quando quiser.",action:()=>{const never=!store.get("tutorialNeverShow",false);store.set("tutorialNeverShow",never);if(!never)store.set("tutorialDone",false);speak(never?"Tutorial desativado ao abrir o jogo.":"Tutorial ativado. Ele aparece na próxima vez que abrir o jogo.");setTimeout(ajudaMenu,900)}},
+    {label:"Sobre o jogo",detail:"Quem criou o jogo e créditos.",action:aboutMenu},
+    {label:"Voltar às pastas de configurações",action:settingsMenu},
+  ],"Ajuda e sobre o jogo. Tutorial e créditos.");
+}
 function settingsMenu(){
   showMenu("Configurações",[
-    {label:"Vibração "+(vibrationEnabled?"ligada":"desligada"),action:()=>{vibrationEnabled=!vibrationEnabled;savePrefs();speak("Vibração "+(vibrationEnabled?"ligada":"desligada")+".");if(vibrationEnabled)buzz(80);setTimeout(settingsMenu,700)}},
-    {label:"Volumes",detail:"Árbitro, torcida, bola, narrador e música.",action:volumesMenu},
-    {label:"Velocidade da voz: "+voiceRates[voiceRateIndex].label+". Toque para mudar",detail:"Lenta, normal, rápida e muito rápida.",action:()=>{voiceRateIndex=(voiceRateIndex+1)%voiceRates.length;savePrefs();primeNarratorVoice();speak("Velocidade da voz: "+voiceRates[voiceRateIndex].label+". Assim eu falo nesta velocidade.",true,1,{matchGate:true,priority:2});setTimeout(settingsMenu,900)}},
-    {label:"Antes da partida",detail:"Apresentação, foto oficial, ficha do adversário, hinos e clima de som.",action:beforeMatchMenu},
-    toggleItem("Dicas do técnico de IA",()=>aiCoachEnabled,v=>{aiCoachEnabled=v;store.set("aiCoachEnabled",v)},"Na pausa e no intervalo, dica curta em outra voz.",settingsMenu),
-    {label:"Falar com o jogo nos menus: "+(voiceMenuEnabled?"ativado":"desativado"),detail:"Vem desligado. Ligado, você fala o que quer nos menus. Nada é gravado.",action:()=>{voiceMenuEnabled=!voiceMenuEnabled;store.set("voiceMenuEnabled",voiceMenuEnabled);speak("Falar com o jogo nos menus "+(voiceMenuEnabled?"ativado":"desativado")+".");setTimeout(settingsMenu,900)}},
-    {label:"Jogar mexendo o celular",detail:"Arremessar balançando, defender inclinando ou com gesto. Vem desligado.",action:movementMenu},
-    toggleItem("Legenda ao vivo da voz",()=>captionsEnabled,v=>{captionsEnabled=v;store.set("captionsEnabled",v);if(v)startCaptions();else stopCaptions()},"A fala vira legenda na tela. Se o aparelho não tiver, o jogo avisa e segue sem legenda.",settingsMenu),
-    {label:"Coração no lance decisivo: "+(heartEnabled?"ativado":"desativado"),detail:"Batida discreta que acelera enquanto você mira. Cala quando a bola sai.",action:()=>{heartEnabled=!heartEnabled;store.set("heartEnabled",heartEnabled);if(!heartEnabled)stopHeart();speak("Coração no ouvido "+(heartEnabled?"ativado":"desativado")+".");if(heartEnabled){heartBeatOnce(.22);setTimeout(()=>heartBeatOnce(.26),620)}setTimeout(settingsMenu,900)}},
-    toggleItem("Leitura tática depois do lance",()=>tacticalEnabled,v=>{tacticalEnabled=v;store.set("tacticalEnabled",v)},"Depois do lance, chance de gol, canto, força e tipo de bola. Nunca por cima da bola.",settingsMenu),
-    toggleItem("Linguagem simples",()=>simpleLanguageEnabled,v=>{simpleLanguageEnabled=v;store.set("simpleLanguageEnabled",v)},"Menu com poucas opções e palavras fáceis.",settingsMenu),
-    {label:"Baixa visão",detail:"Contraste forte, letra enorme e cores.",action:lowVisionMenu},
-    toggleItem("Pausar se o fone cair",()=>headphonePauseEnabled,v=>{headphonePauseEnabled=v;store.set("headphonePauseEnabled",v)},"Se o fone cair no meio do lance, o jogo pausa e avisa.",settingsMenu),
-    {label:"Opções da conta",detail:"Trocar nome, trocar senha, e-mail de recuperação e sair da conta.",action:accountOptionsMenu},
-    {label:"Tutorial",detail:"Ouvir como jogar.",action:tutorialSettingsMenu},
-    {label:"Sobre o jogo",detail:"Quem criou o jogo e créditos.",action:aboutMenu},
+    {label:"Sons e volumes",detail:"Volumes do árbitro, da torcida, da bola, do narrador e da música, velocidade da voz e clima de som.",action:sonsMenu},
+    {label:"Antes da partida",detail:"Apresentação dos times, foto oficial, descrição do uniforme, ficha do adversário e hinos.",action:beforeMatchMenu},
+    {label:"Durante a partida",detail:"Vibração, dicas do técnico, leitura tática, coração no lance decisivo e pausar se o fone cair.",action:duranteMenu},
+    {label:"Controles e gestos",detail:"Falar com o jogo nos menus e arremessar e defender com movimento do celular.",action:controlesMenu},
+    {label:"Acessibilidade",detail:"Linguagem simples e tela para baixa visão, com tamanho da letra e cores.",action:acessibilidadeMenu},
+    {label:"Voz e chat online",detail:"Limpar a voz dos amigos no chat e legenda ao vivo da voz.",action:vozChatMenu},
+    {label:"Conta e segurança",detail:"Opções da conta, proteção da conta e atualização que volta sozinha.",action:contaSegurancaMenu},
+    {label:"Ajuda e sobre o jogo",detail:"Tutorial, mostrar o tutorial ao abrir e sobre o jogo, com os créditos.",action:ajudaMenu},
     {label:"Voltar ao menu principal",action:mainMenu},
-  ],"Configurações. Só o necessário: vibração, volumes, voz, partida, conta e tutorial.");
+  ],"Configurações, organizadas em pastas: Sons e volumes, Antes da partida, Durante a partida, Controles e gestos, Acessibilidade, Voz e chat online, Conta e segurança, Ajuda e sobre o jogo. Escolha uma pasta. Deslize para passar pelas opções e toque duas vezes para escolher.",mainMenu);
 }
 /* Música por link (pedido de Todynho 19/12/2026):
    colar link do YouTube (vídeo/playlist, embed oficial youtube-nocookie)
