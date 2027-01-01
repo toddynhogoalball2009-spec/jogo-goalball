@@ -33,3 +33,5 @@ As três prevenções de bug combinadas com Kauã:
       versão entregue não é versão testada, não afirmar "corrigido" antes.
 
 - Ritmo calmo: defesa 3,2/3,8/4,5s, pausa entre lances maior, dez segundos só depois que o narrador termina de falar Pode arremessar (offline e online), aviso aos sete e falta aos dez reais.
+
+- Narrador: velocidade da voz com diferença grande (lenta/normal/rápida/muito rápida) e amostra falada ao trocar nas Configurações; fila com prioridade — importante/urgente passa na frente, fala baixa velha é descartada sem travar o jogo (onend avisado), Pode arremessar urgente.
