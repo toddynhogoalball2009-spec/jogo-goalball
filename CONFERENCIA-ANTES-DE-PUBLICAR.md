@@ -41,3 +41,5 @@ As três prevenções de bug combinadas com Kauã:
 - Configurações limpas: só o necessário, agrupado em submenus (Volumes, Antes da partida, Jogar mexendo o celular, Baixa visão, Tutorial); limpar a voz dos amigos sempre ligada sem opção para desativar; descrição da foto sempre ligada; proteção da conta e atualização que volta sozinha ligadas sem item nas Configurações.
 
 - Jornalista da carreira: entrevista falada em outra voz na estreia, quartas, semifinal, final e jogo importante do grupo; tres respostas mexem moral/torcida; pular entrevista nunca trava a partida.
+
+- Carreira por posição: escolhe ala esquerda, pivô ou ala direita; defende só a sua área, outro ala e pivô defendem/arremessam nas áreas deles; pedir a bola com toque duplo, botão ou tecla B, companheiro toca na maioria das vezes.
