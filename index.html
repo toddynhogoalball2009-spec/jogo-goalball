@@ -1514,6 +1514,12 @@ document.addEventListener("touchend",e=>{
     const zone=t.clientX<innerWidth/3?0:t.clientX>innerWidth*2/3?2:1;
     matchDefend(zone); touchStart=null; return;
   }
+  if(match&&match.career&&(match.phase==="wait"||match.phase==="referee")){
+    const nowAsk=Date.now();
+    if(nowAsk-careerAskTapAt<=650){careerAskTapAt=0;careerAskBall()}
+    else careerAskTapAt=nowAsk;
+    touchStart=null;return;
+  }
   if(onlineMatch){ cancelWebThrow(); const g=gestureSlide(touchStart,dx,dy); const oz=g.slide?slideZone(touchStart.x,g):(touchStart.x<innerWidth/3?0:touchStart.x>innerWidth*2/3?2:1); onlineTouch(touchStart.x,g.dx,g.dy,g.adx,g.ady,curveFromGesture(touchStart,touchStart.path,g.dx,g.dy,oz),g.slide?0:1); touchStart=null; return; }
   if(!menu){touchStart=null;return}
   if(Math.max(adx,ady)>45){ moveSel((adx>ady?dx:dy)>0?1:-1); }
@@ -1570,6 +1576,7 @@ document.addEventListener("keydown",e=>{
   const inMatch=!!(match||onlineMatch);
   if(inMatch&&(e.key==="p"||e.key==="P"||e.key==="Escape")){e.preventDefault();pauseMenu(true);return}
   if(inMatch&&(e.key==="v"||e.key==="V")){e.preventDefault();toggleVoiceChat();return}
+  if(match&&match.career&&(e.key==="b"||e.key==="B")){e.preventDefault();careerAskBall();return}
   const zone=keyboardZone(e);
   if(zone>=0&&inMatch&&!readerGate){
     e.preventDefault();
@@ -1640,7 +1647,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.01-7";
+const SITE_VERSION="2027.01.01-8";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -3322,6 +3329,43 @@ function coachSubIn(outIdx){
   opts.push({label:"Voltar, ninguém sai",action:pauseMenu});
   showMenu("Substituição, quem entra",opts,"Sai "+out+". Quem entra? Reservas: "+match.myBench.join(", ")+". Deslize e toque duas vezes para escolher quem entra.",pauseMenu);
 }
+/* Carreira por posicao (Kaua 01/01/2027): no modo carreira voce
+   defende so a sua area e arremessa so por voce. O outro ala e o
+   pivo defendem e arremessam nas areas deles, como companheiros.
+   Pedir a bola (toque duplo na tela, botao Pedir a bola ou tecla B)
+   faz o companheiro tocar para voce na maioria das vezes. */
+const CAREER_POS_NAMES=["ala esquerda","pivô","ala direita"];
+let pendingCareerPos=null, careerAskTapAt=0;
+function careerAskBall(){
+  if(!match||!match.career||match.phase==="finished"||match.paused)return;
+  if(match.careerAskBall){speak("Você já pediu a bola. Espera a próxima posse do seu time.",false);return}
+  match.careerAskBall=true;buzz(50);
+  speak("Você pediu a bola! Na próxima posse, seu companheiro pode tocar para você arremessar.",false);
+  statusEl.textContent="Você pediu a bola.";
+}
+function careerCompanionThrow(){
+  if(!match||match.paused||match.phase!=="wait")return;
+  const thrower=match.careerThrowerName||"Seu companheiro";
+  const zone=Math.floor(Math.random()*3),force=Math.floor(Math.random()*3),type=Math.random()<.5?0:1;
+  ballSound(zone,force,type);
+  const foul=match.tiebreak==="penalties"?"":throwFoulKind(force,type);
+  if(foul){match.turn++;const text=throwFoulText(foul,match.my.name)+" "+scoreText();
+    setTimeout(()=>{whistle(2);speak(text,false)},1200);
+    setTimeout(()=>{if(match&&match.phase!=="finished"&&!match.paused)nextTurn(false)},3400);return}
+  setTimeout(()=>speak(thrower+" arremessou "+throwTypes[type]+" para a "+sides[zone]+".",false),900);
+  setTimeout(()=>{if(match)resolveShot(true,zone,force,aiDefendZone(zone))},force===2?2050:force===0?2350:2200);
+}
+function careerDecideThrower(throwerPos){
+  /* true = voce arremessa; false = companheiro arremessa sozinho.
+     Pediu a bola: 80% o companheiro toca para voce. */
+  if(throwerPos===match.careerPos)return true;
+  if(match.careerAskBall){
+    match.careerAskBall=false;
+    if(Math.random()<.8)return true;
+    speak("Você pediu, mas "+(match.myPlayers[throwerPos]||"seu companheiro")+" preferiu arremessar ele mesmo desta vez.",false);
+  }
+  return false;
+}
 /* Partida offline e contra bot */
 let match=null;
 function startOffline(myTeam,bot=null){
@@ -3338,22 +3382,29 @@ function startOfflineNow(myTeam,bot=null){
   const coachStarters=pendingCoachStarters; pendingCoachStarters=null;
   const leaguePlayers=pendingLeaguePlayers; pendingLeaguePlayers=null;
   const myCandidates=myTeam.players.filter(x=>x!==person&&x!==myName);
-  const myPlayers=coachStarters?coachStarters.slice(0,3):leaguePlayers?[myName,...leaguePlayers.mine.filter(x=>x!==myName)].slice(0,3):solo?[myName]:[myName,...myCandidates].slice(0,3);
+  let myPlayers=coachStarters?coachStarters.slice(0,3):leaguePlayers?[myName,...leaguePlayers.mine.filter(x=>x!==myName)].slice(0,3):solo?[myName]:[myName,...myCandidates].slice(0,3);
   while(!solo&&myPlayers.length<3)myPlayers.push("Titular companheiro "+myPlayers.length+" do "+myTeam.name);
+  const careerPos=(pendingCareerMatch&&pendingCareerPos!==null&&pendingCareerPos!==undefined)?pendingCareerPos:null;
+  if(careerPos!==null&&!solo){
+    const companions=myPlayers.filter(x=>x!==myName);
+    myPlayers=[0,1,2].map(z=>z===careerPos?myName:companions.shift());
+  }
   const oppPlayers=leaguePlayers?leaguePlayers.opp.slice(0,3):solo?[opp.players[1]||opp.players[0]||opp.name]:opp.players.slice(0,3);
   while(!solo&&oppPlayers.length<3)oppPlayers.push("Titular companheiro "+oppPlayers.length+" do "+opp.name);
   const myBench=solo?[]:(coachStarters?myTeam.players:leaguePlayers?leaguePlayers.mine:myCandidates).filter(x=>!myPlayers.includes(x));
   const oppBench=solo?[]:(leaguePlayers?leaguePlayers.opp:opp.players).filter(x=>!oppPlayers.includes(x));
   match={my:myTeam,opp,myScore:0,oppScore:0,turn:0,half:1,phase:"intro",bot,solo,myPlayers,oppPlayers,myBench,oppBench,myRot:0,oppRot:0,
-    ai:bot? [0.34,0.54,0.74][bot.level] : 0.52, defenseZone:1, defensePos:4, counter:false, counterActive:false, coachMode:!!coachStarters, coachTimeouts:0, career:pendingCareerMatch,careerPhase:pendingCareerPhase,league:pendingLeagueMatch,event:pendingEventMatch,tiebreak:null,pen:null,tieWinner:"",aiCoach:{myThrows:[0,0,0],myGoals:[0,0,0],oppThrows:[0,0,0],conceded:[0,0,0],myDefs:[0,0,0],streak:0}}; pendingCareerMatch=false;pendingCareerPhase=""; pendingLeagueMatch=false; pendingEventMatch=false;
-  menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>';
+    ai:bot? [0.34,0.54,0.74][bot.level] : 0.52, defenseZone:1, defensePos:4, counter:false, counterActive:false, coachMode:!!coachStarters, coachTimeouts:0, career:pendingCareerMatch,careerPhase:pendingCareerPhase,careerPos,careerAskBall:false,careerThrowerName:"",careerDefenderPos:careerPos,league:pendingLeagueMatch,event:pendingEventMatch,tiebreak:null,pen:null,tieWinner:"",aiCoach:{myThrows:[0,0,0],myGoals:[0,0,0],oppThrows:[0,0,0],conceded:[0,0,0],myDefs:[0,0,0],streak:0}}; pendingCareerMatch=false;pendingCareerPhase="";pendingCareerPos=null; pendingLeagueMatch=false; pendingEventMatch=false;
+  menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>'+(match.career?'<button class="opt" id="askball">Pedir a bola</button>':"");
   $("#pause").onclick=()=>pauseMenu(true);
+  if(match.career&&$("#askball"))$("#askball").onclick=()=>careerAskBall();
   setCourtVisual(true);
   if(isAnthemCompetition(DATA[compIdx].name))showCountryFlags(myTeam.name,opp.name); else hideCountryFlags();
   const who=mode===1&&person?(" Você joga como "+person+"."):"";
+  const careerPosText=(match.career&&match.careerPos!==null)?(" No modo carreira você é "+CAREER_POS_NAMES[match.careerPos]+": defende só a sua área e arremessa só por você. "+match.myPlayers.map((n,z)=>z===match.careerPos?null:(CAREER_POS_NAMES[z]+" "+n)).filter(Boolean).join(" e ")+" defendem e arremessam nas áreas deles. Para pedir a bola, toque duas vezes na tela, aperte o botão Pedir a bola ou a tecla B."):"";
   const scenarioText=entranceEnabled?(" Tempo: "+matchDurationLabel()+"."):(match.solo?(" Só com um: "+myName+" contra "+match.oppPlayers[0]+"."):(" Em quadra: "+match.myPlayers.join(", ")+". Adversário: "+match.oppPlayers.join(", ")+"."))+" Tempo: "+matchDurationLabel()+".";
   speak((bot?("Bot "+bot.name+" na sua mesa"+", categoria "+bot.category+", nível "+levels[bot.level]+". "):"")+
-    (match.coachMode?("Modo técnico. Você comanda o "+myTeam.name+", que joga sozinho. "):"Começa a partida. ")+myTeam.name+" contra "+opp.name+", "+DATA[compIdx].name+", categoria "+category+"."+(match.coachMode?"":who)+scenarioText+
+    (match.coachMode?("Modo técnico. Você comanda o "+myTeam.name+", que joga sozinho. "):"Começa a partida. ")+myTeam.name+" contra "+opp.name+", "+DATA[compIdx].name+", categoria "+category+"."+(match.coachMode?"":who)+careerPosText+scenarioText+
     " Arbitragem: "+pickRefereesText()+". Dois dedos pausa"+(match.coachMode?" para substituição, tempo pedido e placar":"")+".");
   try{ensureSonsDados()}catch(e){}
   const beginMatch=()=>{if(match&&!match.paused&&match.phase==="intro")nextTurn(true)};
@@ -3491,6 +3542,14 @@ function nextTurn(myAttack){
     const turnToken=match.turn;
     if(myAttack){
       match.myRot++;
+      if(match.career&&match.careerPos!==null&&match.tiebreak!=="penalties"){
+        const defPos=(match.careerDefenderPos===null||match.careerDefenderPos===undefined)?match.careerPos:match.careerDefenderPos;
+        if(!careerDecideThrower(defPos)){
+          match.phase="wait";match.careerThrowerName=match.myPlayers[defPos];
+          statusEl.textContent="Contra-ataque com "+match.careerThrowerName+".";
+          setTimeout(careerCompanionThrow,1100);return;
+        }
+      }
       if(match.coachMode){match.phase="wait";statusEl.textContent="Contra-ataque do seu time!";setTimeout(coachAutoThrow,1300);return}
       match.phase="attack";
       statusEl.textContent="Contra-ataque! Arremesse agora: deslize ou toque no lado que você quer.";
@@ -3508,15 +3567,26 @@ function nextTurn(myAttack){
   match.phase="referee";
   const turnToken=match.turn;
   if(myAttack){
-    const thrower=match.myPlayers[match.myRot%match.myPlayers.length];match.myRot++;
-    speak(match.tiebreak==="penalties"?("Penalidade do "+match.my.name+". Arremessa "+thrower+". "+penScoreText()+""):(match.coachMode?("Seu time ataca com "+thrower+"."):("Sua vez de atacar com "+thrower+".")));
+    const throwerPos=match.myRot%match.myPlayers.length;
+    const thrower=match.myPlayers[throwerPos];match.myRot++;
+    match.careerThrowerName=thrower;
+    match.careerCompanionTurn=!!(match.career&&match.careerPos!==null&&match.tiebreak!=="penalties"&&!careerDecideThrower(throwerPos));
+    if(match.careerCompanionTurn)
+      speak("Posse do seu time com "+thrower+", "+CAREER_POS_NAMES[throwerPos]+". Toque duas vezes para pedir a bola, ou ele arremessa.");
+    else
+      speak(match.tiebreak==="penalties"?("Penalidade do "+match.my.name+". Arremessa "+thrower+". "+penScoreText()+""):(match.coachMode?("Seu time ataca com "+thrower+"."):("Sua vez de atacar com "+thrower+".")));
   }else{
     speak(match.tiebreak==="penalties"?("Penalidade do "+match.opp.name+". Prepare para defender. "+penScoreText()+""):("Vez do "+match.opp.name+" atacar. Prepare para defender."));
   }
   const release=()=>{
     if(!match||match.phase!=="referee"||match.turn!==turnToken)return;
     if(match.paused){setTimeout(release,700);return}
-    if(myAttack&&match.coachMode){match.phase="wait";speak("Seu time arremessa.");setTimeout(coachAutoThrow,1300)}
+    if(myAttack&&match.careerCompanionTurn){
+      match.careerCompanionTurn=false;
+      if(match.careerAskBall&&Math.random()<.8){match.careerAskBall=false;match.phase="attack";maybeStartHeartOffline();let clockArmed2=false;const armClock2=()=>{if(clockArmed2)return;clockArmed2=true;startThrowClock()};speak("Ele tocou a bola para você! Pode arremessar: deslize para bola lisa ou toque para bola quicada.",false,1,{onend:armClock2,priority:3});setTimeout(armClock2,6000)}
+      else{match.careerAskBall=false;match.phase="wait";speak(match.careerThrowerName+" arremessa.");setTimeout(careerCompanionThrow,1100)}
+    }
+    else if(myAttack&&match.coachMode){match.phase="wait";speak("Seu time arremessa.");setTimeout(coachAutoThrow,1300)}
     else if(myAttack){match.phase="attack";maybeStartHeartOffline();let clockArmed=false;const armClock=()=>{if(clockArmed)return;clockArmed=true;startThrowClock()};speak("Pode arremessar: deslize para bola lisa ou toque para bola quicada."+(motionThrowEnabled?" Ou balance o celular para o lado.":""),false,1,{onend:armClock,priority:3});setTimeout(armClock,6000)} /* dez segundos de verdade: relógio só depois que o narrador termina, a fala não come o tempo (Kauã 31/12/2026) */
     else{match.phase="wait";setTimeout(()=>{if(match&&!match.paused&&match.phase==="wait")aiAttack()},1300)}
   };
@@ -3564,6 +3634,18 @@ function aiAttack(){
     const text=throwFoulText(aiFoul,match.opp.name)+" "+scoreText();
     setTimeout(()=>{whistle(2);statusEl.textContent=text;speak(text,false)},2000);
     setTimeout(()=>{if(match&&match.phase!=="finished"&&!match.paused)nextTurn(true)},5000);return}
+  match.careerDefenderPos=zone;
+  if(match.career&&match.careerPos!==null&&zone!==match.careerPos&&!match.coachMode){
+    match.phase="wait";
+    defenseCue(zone,force,type);
+    const compName=match.myPlayers[zone];
+    const skill=.62+(match.my.strength-match.opp.strength)/200;
+    const defZone=Math.random()<skill?zone:[0,1,2].filter(z=>z!==zone)[Math.floor(Math.random()*2)];
+    if(defZone===zone&&!match.counterActive)silenceNarratorForCounter();
+    statusEl.textContent="Bola na área de "+compName+", "+CAREER_POS_NAMES[zone]+". Ele defende.";
+    match.defendTimer=setTimeout(()=>{if(match&&!match.paused&&match.phase==="wait")resolveShot(false,zone,force,defZone)},reactionWindowMs(force));
+    return;
+  }
   match.phase="defend";
   const defender=match.solo?match.myPlayers[0]:match.myPlayers[zone];
   defenseCue(zone,force,type);
@@ -3604,6 +3686,7 @@ function resolveShot(mine,zone,force,defZone){
   const wasCounter=!!match.counterActive;
   if(defZone===zone){defense=true;if(!wasCounter)defenseThud(zone);
     text="Defesa do "+defTeam.name+" na "+sides[zone]+"! Parou o arremesso com "+forces[force]+" com o corpo, bola dominada!";
+    if(!mine&&match.career&&match.careerPos!==null&&zone!==match.careerPos)text="Defesa de "+match.myPlayers[zone]+", "+CAREER_POS_NAMES[zone]+" do "+defTeam.name+", na "+sides[zone]+"! Parou o arremesso com "+forces[force]+" com o corpo, bola dominada!";
     if(mine&&match.learnPending){match.learnPending=false;text+=" O adversário aprendeu seu canto nesta partida e está fechando esse lado. Varia o arremesso!";}}
   else{goal=true;
     if(match.tiebreak==="penalties"){if(mine)match.pen.my++;else match.pen.opp++}
@@ -3775,7 +3858,7 @@ function pauseMenu(fromMatch=false){
   const score=match?scoreText():(onlineMatch&&onlineMatch.table?("Placar: "+onlineMatch.table.hostTeam+" "+onlineMatch.table.scoreHost+", "+onlineMatch.table.guestTeam+" "+onlineMatch.table.scoreGuest+"."):"");
   const opts=[
     {label:onlineMatch&&!onlineMatch.waiting?(onlineMatch.spectator?"Continuar assistindo":"Continuar jogando"):"Continuar partida",action:()=>{
-      if(match){match.paused=false;resumeMatchClock();menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>';$("#pause").onclick=()=>pauseMenu(true);
+      if(match){match.paused=false;resumeMatchClock();menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>'+(match.career?'<button class="opt" id="askball">Pedir a bola</button>':"");$("#pause").onclick=()=>pauseMenu(true);if(match.career&&$("#askball"))$("#askball").onclick=()=>careerAskBall();
         speak("Jogo retomado. "+scoreText());
         if(match.coachMode){speak("Seu time continua jogando sozinho. Dois dedos pausa para substituição e tempo pedido.",false);if(match.phase==="intro")nextTurn(true);else if(match.phase!=="wait"&&match.phase!=="referee"&&match.phase!=="defend")nextTurn(match.nextMyAttack!==false)}
         else if(match.phase==="attack")speak("Sua vez de atacar. "+attackHowTo,false);
@@ -6696,9 +6779,14 @@ function careerChooseAthlete(team){
   const people=(team.players||[]).filter(Boolean);
   showMenu("Carreira: seu atleta",people.map(name=>({label:name,personName:name,
     detail:"Jogar a temporada como "+name+", do "+team.name+".",
-    action:()=>careerStart(team,name)})).concat([{label:"Voltar",action:careerChooseTeam}]),
+    action:()=>careerChoosePosition(team,name)})).concat([{label:"Voltar",action:careerChooseTeam}]),
   "Escolha o atleta real da sua carreira no "+team.name+".",careerChooseTeam)}
-function careerStart(team,athlete){
+function careerChoosePosition(team,athlete){
+  showMenu("Carreira: sua posição",[0,1,2].map(z=>({label:"Jogar de "+CAREER_POS_NAMES[z],
+    detail:"Você defende só a área da "+CAREER_POS_NAMES[z]+" e arremessa só por você. Os companheiros cuidam das outras áreas. Toque duas vezes na tela para pedir a bola.",
+    action:()=>careerStart(team,athlete,z)})).concat([{label:"Voltar",action:()=>careerChooseAthlete(team)}]),
+  "Escolha sua posição na carreira. Ala esquerda, pivô ou ala direita. Você defende só a sua área.",careerChooseTeam)}
+function careerStart(team,athlete,posicao){
   mode=1;person=athlete;savePrefs();
   const others=pool().filter(t=>t.name!==team.name).map(t=>t.name);
   // Grupo provisório com os times do jogo: seu time + até 3 adversários do elenco.
@@ -6706,9 +6794,9 @@ function careerStart(team,athlete){
   const fixtures=group.slice(1).map(name=>({opp:name,phase:"Fase de grupos",played:false,my:null,oppScore:null}));
   const st={compIdx,compName:DATA[compIdx].name,category,teamName:team.name,athlete,
     group,fixtures,points:0,wins:0,draws:0,losses:0,goalsFor:0,goalsAgainst:0,
-    stage:"grupos",finished:false,champion:false,moral:50,torcida:50,entrevistas:0};
+    stage:"grupos",finished:false,champion:false,moral:50,torcida:50,entrevistas:0,posicao:(posicao===undefined?2:posicao)};
   careerSave(st);
-  speak("Carreira criada! Você é "+athlete+", do "+team.name+", no "+st.compName+". Grupo com "+group.join(", ")+". São "+fixtures.length+" jogos na fase de grupos. Os dois primeiros avançam para o mata-mata.");
+  speak("Carreira criada! Você é "+athlete+", "+CAREER_POS_NAMES[st.posicao]+" do "+team.name+", no "+st.compName+". Você defende só a sua área e arremessa só por você; para pedir a bola, toque duas vezes na tela. Grupo com "+group.join(", ")+". São "+fixtures.length+" jogos na fase de grupos. Os dois primeiros avançam para o mata-mata.");
   setTimeout(careerHub,1200)}
 function careerNext(st){return st.fixtures.find(f=>!f.played)||null}
 function careerNextLabel(st){const f=careerNext(st);return f?(f.phase+" contra "+f.opp):"temporada encerrada"}
@@ -6719,6 +6807,10 @@ function careerHub(){const st=careerState();if(!st){careerMenu();return}
   const opts=[];
   if(next)opts.push({label:"Jogar a próxima partida: "+next.phase+" contra "+next.opp,
     detail:"Partida offline da carreira, valendo pela temporada.",action:()=>careerPlayNext()});
+  opts.push({label:"Minha posição: "+(st.posicao===undefined||st.posicao===null?"ainda não escolhida":CAREER_POS_NAMES[st.posicao])+". Toque para trocar",
+    detail:"No modo carreira você defende só a sua área e arremessa só por você. Toque duas vezes na tela para pedir a bola ao companheiro.",
+    action:()=>showMenu("Carreira: sua posição",[0,1,2].map(z=>({label:"Jogar de "+CAREER_POS_NAMES[z],action:()=>{st.posicao=z;careerSave(st);speak("Agora você joga de "+CAREER_POS_NAMES[z]+".");setTimeout(careerHub,800)}})).concat([{label:"Voltar",action:careerHub}]),
+      "Escolha sua posição: ala esquerda, pivô ou ala direita.",careerHub)});
   opts.push({label:"Ouvir meu grupo e minha campanha",
     detail:"Moral "+(st.moral??50)+" de 100. Torcida "+(st.torcida??50)+" de 100. Grupo: "+table+". Vitórias "+st.wins+", empates "+st.draws+", derrotas "+st.losses+". Gols feitos "+st.goalsFor+", sofridos "+st.goalsAgainst+".",
     action:()=>{speak("Grupo: "+table+". Sua campanha: "+st.wins+" vitórias, "+st.draws+" empates, "+st.losses+" derrotas. Gols feitos "+st.goalsFor+", sofridos "+st.goalsAgainst+".");setTimeout(careerHub,900)}});
@@ -6727,6 +6819,12 @@ function careerHub(){const st=careerState();if(!st){careerMenu();return}
    "Carreira de "+st.athlete+", "+st.teamName+", "+st.compName+". "+(next?"Próxima partida: "+next.phase+" contra "+next.opp+".":"Temporada encerrada.")+" Pontos: "+st.points+".",offlineMenu)}
 function careerPlayNext(){const st=careerState();if(!st)return;
   const next=careerNext(st);if(!next){careerHub();return}
+  if(st.posicao===undefined||st.posicao===null){
+    showMenu("Carreira: sua posição",[0,1,2].map(z=>({label:"Jogar de "+CAREER_POS_NAMES[z],
+      detail:"Você defende só a área da "+CAREER_POS_NAMES[z]+" e arremessa só por você.",
+      action:()=>{st.posicao=z;careerSave(st);speak("Você joga de "+CAREER_POS_NAMES[z]+".");setTimeout(careerPlayNext,800)}})).concat([{label:"Voltar",action:careerHub}]),
+    "Antes de jogar, escolha sua posição na carreira: ala esquerda, pivô ou ala direita. Você defende só a sua área.",careerHub);
+    return}
   compIdx=st.compIdx;category=st.category;mode=1;person=st.athlete;savePrefs();
   const myTeam=pool().find(t=>t.name===st.teamName);
   const oppTeam=pool().find(t=>t.name===next.opp);
@@ -6734,8 +6832,8 @@ function careerPlayNext(){const st=careerState();if(!st)return;
   if(careerInterviewDue(st,next)&&!next.entrevistaFeita){careerInterview(st,next,myTeam,oppTeam);return}
   careerStartMatch(st,next,myTeam,oppTeam)}
 function careerStartMatch(st,next,myTeam,oppTeam){
-  pendingOpponent=oppTeam;pendingCareerMatch=true;pendingCareerPhase=next.phase;
-  speak("Partida da carreira: "+next.phase+". "+st.teamName+" contra "+next.opp+". Você joga como "+st.athlete+". Moral "+(st.moral??50)+", torcida "+(st.torcida??50)+".");
+  pendingOpponent=oppTeam;pendingCareerMatch=true;pendingCareerPhase=next.phase;pendingCareerPos=(st.posicao===undefined||st.posicao===null)?2:st.posicao;
+  speak("Partida da carreira: "+next.phase+". "+st.teamName+" contra "+next.opp+". Você joga como "+st.athlete+", "+CAREER_POS_NAMES[pendingCareerPos]+", defendendo só a sua área. Moral "+(st.moral??50)+", torcida "+(st.torcida??50)+".");
   setTimeout(()=>startOffline(myTeam),1000)}
 /* Jornalista da carreira (Kaua 01/01/2027): entrevista falada na estreia,
    nas quartas, na semifinal, na final e em jogo importante do grupo
