@@ -1,0 +1,30 @@
+# Conferência antes de publicar (pedido de Kauã, 31/12/2026)
+
+As três prevenções de bug combinadas com Kauã:
+
+1. **Teste automático antes de publicar** — rode `node testes/testes-jogo.js`.
+   Se algum teste falhar, não publique. Corrija e rode de novo.
+2. **Lista de conferência de regressões** — confira abaixo tudo que já
+   quebrou antes, para nunca voltar igual.
+3. **Publicar uma vez só e conferir o site** — uma subida por vez, versão
+   pública sempre "versão dois mil e vinte e sete", e depois confira o site
+   servido idêntico ao publicado (GitHub Pages pode servir cópia antiga).
+
+## Regressões que não podem voltar
+- [ ] Deslizar em qualquer direção (diagonal subindo também) = bola lisa;
+      toque parado = bola quicada. Offline e online.
+- [ ] Árbitro fala Quiet please, apito e Play sem demora e sem o narrador
+      repetir Play por cima.
+- [ ] Uma bola só (gravação do Bryan), ritmo normalzinho; forte/devagar
+      muda só o volume.
+- [ ] Narradorzinho só na partida; menus com TalkBack/VoiceOver.
+- [ ] Celular em pé, modo retrato, falado no tutorial.
+- [ ] Conta: trocar nome, trocar senha, e-mail de recuperação, esqueci
+      minha senha e sair da conta nas Opções da conta.
+- [ ] Aviso de cadastrar e-mail de recuperação aparece uma vez só.
+- [ ] Palavras curtas e simples nos menus; detalhe longo não volta.
+- [ ] Nome público World Goalball Championship 2027; crédito só
+      "Foi criado pelo Kauã Mendes".
+- [ ] Sem lote de fotos/sons junto sem Kauã mandar; foto só confirmada.
+- [ ] Teste pelo ouvido de Kauã continua pendente até ele dizer que ouviu:
+      versão entregue não é versão testada, não afirmar "corrigido" antes.
