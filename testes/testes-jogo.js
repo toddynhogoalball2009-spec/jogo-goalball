@@ -30,5 +30,8 @@ ok('sintaxe scripts',(()=>{try{for(const s of html.matchAll(/<script>([\s\S]*?)<
 ok('pausa online parar ou continuar',['Continuar jogando','Parar jogo atual e voltar para a mesa','confirmStopOnlineMatch','stopOnlineMatchToTable'].every(x=>html.includes(x)));
 ok('espectador pede e senta ao voltar mesa',html.includes('Pedir para parar o jogo atual e jogar desde o começo')&&html.includes('stopRequest')&&html.includes('joinTable(t,null)'));
 ok('parar zera placar e libera companheiro',html.includes('status:"waiting",phase:"wait",scoreHost:0,scoreGuest:0')&&html.includes('st.companion'));
+ok('ritmo calmo defesa',html.includes('force===2?3200:force===0?4500:3800'));
+ok('dez segundos depois da fala offline e online',(html.match(/onend:armClock/g)||[]).length===2&&html.includes('setTimeout(arm,7000)')&&html.includes('},10000);'));
+ok('pausa maior entre lances',html.includes('goal?5200:defense?1600:4300'));
 console.log(fail?`\n${fail} teste(s) falharam. NÃO publique.`:'\nTodos os testes passaram.');
 process.exit(fail?1:0);
