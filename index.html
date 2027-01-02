@@ -1628,7 +1628,8 @@ const NOVIDADES_TEXTO="Novidades desta atualização, versão dois mil e vinte e
   "Um: artilharia, melhor do campeonato e destaque sub-23 nas competições, no modo carreira e no campeonato de pontos corridos. "+
   "Dois: gol do seu time faz barulho de festa, com torcida alta; gol do outro time faz murmúrio baixo e grave, para saber pelo ouvido. "+
   "Três: o narrador fala o nome de quem fez o gol e o nome do time. "+
-  "Quatro: no modo carreira, pedir a bola falando continua ligado sozinho na partida.";
+  "Quatro: no modo carreira, pedir a bola falando continua ligado sozinho na partida. "+
+  "Cinco: modo carreira com temporada do ano inteiro conforme seu time e sua idade: time de São Paulo joga Paulista, Regional e Brasileiro; Capital CETEFE joga Taça Brasília e Regional Centro-Norte, sem Paulista e sem Nacional; até dezessete anos tem Paralimpíadas Escolares e sub-23 tem Jogos Juvenis.";
 function novidadesOption(){
   return {label:"Novidades da atualização",detail:"Ouvir o que mudou nesta atualização. Aparece uma vez só.",
     action:()=>{store.set("seenNovidadesVersion",SITE_VERSION);speak(NOVIDADES_TEXTO);
@@ -1671,7 +1672,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.01-10";
+const SITE_VERSION="2027.01.01-11";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -3586,7 +3587,7 @@ function startOfflineNow(myTeam,bot=null){
   const myBench=solo?[]:(coachStarters?myTeam.players:leaguePlayers?leaguePlayers.mine:myCandidates).filter(x=>!myPlayers.includes(x));
   const oppBench=solo?[]:(leaguePlayers?leaguePlayers.opp:opp.players).filter(x=>!oppPlayers.includes(x));
   match={my:myTeam,opp,myScore:0,oppScore:0,turn:0,half:1,phase:"intro",bot,solo,myPlayers,oppPlayers,myBench,oppBench,myRot:0,oppRot:0,
-    ai:bot? [0.34,0.54,0.74][bot.level] : 0.52, defenseZone:1, defensePos:4, counter:false, counterActive:false, coachMode:!!coachStarters, coachTimeouts:0, career:pendingCareerMatch,careerPhase:pendingCareerPhase,careerPos,careerAskBall:false,careerThrowerName:"",careerDefenderPos:careerPos,league:pendingLeagueMatch,event:pendingEventMatch,tiebreak:null,pen:null,tieWinner:"",aiCoach:{myThrows:[0,0,0],myGoals:[0,0,0],oppThrows:[0,0,0],conceded:[0,0,0],myDefs:[0,0,0],streak:0},awardStats:{},compName:DATA[compIdx].name,categoryName:category,lastThrowerName:""}; pendingCareerMatch=false;pendingCareerPhase="";pendingCareerPos=null; pendingLeagueMatch=false; pendingEventMatch=false;
+    ai:bot? [0.34,0.54,0.74][bot.level] : 0.52, defenseZone:1, defensePos:4, counter:false, counterActive:false, coachMode:!!coachStarters, coachTimeouts:0, career:pendingCareerMatch,careerPhase:pendingCareerPhase,careerPos,careerAskBall:false,careerThrowerName:"",careerDefenderPos:careerPos,league:pendingLeagueMatch,event:pendingEventMatch,tiebreak:null,pen:null,tieWinner:"",aiCoach:{myThrows:[0,0,0],myGoals:[0,0,0],oppThrows:[0,0,0],conceded:[0,0,0],myDefs:[0,0,0],streak:0},awardStats:{},compName:pendingCareerCompLabel||DATA[compIdx].name,categoryName:category,lastThrowerName:""}; pendingCareerCompLabel=""; pendingCareerMatch=false;pendingCareerPhase="";pendingCareerPos=null; pendingLeagueMatch=false; pendingEventMatch=false;
   menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>'+(match.career?'<button class="opt" id="askball">Pedir a bola</button>':"");
   $("#pause").onclick=()=>pauseMenu(true);
   if(match.career&&$("#askball"))$("#askball").onclick=()=>careerAskBall();
@@ -6731,7 +6732,7 @@ window.addEventListener("beforeunload",()=>{if(fb.uid&&fb.token){
    1) Modo carreira offline  2) Replay sonoro  3) Desafio do dia
    4) Clima de som por competição
    5) Modo espectador narrado com ativar/desativar */
-let pendingOpponent=null, pendingCareerMatch=false, pendingCareerPhase="", pendingLeagueMatch=false, pendingEventMatch=false, lastPlay=null;
+let pendingOpponent=null, pendingCareerMatch=false, pendingCareerPhase="", pendingCareerCompLabel="", pendingLeagueMatch=false, pendingEventMatch=false, lastPlay=null;
 let climateEnabled=store.get("climateEnabled",true);
 const cleanSounds={bola:"sons/bola-rolando-limpa.mp3",gol:"sons/gol-torcida-limpo.mp3",festa:"sons/festa-torcida.mp3"};
 /* Sons reais limpos aprovados pelo Todynho em 2026-12-19 (quadra B das
@@ -6988,28 +6989,131 @@ function careerChooseTeam(){
   showMenu("Carreira: seu time",choices.map(c=>({label:c.label,detail:"Técnico "+c.team.coach+".",
     action:()=>{category=c.cat;savePrefs();careerChooseAthlete(c.team)}})).concat([{label:"Voltar",action:careerChooseComp}]),
   "Escolha seu time em "+DATA[compIdx].name+".",careerChooseComp)}
+
+/* Temporada do ano inteiro na carreira (Kaua 01/01/2027): as
+   competicoes do ano conforme pessoa, time e idade. Time de Sao
+   Paulo (exemplo SESI): Campeonato Paulista, Regional Sudeste 2 e
+   Brasileiro Serie A ou B, onde o time estiver nas listas do jogo.
+   Capital CETEFE: Taca Brasilia e Regional Centro-Norte (e o
+   Brasileiro onde estiver), nunca Paulista nem Nacional. Ate 17
+   anos: Paralimpiadas Escolares e Jogos Juvenis; 18 a 23 (sub-23):
+   Jogos Juvenis; mais de 23: sem competicao de idade. Mundial
+   Juvenil e Mundial principal so se a pessoa estiver no elenco da
+   selecao nas listas do jogo. Sem inventar grupo, data nem time:
+   adversario so sai das listas que ja estao no jogo, e a ordem e
+   a ordem do ano no jogo, sem data marcada. */
+function careerSeasonPlan(teamName,cat,athlete,idadeFaixa,data){
+  data=data||DATA;
+  const teamsOf=(ci)=>data[ci]?(cat==="Feminino"?data[ci].fem:data[ci].masc):[];
+  const compIdxBy=(re)=>data.findIndex(c=>re.test(c.name));
+  const hasTeam=(ci)=>teamsOf(ci).some(t=>t.name===teamName);
+  const opps=(ci,filter,skip)=>{
+    let list=teamsOf(ci).filter(t=>t.name!==teamName&&(!filter||filter(t)));
+    if(skip&&list.length>skip)list=list.slice(skip).concat(list.slice(0,skip));
+    return list.slice(0,3).map(t=>t.name);
+  };
+  const stages=[];
+  const isCapital=/Capital CETEFE/.test(teamName);
+  const isSP=/de São Paulo$/.test(teamName);
+  if(isCapital){
+    const ci=compIdxBy(/Regional Centro-Norte/);
+    if(ci>=0)stages.push({label:"Taça Brasília",baseCompIdx:ci,
+      opponents:opps(ci,t=>/Distrito Federal|Brasília|CETEFE/.test(t.name))});
+  }else if(isSP){
+    const ci=compIdxBy(/Regional Sudeste 2/);
+    if(ci>=0)stages.push({label:"Campeonato Paulista",baseCompIdx:ci,
+      opponents:opps(ci,t=>/de São Paulo$/.test(t.name))});
+  }
+  const regionalIdx=data.findIndex((c,i)=>/Regional/.test(c.name)&&hasTeam(i));
+  if(regionalIdx>=0)stages.push({label:data[regionalIdx].name,baseCompIdx:regionalIdx,
+    opponents:opps(regionalIdx,null,stages.length?3:0)});
+  const brasileiroIdx=data.findIndex((c,i)=>/Brasileiro Série [AB]/.test(c.name)&&hasTeam(i));
+  if(brasileiroIdx>=0)stages.push({label:data[brasileiroIdx].name,baseCompIdx:brasileiroIdx,
+    opponents:opps(brasileiroIdx,null,1)});
+  const juvenilIdx=compIdxBy(/Jogos Juvenis/);
+  const athleteSelection=(ci)=>{
+    const t=teamsOf(ci).find(t=>(t.players||[]).includes(athlete));
+    return t?t.name:"";
+  };
+  const inJuvenil=juvenilIdx>=0&&!!athleteSelection(juvenilIdx);
+  const faixa=idadeFaixa||(inJuvenil?"sub23":"adulto");
+  if(juvenilIdx>=0&&(faixa==="ate17"||faixa==="sub23")){
+    const sel=athleteSelection(juvenilIdx);
+    const juvOpps=(skip)=>opps(juvenilIdx,t=>t.name!==sel,skip);
+    if(faixa==="ate17")stages.push({label:"Paralimpíadas Escolares",baseCompIdx:juvenilIdx,opponents:juvOpps(0)});
+    stages.push({label:"Jogos Juvenis da CBDV, sub-23",baseCompIdx:juvenilIdx,opponents:juvOpps(faixa==="ate17"?2:0)});
+  }
+  const mundialJuvIdx=compIdxBy(/Mundial Juvenil/);
+  if(mundialJuvIdx>=0&&faixa!=="adulto"&&athleteSelection(mundialJuvIdx))
+    stages.push({label:"Mundial Juvenil",baseCompIdx:mundialJuvIdx,
+      opponents:opps(mundialJuvIdx,t=>t.name!==athleteSelection(mundialJuvIdx)&&(t.players||[]).length>0)});
+  const mundialIdx=data.findIndex(c=>c.name==="Mundial principal");
+  if(mundialIdx>=0&&athleteSelection(mundialIdx))
+    stages.push({label:"Mundial principal",baseCompIdx:mundialIdx,
+      opponents:opps(mundialIdx,t=>t.name!==athleteSelection(mundialIdx)&&(t.players||[]).length>0)});
+  return stages.filter(st=>st.opponents.length);
+}
+function careerSeasonFixtures(plan){
+  const fixtures=[];
+  for(const stage of plan){
+    stage.opponents.forEach((opp,i)=>{
+      const last=i===stage.opponents.length-1;
+      fixtures.push({opp,compLabel:stage.label,oppCompIdx:stage.baseCompIdx,
+        phase:stage.label+" — "+(last?"final":"fase de grupos"),
+        played:false,my:null,oppScore:null});
+    });
+  }
+  return fixtures;
+}
+function careerSeasonText(st){
+  const plan=st.season&&st.season.length?st.season
+    :careerSeasonPlan(st.teamName,st.category,st.athlete,st.idadeFaixa).map(x=>x.label);
+  const played=st.fixtures.filter(f=>f.played).length;
+  return "Temporada do ano inteiro de "+st.athlete+", do "+st.teamName+": "+plan.join(", ")+
+    ". São "+st.fixtures.length+" jogos na temporada, "+played+" já jogados.";
+}
+function careerFindTeam(name,cat,prefIdx){
+  const order=DATA.map((c,i)=>i).sort((a,b)=>(a===prefIdx?-1:b===prefIdx?1:0));
+  for(const ci of order){
+    const t=(cat==="Feminino"?DATA[ci].fem:DATA[ci].masc).find(t=>t.name===name);
+    if(t)return t;
+  }
+  return null;
+}
+
 function careerChooseAthlete(team){
   const people=(team.players||[]).filter(Boolean);
   showMenu("Carreira: seu atleta",people.map(name=>({label:name,personName:name,
     detail:"Jogar a temporada como "+name+", do "+team.name+".",
-    action:()=>careerChoosePosition(team,name)})).concat([{label:"Voltar",action:careerChooseTeam}]),
+    action:()=>careerChooseAge(team,name)})).concat([{label:"Voltar",action:careerChooseTeam}]),
   "Escolha o atleta real da sua carreira no "+team.name+".",careerChooseTeam)}
-function careerChoosePosition(team,athlete){
+function careerChooseAge(team,athlete){
+  const planFor=(faixa)=>careerSeasonPlan(team.name,category,athlete,faixa).map(x=>x.label).join(", ");
+  showMenu("Carreira: sua idade",[
+    {label:"Até 17 anos",detail:"Temporada do ano: "+planFor("ate17")+".",action:()=>careerChoosePosition(team,athlete,"ate17")},
+    {label:"18 a 23 anos, sub-23",detail:"Temporada do ano: "+planFor("sub23")+".",action:()=>careerChoosePosition(team,athlete,"sub23")},
+    {label:"Mais de 23 anos",detail:"Temporada do ano: "+planFor("adulto")+".",action:()=>careerChoosePosition(team,athlete,"adulto")},
+  ].concat([{label:"Voltar",action:()=>careerChooseAthlete(team)}]),
+  "Qual é a faixa de idade de "+athlete+"? Até 17 anos tem Paralimpíadas Escolares e Jogos Juvenis. De 18 a 23, sub-23, tem Jogos Juvenis. Mais de 23, só as competições do time. A temporada do ano inteiro monta conforme o time e a idade.",()=>careerChooseAthlete(team))}
+function careerChoosePosition(team,athlete,idadeFaixa){
   showMenu("Carreira: sua posição",[0,1,2].map(z=>({label:"Jogar de "+CAREER_POS_NAMES[z],
     detail:"Você defende só a área da "+CAREER_POS_NAMES[z]+" e arremessa só por você. Os companheiros cuidam das outras áreas. Toque duas vezes na tela para pedir a bola.",
-    action:()=>careerStart(team,athlete,z)})).concat([{label:"Voltar",action:()=>careerChooseAthlete(team)}]),
+    action:()=>careerStart(team,athlete,z,idadeFaixa)})).concat([{label:"Voltar",action:()=>careerChooseAge(team,athlete)}]),
   "Escolha sua posição na carreira. Ala esquerda, pivô ou ala direita. Você defende só a sua área.",careerChooseTeam)}
-function careerStart(team,athlete,posicao){
+function careerStart(team,athlete,posicao,idadeFaixa){
   mode=1;person=athlete;savePrefs();
-  const others=pool().filter(t=>t.name!==team.name).map(t=>t.name);
-  // Grupo provisório com os times do jogo: seu time + até 3 adversários do elenco.
-  const group=[team.name,...others.slice(0,3)];
-  const fixtures=group.slice(1).map(name=>({opp:name,phase:"Fase de grupos",played:false,my:null,oppScore:null}));
+  const plan=careerSeasonPlan(team.name,category,athlete,idadeFaixa);
+  const fixtures=careerSeasonFixtures(plan);
+  const group=[team.name,...(plan[0]?plan[0].opponents:[])];
   const st={compIdx,compName:DATA[compIdx].name,category,teamName:team.name,athlete,
     group,fixtures,points:0,wins:0,draws:0,losses:0,goalsFor:0,goalsAgainst:0,
-    stage:"grupos",finished:false,champion:false,moral:50,torcida:50,entrevistas:0,posicao:(posicao===undefined?2:posicao)};
+    stage:"temporada",finished:false,champion:false,moral:50,torcida:50,entrevistas:0,
+    posicao:(posicao===undefined?2:posicao),idadeFaixa:idadeFaixa||"adulto",
+    season:plan.map(x=>x.label)};
   careerSave(st);
-  speak("Carreira criada! Você é "+athlete+", "+CAREER_POS_NAMES[st.posicao]+" do "+team.name+", no "+st.compName+". Você defende só a sua área e arremessa só por você; para pedir a bola, toque duas vezes na tela. Grupo com "+group.join(", ")+". São "+fixtures.length+" jogos na fase de grupos. Os dois primeiros avançam para o mata-mata.");
+  speak("Carreira criada! Você é "+athlete+", "+CAREER_POS_NAMES[st.posicao]+" do "+team.name+
+    ". Temporada do ano inteiro: "+st.season.join(", ")+". São "+fixtures.length+" jogos no ano. "+
+    "Você defende só a sua área e arremessa só por você; para pedir a bola, é só falar pedir a bola na partida.");
   setTimeout(careerHub,1200)}
 function careerNext(st){return st.fixtures.find(f=>!f.played)||null}
 function careerNextLabel(st){const f=careerNext(st);return f?(f.phase+" contra "+f.opp):"temporada encerrada"}
@@ -7027,6 +7131,9 @@ function careerHub(){const st=careerState();if(!st){careerMenu();return}
   opts.push({label:"Ouvir meu grupo e minha campanha",
     detail:"Moral "+(st.moral??50)+" de 100. Torcida "+(st.torcida??50)+" de 100. Grupo: "+table+". Vitórias "+st.wins+", empates "+st.draws+", derrotas "+st.losses+". Gols feitos "+st.goalsFor+", sofridos "+st.goalsAgainst+".",
     action:()=>{speak("Grupo: "+table+". Sua campanha: "+st.wins+" vitórias, "+st.draws+" empates, "+st.losses+" derrotas. Gols feitos "+st.goalsFor+", sofridos "+st.goalsAgainst+".");setTimeout(careerHub,900)}});
+  opts.push({label:"Temporada do ano inteiro",
+    detail:careerSeasonText(st),
+    action:()=>{speak(careerSeasonText(st)+(next?" Próximo jogo: "+next.phase+" contra "+next.opp+".":""));setTimeout(careerHub,900)}});
   opts.push({label:"Artilharia e destaques da carreira",
     detail:"Artilharia, melhor do campeonato e destaque sub-23 nas partidas da sua carreira.",
     action:()=>awardsMenu("Artilharia da carreira",st.awardStats||{},st.compName,careerHub)});
@@ -7041,14 +7148,16 @@ function careerPlayNext(){const st=careerState();if(!st)return;
       action:()=>{st.posicao=z;careerSave(st);speak("Você joga de "+CAREER_POS_NAMES[z]+".");setTimeout(careerPlayNext,800)}})).concat([{label:"Voltar",action:careerHub}]),
     "Antes de jogar, escolha sua posição na carreira: ala esquerda, pivô ou ala direita. Você defende só a sua área.",careerHub);
     return}
-  compIdx=st.compIdx;category=st.category;mode=1;person=st.athlete;savePrefs();
-  const myTeam=pool().find(t=>t.name===st.teamName);
-  const oppTeam=pool().find(t=>t.name===next.opp);
+  category=st.category;mode=1;person=st.athlete;
+  compIdx=(next.oppCompIdx!==undefined&&next.oppCompIdx!==null)?next.oppCompIdx:st.compIdx;savePrefs();
+  const myTeam=careerFindTeam(st.teamName,st.category,st.compIdx);
+  const oppTeam=careerFindTeam(next.opp,st.category,compIdx);
   if(!myTeam||!oppTeam){speak("Não achei os times da carreira. Comece uma carreira nova.");setTimeout(careerMenu,900);return}
   if(careerInterviewDue(st,next)&&!next.entrevistaFeita){careerInterview(st,next,myTeam,oppTeam);return}
   careerStartMatch(st,next,myTeam,oppTeam)}
 function careerStartMatch(st,next,myTeam,oppTeam){
   pendingOpponent=oppTeam;pendingCareerMatch=true;pendingCareerPhase=next.phase;pendingCareerPos=(st.posicao===undefined||st.posicao===null)?2:st.posicao;
+  pendingCareerCompLabel=next.compLabel||st.compName;
   speak("Partida da carreira: "+next.phase+". "+st.teamName+" contra "+next.opp+". Você joga como "+st.athlete+", "+CAREER_POS_NAMES[pendingCareerPos]+", defendendo só a sua área. Moral "+(st.moral??50)+", torcida "+(st.torcida??50)+".");
   setTimeout(()=>startOffline(myTeam),1000)}
 /* Jornalista da carreira (Kaua 01/01/2027): entrevista falada na estreia,
@@ -7059,6 +7168,7 @@ function careerStartMatch(st,next,myTeam,oppTeam){
 function careerInterviewDue(st,next){
   if(!st.fixtures.some(f=>f.played))return true; // estreia
   if(["Quartas de final","Semifinal","Final"].includes(next.phase))return true;
+  if(/— final$/.test(next.phase))return true; // final de cada competicao da temporada
   const restantes=st.fixtures.filter(f=>!f.played&&f.phase==="Fase de grupos");
   return next.phase==="Fase de grupos"&&restantes.length===1; // jogo importante: ultimo do grupo
 }
@@ -7068,7 +7178,7 @@ function careerInterviewQuestion(st,next){
     opts:[{label:"Confiante: treinei para isso",moral:8,torcida:6,reply:"Confiança de quem treina. A torcida gostou!"},
           {label:"Nervoso, mas vou dar tudo",moral:4,torcida:8,reply:"Sinceridade que a torcida abraça. Boa estreia!"},
           {label:"Sem pressão: é só mais um jogo",moral:2,torcida:-4,reply:"Frio demais, hein? A torcida queria mais fogo."}]};
-  if(next.phase==="Final")return{q:"Final contra o "+next.opp+"! O rival disse que o troféu já é dele. O que você responde?",
+  if(next.phase==="Final"||/— final$/.test(next.phase))return{q:"Final"+(next.compLabel?" do "+next.compLabel:"")+" contra o "+next.opp+"! O rival disse que o troféu já é dele. O que você responde?",
     opts:[{label:"Troféu se ganha em quadra",moral:8,torcida:10,reply:"Resposta de campeão. A torcida explodiu!"},
           {label:"Respeito o rival, mas viemos pelo título",moral:6,torcida:6,reply:"Respeito e ambição. Bonito de ouvir."},
           {label:"Ele que fale. Eu jogo",moral:5,torcida:2,reply:"Curto e grosso. A torcida riu."}]};
@@ -7113,10 +7223,31 @@ function careerOnFinish(m){const st=careerState();if(!st||st.finished)return nul
   st.goalsFor+=m.myScore;st.goalsAgainst+=m.oppScore;
   const careerWon=m.myScore>m.oppScore||m.tieWinner==="my";
   const careerLost=m.myScore<m.oppScore||m.tieWinner==="opp";
-  if(careerWon){st.wins++;if(f.phase==="Fase de grupos")st.points+=3}
+  const seasonYear=!!(st.season&&st.season.length&&f.compLabel);
+  if(careerWon){st.wins++;if(seasonYear||f.phase==="Fase de grupos")st.points+=3}
   else if(careerLost)st.losses++;
-  else{st.draws++;if(f.phase==="Fase de grupos")st.points+=1}
+  else{st.draws++;if(seasonYear||f.phase==="Fase de grupos")st.points+=1}
   let msg="";
+  if(seasonYear){
+    const nextF=careerNext(st);
+    if(!nextF||nextF.compLabel!==f.compLabel){
+      const stageGames=st.fixtures.filter(x=>x.compLabel===f.compLabel&&x.played);
+      const stagePts=stageGames.reduce((a,x)=>a+(x.my>x.oppScore?3:x.my===x.oppScore?1:0),0);
+      const stageWon=stagePts>=4;
+      msg=" Fim do "+f.compLabel+" na temporada: "+stagePts+" pontos em "+stageGames.length+
+        (stageGames.length===1?" jogo":" jogos")+(stageWon?". Campeão do "+f.compLabel+"!":"")+".";
+      if(stageWon)setTimeout(()=>playClean(cleanSounds.festa,.9*crowdVolumeFactor(),1,"torcida"),2500);
+    }
+    if(!nextF){
+      st.finished=true;st.champion=st.wins>=st.losses;
+      msg+=" Fim da temporada do ano inteiro de "+st.athlete+", do "+st.teamName+": "+
+        st.wins+" vitórias, "+st.draws+" empates e "+st.losses+" derrotas em "+st.fixtures.length+
+        " jogos. "+awardsText(st.awardStats||{},st.compName);
+    }
+    careerSave(st);
+    if(msg)setTimeout(()=>speak(msg.trim(),false),1800);
+    return{label:st.finished?"Ver o fim da minha carreira":"Continuar o modo carreira",action:careerHub};
+  }
   if(f.phase!=="Fase de grupos"){
     if(careerWon&&f.phase==="Quartas de final"){
       const semiOpp=st.group.find(n=>n!==st.teamName&&n!==f.opp)||f.opp;
