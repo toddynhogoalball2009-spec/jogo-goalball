@@ -45,3 +45,7 @@ As três prevenções de bug combinadas com Kauã:
 - Carreira por posição: escolhe ala esquerda, pivô ou ala direita; defende só a sua área, outro ala e pivô defendem/arremessam nas áreas deles; pedir a bola com toque duplo, botão ou tecla B, companheiro toca na maioria das vezes.
 
 - Carreira pedir a bola falando: microfone ja ligado e ouvindo sem parar so na partida da carreira, falar pedir a bola pede na hora; botao Pedir a bola de reserva; pausa, fim ou sair desliga; voz do narrador nao pede sozinha.
+
+- Artilharia, melhor do campeonato e destaque sub-23 nas competições, na carreira e nos pontos corridos; gol de penalidade não entra na artilharia; sub-23 só quem joga nas competições juvenis do jogo, sem inventar idade.
+- Gol do seu time: festa com torcida alta e notas subindo; gol do outro time: murmúrio baixo e notas descendo; narrador fala nome de quem fez o gol e do time.
+- Novidades da atualização aparece uma vez só por versão, primeira opção do menu, e some depois de ouvir.
