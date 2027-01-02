@@ -1625,12 +1625,9 @@ function markBootOkAndSaveGood(){
    atualiza, a primeira opcao do menu conta o que mudou, uma vez
    so. Depois de ouvir, some do menu ate a proxima atualizacao. */
 const NOVIDADES_TEXTO="Novidades desta atualização, versão dois mil e vinte e sete. "+
-  "Um: artilharia, melhor do campeonato e destaque sub-23 nas competições, no modo carreira e no campeonato de pontos corridos. "+
-  "Dois: gol do seu time faz barulho de festa, com torcida alta; gol do outro time faz murmúrio baixo e grave, para saber pelo ouvido. "+
-  "Três: o narrador fala o nome de quem fez o gol e o nome do time. "+
-  "Quatro: no modo carreira, pedir a bola falando continua ligado sozinho na partida. "+
-  "Cinco: modo carreira com temporada do ano inteiro conforme seu time e sua idade: time de São Paulo joga Paulista, Regional e Brasileiro; Capital CETEFE joga Taça Brasília e Regional Centro-Norte, sem Paulista e sem Nacional; até dezessete anos tem Paralimpíadas Escolares e sub-23 tem Jogos Juvenis. "+
-  "Seis: na carreira, time da Série A ou B joga o Brasileiro; os times fora da Série A e B disputam entre si a vaga na Série B depois do Regional, e quem ganha a disputa joga a Série B na mesma temporada. Se os quatro semifinalistas do Regional já forem da Série A, a vaga é decidida pela tabela do Regional.";
+  "Um: câmera do técnico. A dica do técnico de IA agora lê o placar e o tempo que falta e muda conforme o jogo: ganhando de muito, ganhando de um, empatado ou perdendo, no começo ou no fim, a dica é outra. "+
+  "Dois: no fim do jogo, depois de gol, o técnico avisa sozinho em voz grave, sem passar por cima da bola nem do narrador. "+
+  "Três: na pausa, Ouvir dica do técnico de IA continua, agora falando também quanto tempo falta.";
 function novidadesOption(){
   return {label:"Novidades da atualização",detail:"Ouvir o que mudou nesta atualização. Aparece uma vez só.",
     action:()=>{store.set("seenNovidadesVersion",SITE_VERSION);speak(NOVIDADES_TEXTO);
@@ -1673,7 +1670,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.01-13";
+const SITE_VERSION="2027.01.01-14";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -3931,6 +3928,7 @@ function resolveShot(mine,zone,force,defZone){
        partida inteira. */
     match.counter=false;narratorSilentCounter=false;
     speak(text);
+    if(goal)maybeCoachCameraAlert();
   }
   const nextMine=!mine;match.nextMyAttack=nextMine;
   const goNext=(waited=0)=>{if(!match)return;if(match.paused){setTimeout(()=>goNext(waited),600);return}
@@ -4028,28 +4026,56 @@ function finishMatch(){
    Não revela jogada do adversário antes dela acontecer e a dica é a
    mesma para quem pedir, offline ou online. */
 let aiCoachEnabled=store.get("aiCoachEnabled",true);
+function coachClockLeftMs(){
+  if(!match||!match.clockStarted)return null;
+  return match.paused?Math.max(0,match.clockRemainingMs||0):Math.max(0,(match.clockDeadlineAt||Date.now())-Date.now());
+}
+function coachTimeText(ms){
+  if(ms===null)return "relógio ainda não começou";
+  const sec=Math.round(ms/1000),min=Math.floor(sec/60),rest=sec%60;
+  if(min<=0)return "faltam "+rest+" segundos";
+  return "faltam "+min+(min===1?" minuto":" minutos")+(rest?" e "+rest+" segundos":"");
+}
+/* Camera do tecnico (ideia 2 da lista avancada, escolha de Kaua
+   01/01/2027): a dica muda conforme placar E tempo. Le diferenca,
+   tempo que falta e metade do jogo; no fim, a urgencia muda a dica.
+   Voz grave do tecnico, prioridade baixa, nunca por cima da bola. */
 function aiCoachTipText(){
   const sideName=z=>["esquerda","centro","direita"][z]; const bySide=z=>z===1?"pelo centro":"pela "+sideName(z); const toSide=z=>z===1?"para o centro":"para a "+sideName(z);
   const most=a=>{let b=0;for(let i=1;i<3;i++)if(a[i]>a[b])b=i;return b};
   const least=a=>{let b=0;for(let i=1;i<3;i++)if(a[i]<a[b])b=i;return b};
   if(!match&&onlineMatch&&onlineMatch.table){
-    const t=onlineMatch.table, mine=onlineMatch.side===0?t.scoreHost:t.scoreGuest, theirs=onlineMatch.side===0?t.scoreGuest:t.scoreHost;
-    if(mine>theirs)return "Técnico de IA: você está na frente por "+mine+" a "+theirs+". Segura a bola com calma, defende firme e arremessa sem pressa para não entregar o contra-ataque.";
-    if(mine<theirs)return "Técnico de IA: você está atrás por "+mine+" a "+theirs+". Varia o lado do arremesso e capricha na defesa para virar o jogo um lance de cada vez.";
-    return "Técnico de IA: jogo empatado em "+mine+" a "+mine+". Defende primeiro e, no ataque, troca o lado para surpreender.";
+    const t=onlineMatch.table, mine=onlineMatch.side===0?t.scoreHost:t.scoreGuest, theirs=onlineMatch.side===0?t.scoreGuest:t.scoreHost, d=mine-theirs;
+    if(d>=3)return "Câmera do técnico: você está ganhando de "+d+", "+mine+" a "+theirs+". Não relaxa: defende firme, arremessa sem pressa e não entrega contra-ataque.";
+    if(d>0)return "Câmera do técnico: você está na frente por "+mine+" a "+theirs+". Segura a bola com calma, defende firme e arremessa sem pressa para não entregar o contra-ataque.";
+    if(d<=-3)return "Câmera do técnico: você está perdendo de "+(-d)+", "+mine+" a "+theirs+". Pressão total: arremessa forte variando o lado e volta rápido para defender, um gol de cada vez.";
+    if(d<0)return "Câmera do técnico: você está atrás por "+mine+" a "+theirs+". Varia o lado do arremesso e capricha na defesa para virar o jogo um lance de cada vez.";
+    return "Câmera do técnico: jogo empatado em "+mine+" a "+mine+". Defende primeiro e, no ataque, troca o lado para surpreender.";
   }
-  if(!match)return "Técnico de IA: começa uma partida e, na pausa com dois dedos, pede a dica que eu leio o jogo para você.";
+  if(!match)return "Câmera do técnico: começa uma partida e, na pausa com dois dedos, pede a dica que eu leio o placar e o tempo para você.";
   const ac=match.aiCoach||{myThrows:[0,0,0],myGoals:[0,0,0],oppThrows:[0,0,0],conceded:[0,0,0],myDefs:[0,0,0],streak:0};
   const diff=match.myScore-match.oppScore;
   const throws=ac.myThrows[0]+ac.myThrows[1]+ac.myThrows[2];
   const conceded=ac.conceded[0]+ac.conceded[1]+ac.conceded[2];
-  const msLeft=match.clockStarted?(match.paused?Math.max(0,match.clockRemainingMs||0):Math.max(0,(match.clockDeadlineAt||Date.now())-Date.now())):null;
-  const late=msLeft!==null&&msLeft<90000&&match.half===2;
+  const msLeft=coachClockLeftMs();
+  const half=match.half||1;
+  const late=msLeft!==null&&msLeft<120000&&half===2;
+  const veryLate=msLeft!==null&&msLeft<60000&&half===2;
+  const early=half===1&&(msLeft===null||msLeft>120000);
+  const reading="Câmera do técnico: "+(diff>0?"você ganhando de "+diff:diff<0?"você perdendo de "+(-diff):"jogo empatado")+", "+match.myScore+" a "+match.oppScore+", "+(half===2?"segundo tempo":"primeiro tempo")+", "+coachTimeText(msLeft)+". ";
   let tip="";
   if(match.tiebreak==="penalties")tip="Nas penalidades, respira e escolhe um canto com calma. Na defesa, ouve a bola até o fim antes de tocar.";
   else if(match.tiebreak==="golden")tip="Gol de ouro: defende firme primeiro. No ataque, arremessa no lado que você menos usou, para surpreender.";
+  else if(veryLate&&diff===1)tip="Último minuto ganhando de um: segura o jogo, defende com o corpo inteiro e arremessa devagar, sem entregar a bola.";
+  else if(veryLate&&diff===-1)tip="Último minuto perdendo de um: é agora. Arremessa forte no canto que você menos usou e volta voando para defender.";
+  else if(veryLate&&diff===0)tip="Último minuto empatado: defende o próximo lance como final e, no ataque, arremessa forte variando o lado.";
+  else if(late&&diff>=3)tip="Falta pouco e a vantagem é grande. Administra: defesa firme, arremesso sem pressa e nada de arriscar contra-ataque.";
   else if(late&&diff>0)tip="Falta pouco e você está na frente. Segura o jogo, defende com o corpo inteiro e arremessa sem pressa.";
+  else if(late&&diff<=-3)tip="Falta pouco e a diferença é grande. Pressão total: arremessa forte variando o lado, um gol de cada vez, e defende rápido.";
   else if(late&&diff<0)tip="Falta pouco e você está atrás. Arremessa forte variando o lado e volta rápido para defender.";
+  else if(late&&diff===0)tip="Falta pouco e está empatado. Defende primeiro e capricha no próximo arremesso, trocando o lado.";
+  else if(early&&diff>=3)tip="Vantagem grande já no primeiro tempo. Não relaxa: continua defendendo firme que eles vão apertar.";
+  else if(early&&diff<=-3)tip="Diferença grande no primeiro tempo, mas ainda tem jogo. Respira, defende o próximo lance e busca um gol de cada vez.";
   else if(conceded>=2&&ac.conceded[most(ac.conceded)]>=2)tip="Você sofreu mais gol "+bySide(most(ac.conceded))+". Na defesa, fica pronto nesse lado e ouve a bola até o fim.";
   else if(throws>=3&&ac.myThrows[most(ac.myThrows)]>=Math.ceil(throws*0.6))tip="Você arremessou muito "+bySide(most(ac.myThrows))+". Troca "+toSide(least(ac.myThrows))+" no próximo ataque para surpreender a defesa.";
   else if(ac.streak>=2)tip="Você fez "+ac.streak+" gols seguidos. Mantém a calma, defende firme e continua variando o lado.";
@@ -4058,7 +4084,18 @@ function aiCoachTipText(){
   else if(diff<0)tip="Você está atrás. Capricha na defesa e, no ataque, mira o lado que você menos usou, "+toSide(least(ac.myThrows))+".";
   else if(throws===0)tip="Começo de jogo: ouve bem a primeira bola na defesa e, no ataque, varia o lado para conhecer a defesa deles.";
   else tip="Jogo equilibrado. Defende primeiro e troca o lado do arremesso para não ficar previsível.";
-  return "Técnico de IA: "+tip+" "+scoreText();
+  return reading+tip;
+}
+/* Aviso automatico da camera: so no fim do segundo tempo, depois de
+   gol, uma vez por faixa de tempo, prioridade baixa. Nunca durante
+   a bola nem por cima do narrador: gol e Pode arremessar passam. */
+function maybeCoachCameraAlert(){
+  if(!match||!aiCoachEnabled||match.tiebreak||match.phase==="finished")return;
+  const ms=coachClockLeftMs(); if(ms===null||(match.half||1)!==2)return;
+  const band=ms<60000?"ultimo-minuto":ms<120000?"ultimos-dois":null;
+  if(!band||match.coachCameraBand===band)return;
+  match.coachCameraBand=band;
+  setTimeout(()=>{if(match&&!match.paused&&match.phase!=="defend"&&match.phase!=="finished")speakCoach(aiCoachTipText())},6500);
 }
 
 function pauseMenu(fromMatch=false){
@@ -4088,7 +4125,7 @@ function pauseMenu(fromMatch=false){
     opts.push({label:onlineMatch.spectator?"Pedir para parar o jogo atual e jogar desde o começo":"Parar jogo atual e voltar para a mesa",
       detail:onlineMatch.spectator?"Pede ao chefe de mesa para parar esta partida e voltar todo mundo para a mesa. Se ele aceitar, você senta num lugar livre e joga a próxima desde o começo, sem entrar no meio do jogo.":"Para esta partida para todo mundo e volta para a mesa, para quem entrou assistindo poder sentar e jogar a próxima desde o começo. O placar zera.",
       action:confirmStopOnlineMatch});
-  if(match||onlineMatch)opts.push({label:"Ouvir dica do técnico de IA",detail:"Dica curta pelo placar, pelo tempo e pelos lados dos lances. Igual para todo mundo, sem mostrar a jogada do adversário.",action:()=>{speakCoach(aiCoachTipText());setTimeout(pauseMenu,5200)}});
+  if(match||onlineMatch)opts.push({label:"Ouvir dica do técnico de IA",detail:"Câmera do técnico: lê placar e tempo que falta e a dica muda conforme o jogo. Igual para todo mundo, sem mostrar a jogada do adversário.",action:()=>{speakCoach(aiCoachTipText());setTimeout(pauseMenu,5200)}});
   if(voiceMenuEnabled&&(match||onlineMatch))opts.push({label:"Falar com o jogo na pausa",detail:"Fale: qual o placar, dica do técnico, pede tempo ou continuar. Só na pausa, nunca por cima da bola.",action:()=>listenVoiceCommand(true)});
   if(match&&match.coachMode){
     opts.push({label:"Fazer substituição",detail:"Escolher quem sai e quem entra do banco do "+match.my.name+".",action:coachSubOut});
