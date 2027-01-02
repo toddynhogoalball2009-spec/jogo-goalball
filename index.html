@@ -1629,10 +1629,9 @@ function markBootOkAndSaveGood(){
    atualiza, a primeira opcao do menu conta o que mudou, uma vez
    so. Depois de ouvir, some do menu ate a proxima atualizacao. */
 const NOVIDADES_TEXTO="Novidades desta atualização, versão dois mil e vinte e sete. "+
-  "Um: menu principal mais limpo, sem calendário, sem trocar de jogador e sem jogar com nome real. "+
-  "Dois: calendário só no modo carreira, com próximo jogo e os jogos seguintes. "+
-  "Três: lojinha do jogo na carreira com tudo de goalball: cotoveleira, joelheira, caneleira, manguito, peiteira, coquilha, protetor de quadril, luva, tornozeleira, óculos personalizado, camisa, calça e meião personalizados. "+
-  "Você começa só com o óculos e compra o resto com moedas do jogo, ganhas jogando. Equipamento de proteção diminui a chance de lesão. Sem dinheiro de verdade.";
+  "Um: lojinha do jogo com preços definidos em moedas do jogo, do mais barato ao mais caro: meião personalizado trinta moedas, tornozeleira quarenta, manguito cinquenta, coquilha sessenta, luva setenta, caneleira oitenta, cotoveleira noventa, joelheira cem, camisa personalizada cento e dez, calça personalizada cento e vinte, protetor de quadril cento e trinta, peiteira cento e cinquenta, tênis de quadra cento e sessenta, protetor de cabeça cento e setenta e óculos personalizado duzentas moedas. "+
+  "Dois: você começa só com o óculos e ganha moedas jogando a carreira. Equipamento de proteção diminui a chance de lesão. "+
+  "Compra com dinheiro de verdade continua desativada por enquanto: na lojinha é só moeda do jogo.";
 function novidadesOption(){
   return {label:"Novidades da atualização",detail:"Ouvir o que mudou nesta atualização. Aparece uma vez só.",
     action:()=>{store.set("seenNovidadesVersion",SITE_VERSION);speak(NOVIDADES_TEXTO);
@@ -1675,7 +1674,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.02-1";
+const SITE_VERSION="2027.01.02-2";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -1974,19 +1973,21 @@ function careerMaybeCallUp(st){
    moral/torcida um pouquinho ao comprar. */
 const SHOP_ITEMS=[
  {id:"oculos",name:"Óculos",price:0,protect:6,detail:"Você já tem o óculos. É o equipamento inicial."},
- {id:"oculos-personalizado",name:"Óculos personalizado",price:120,protect:10,detail:"Óculos do seu jeito. Protege mais que o comum."},
- {id:"cotoveleira",name:"Cotoveleira",price:80,protect:14,detail:"Protege o cotovelo na defesa. Menos lesão."},
- {id:"joelheira",name:"Joelheira",price:80,protect:14,detail:"Protege o joelho na defesa. Menos lesão."},
- {id:"peiteira",name:"Peiteira",price:100,protect:14,detail:"Protege o peito da bola forte. Menos lesão."},
+ {id:"meiao",name:"Meião personalizado",price:30,protect:4,detail:"Meião do seu jeito e protege um pouco."},
+ {id:"tornozeleira",name:"Tornozeleira",price:40,protect:8,detail:"Firma o tornozelo em quadra. Menos lesão."},
+ {id:"manguito",name:"Manguito",price:50,protect:10,detail:"Protege o antebraço no arremesso e na defesa. Menos lesão."},
  {id:"coquilha",name:"Coquilha",price:60,protect:10,detail:"Proteção importante em quadra. Menos lesão."},
- {id:"camisa",name:"Camisa personalizada",price:90,protect:0,detail:"Camisa do seu jeito. A torcida gosta."},
- {id:"calca",name:"Calça personalizada",price:90,protect:6,detail:"Calça do seu jeito e protege a perna um pouco."},
- {id:"meiao",name:"Meião personalizado",price:50,protect:4,detail:"Meião do seu jeito e protege um pouco."},
- {id:"caneleira",name:"Caneleira",price:70,protect:12,detail:"Protege a canela na defesa. Menos lesão."},
- {id:"manguito",name:"Manguito",price:60,protect:10,detail:"Protege o antebraço no arremesso e na defesa. Menos lesão."},
- {id:"protetor-quadril",name:"Protetor de quadril",price:90,protect:12,detail:"Protege o quadril ao cair defendendo. Menos lesão."},
  {id:"luva",name:"Luva de goalball",price:70,protect:8,detail:"Protege a mão e ajuda a segurar a bola. Menos lesão."},
- {id:"tornozeleira",name:"Tornozeleira",price:50,protect:8,detail:"Firma o tornozelo em quadra. Menos lesão."},
+ {id:"caneleira",name:"Caneleira",price:80,protect:12,detail:"Protege a canela na defesa. Menos lesão."},
+ {id:"cotoveleira",name:"Cotoveleira",price:90,protect:14,detail:"Protege o cotovelo na defesa. Menos lesão."},
+ {id:"joelheira",name:"Joelheira",price:100,protect:14,detail:"Protege o joelho na defesa. Menos lesão."},
+ {id:"camisa",name:"Camisa personalizada",price:110,protect:0,detail:"Camisa do seu jeito. A torcida gosta."},
+ {id:"calca",name:"Calça personalizada",price:120,protect:6,detail:"Calça do seu jeito e protege a perna um pouco."},
+ {id:"protetor-quadril",name:"Protetor de quadril",price:130,protect:12,detail:"Protege o quadril ao cair defendendo. Menos lesão."},
+ {id:"peiteira",name:"Peiteira",price:150,protect:14,detail:"Protege o peito da bola forte. Menos lesão."},
+ {id:"tenis-quadra",name:"Tênis de quadra",price:160,protect:8,detail:"Tênis firme para não escorregar em quadra. Menos lesão."},
+ {id:"protetor-cabeca",name:"Protetor de cabeça",price:170,protect:10,detail:"Protege a cabeça na defesa, sem atrapalhar o óculos. Menos lesão."},
+ {id:"oculos-personalizado",name:"Óculos personalizado",price:200,protect:10,detail:"Óculos do seu jeito. Protege mais que o comum."},
 ];
 function shopState(){
   const s=store.get("lojinha",null)||{};
@@ -2009,7 +2010,7 @@ function shopEarnCoins(amount){
 }
 function shopMenu(){
   const st=careerState();const s=shopState();
-  const opts=SHOP_ITEMS.map(item=>{
+  const opts=[...SHOP_ITEMS].sort((a,b)=>a.price-b.price).map(item=>{
     const owned=s.owned.includes(item.id);
     return {label:item.name+(owned?" — você já tem":" — "+item.price+" moedas do jogo"),
       detail:item.detail+(item.protect?" Proteção contra lesão: "+item.protect+".":""),
@@ -2030,7 +2031,7 @@ function shopMenu(){
   });
   opts.push({label:"Voltar para a carreira",action:careerHub});
   showMenu("Lojinha do jogo",opts,
-    "Lojinha do jogo. Você tem "+s.coins+" moedas do jogo, ganhas jogando, sem dinheiro de verdade. "+
+    "Lojinha do jogo, do mais barato ao mais caro. Você tem "+s.coins+" moedas do jogo, ganhas jogando, sem dinheiro de verdade. "+
     "Você começa só com o óculos e compra o resto aqui. Equipamento de proteção diminui a chance de lesão na carreira: sua proteção agora é "+shopProtection(s)+". "+
     "Deslize para passar pelos itens e toque duas vezes para escolher.",careerHub);
 }
