@@ -107,28 +107,36 @@ ok('temporada sem inventar adversario fora das listas',(()=>{
 })());
 ok('carreira escolhe idade e temporada hub',html.includes('function careerChooseAge')&&html.includes('Até 17 anos')&&html.includes('Temporada do ano inteiro')&&html.includes('careerSeasonFixtures(plan)'));
 
-ok('serie B vaga semifinal regional outros tres brasileiro',(()=>{
+ok('fora AB disputam vaga serie B entre si e vencedor joga B',(()=>{
   const DATA=JSON.parse(html.match(/const DATA=(\[[\s\S]*?\]);/)[1]);
   eval(html.match(/function careerSeasonPlan[\s\S]*?\nfunction careerSeasonText/)[0].replace(/\nfunction careerSeasonText$/,''));
-  // acha time regional fora do Brasileiro com 3+ times do Brasileiro no regional
   let found=null;
   for(const c of DATA.filter(c=>/Regional/.test(c.name))){
     for(const cat of ['Masculino','Feminino']){
       const teams=cat==='Feminino'?c.fem:c.masc;
-      const inB=teams.filter(t=>careerTeamInBrasileiro(t.name,cat,DATA));
-      const out=teams.find(t=>!careerTeamInBrasileiro(t.name,cat,DATA));
-      if(out&&inB.length>=3){found={team:out.name,cat,regional:c.name};break}
+      const out=teams.filter(t=>!careerTeamInBrasileiro(t.name,cat,DATA));
+      if(out.length>=2){found={team:out[0].name,cat,regional:c.name};break}
     }
     if(found)break;
   }
   if(!found)return false;
   const st={teamName:found.team,category:found.cat,season:[found.regional],
-    fixtures:[{opp:'X',compLabel:found.regional,phase:found.regional+' — semifinal',played:true,my:2,oppScore:1},
-              {opp:'Y',compLabel:found.regional,phase:found.regional+' — final',played:false,my:null,oppScore:null}]};
+    fixtures:[{opp:'X',compLabel:found.regional,phase:found.regional+' — final',played:true,my:2,oppScore:1}]};
   const msg=careerSerieBVaga(st,st.fixtures[0],false);
-  const bFixtures=st.fixtures.filter(f=>/Série B/.test(f.compLabel));
-  return msg.includes('pegou a vaga')&&bFixtures.length===3&&st.season.some(l=>/Série B/.test(l))&&
-    careerSerieBVaga(st,st.fixtures[0],false)===''; // uma vez so
+  const dispute=st.fixtures.filter(f=>f.compLabel==='Disputa da vaga na Série B');
+  if(!msg.includes('disputam entre si')||!dispute.length)return false;
+  dispute.forEach(f=>{f.played=true;f.my=3;f.oppScore=1});
+  const msg2=careerSerieBVaga(st,dispute[dispute.length-1],false);
+  return msg2.includes('pegou a vaga')&&st.fixtures.filter(f=>/Série B/.test(f.compLabel)&&f.compLabel!=='Disputa da vaga na Série B').length===3;
+})());
+ok('semifinal quatro serie A vaga decide tabela',(()=>{
+  const DATA=JSON.parse(html.match(/const DATA=(\[[\s\S]*?\]);/)[1]);
+  eval(html.match(/function careerSeasonPlan[\s\S]*?\nfunction careerSeasonText/)[0].replace(/\nfunction careerSeasonText$/,''));
+  // Capital e Serie A; Centro-Norte tem outros da A e time de fora
+  const st={teamName:'Capital CETEFE do Distrito Federal',category:'Masculino',season:['Regional Centro-Norte'],
+    fixtures:[{opp:'X',compLabel:'Regional Centro-Norte',phase:'Regional Centro-Norte — final',played:true,my:2,oppScore:1}]};
+  const msg=careerSerieBVaga(st,st.fixtures[0],false);
+  return careerTeamInSerieA(st.teamName,st.category,DATA)&&msg.includes('decidida pela tabela');
 })());
 ok('quem ja esta A ou B nao pega vaga de novo',(()=>{
   const DATA=JSON.parse(html.match(/const DATA=(\[[\s\S]*?\]);/)[1]);
@@ -137,6 +145,6 @@ ok('quem ja esta A ou B nao pega vaga de novo',(()=>{
     fixtures:[{opp:'X',compLabel:'Regional Centro-Norte',phase:'Regional Centro-Norte — semifinal',played:true,my:3,oppScore:0}]};
   return careerTeamInBrasileiro(st.teamName,st.category,DATA)&&careerSerieBVaga(st,st.fixtures[0],false)==='';
 })());
-ok('perder semifinal nao da vaga e sub23 juvenil segue',html.includes('careerSerieBVaga(st,f,careerLost)')&&html.includes('Jogos Juvenis da CBDV, sub-23'));
+ok('disputa serie B ligada e sub23 juvenil segue',html.includes('careerSerieBVaga(st,f,careerLost)')&&html.includes('Jogos Juvenis da CBDV, sub-23'));
 console.log(fail?`\n${fail} teste(s) falharam. NÃO publique.`:'\nTodos os testes passaram.');
 process.exit(fail?1:0);
