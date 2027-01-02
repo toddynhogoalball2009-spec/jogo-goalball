@@ -930,10 +930,16 @@ function goalSound(mine){
   /* Torcida de antes, curta (feedback 19/12): celebra no gol e acaba,
      sem clip longo de torcida atrapalhando o próximo lance e a bola. */
   stopCleanAudios(["torcida","bola","arbitro","ambiente","defesa"]);
-  if(mine){noise(1.6,.32*crowdVolumeFactor());
-    [523,659,784,1046].forEach((f,i)=>tone(f,.35,0,.3,"triangle",i*.16));
-    buzz([120,60,120,60,220]);
-  }else{noise(.7,.07*crowdVolumeFactor());buzz(80);}
+  /* Gol do seu time x gol do outro time (Kaua 01/01/2027): barulho
+     bem diferente para saber pelo ouvido. Seu time: torcida alta,
+     notas subindo e vibracao de festa. Outro time: murmuro baixo,
+     notas descendo e vibracao curta e seca. */
+  if(mine){noise(2.2,.42*crowdVolumeFactor());
+    [523,659,784,1046,1318].forEach((f,i)=>tone(f,.4,0,.32,"triangle",i*.15));
+    buzz([120,60,120,60,260]);
+  }else{noise(.8,.06*crowdVolumeFactor());
+    [392,330,262].forEach((f,i)=>tone(f,.35,0,.16,"sine",i*.22));
+    buzz(200);}
 }
 const menuMove=()=>tone(660,.08,0,.18), menuOk=()=>{tone(740,.1,0,.2);tone(1046,.14,0,.2,"sine",.1)};
 /* Menu deslizando + toque duplo */
@@ -1614,6 +1620,22 @@ function markBootOkAndSaveGood(){
       caches.open("wgc-good-v1").then(c=>c.put("index-good.html",new Response(html,{headers:{"Content-Type":"text/html"}}))).then(()=>store.set("goodVersion",SITE_VERSION)).catch(()=>{});
     }}).catch(()=>{})}catch(e){}
 }
+
+/* Novidades da atualizacao (Kaua 01/01/2027): quando o jogo
+   atualiza, a primeira opcao do menu conta o que mudou, uma vez
+   so. Depois de ouvir, some do menu ate a proxima atualizacao. */
+const NOVIDADES_TEXTO="Novidades desta atualização, versão dois mil e vinte e sete. "+
+  "Um: artilharia, melhor do campeonato e destaque sub-23 nas competições, no modo carreira e no campeonato de pontos corridos. "+
+  "Dois: gol do seu time faz barulho de festa, com torcida alta; gol do outro time faz murmúrio baixo e grave, para saber pelo ouvido. "+
+  "Três: o narrador fala o nome de quem fez o gol e o nome do time. "+
+  "Quatro: no modo carreira, pedir a bola falando continua ligado sozinho na partida.";
+function novidadesOption(){
+  return {label:"Novidades da atualização",detail:"Ouvir o que mudou nesta atualização. Aparece uma vez só.",
+    action:()=>{store.set("seenNovidadesVersion",SITE_VERSION);speak(NOVIDADES_TEXTO);
+      showMenu("Novidades da atualização",[{label:"Entendi, voltar ao menu principal",action:mainMenu}],
+        NOVIDADES_TEXTO+" Entendi, voltar ao menu principal.",mainMenu)}};
+}
+
 function mainMenu(){
   stopCareerVoice();
   markBootOkAndSaveGood();
@@ -1633,8 +1655,9 @@ function mainMenu(){
   ];
   if(voiceMenuEnabled)mainOpts.unshift(voiceMenuOption());
   if(updateAvailable)mainOpts.unshift(updateMenuOption());
+  if(store.get("seenNovidadesVersion","")!==SITE_VERSION)mainOpts.unshift(novidadesOption());
   if(typeof simpleLanguageEnabled!=="undefined"&&simpleLanguageEnabled&&!window.__simpleMore){
-    const keep=["Atualizar o jogo agora","Jogar online","Jogar offline","Configurações"];
+    const keep=["Atualizar o jogo agora","Novidades da atualização","Jogar online","Jogar offline","Configurações"];
     const simpleOpts=mainOpts.filter(o=>keep.includes(o.label)).map(o=>({label:o.label,detail:o.label==="Jogar online"?"Jogar com outras pessoas.":o.label==="Jogar offline"?"Jogar sozinho, sem internet.":o.label==="Configurações"?"Mudar som, voz e opções.":o.detail,action:o.action}));
     simpleOpts.push({label:"Mais opções",detail:"Mostrar todas as opções do menu.",action:()=>{window.__simpleMore=true;mainMenu();setTimeout(()=>window.__simpleMore=false,50)}});
     showMenu("Menu principal",simpleOpts,"Menu principal, linguagem simples. Jogar online. Deslize para passar pelas opções e toque duas vezes para escolher.");
@@ -1648,7 +1671,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.01-9";
+const SITE_VERSION="2027.01.01-10";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -1691,6 +1714,109 @@ async function checkSiteUpdate(){
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkSiteUpdate()});
 window.addEventListener("focus",checkSiteUpdate);
 setInterval(checkSiteUpdate,60*1000);
+
+/* Artilharia, melhor do campeonato e destaque sub-23 (Kaua
+   01/01/2027): vale nas competicoes, no modo carreira e no
+   campeonato de pontos corridos. Conta gol, defesa e arremesso de
+   cada pessoa nas partidas jogadas aqui (penalidade nao entra na
+   artilharia). Melhor do campeonato: gol vale 3, defesa vale 2.
+   Destaque sub-23: melhor entre quem joga nas competicoes juvenis
+   do jogo (Mundial Juvenil e Jogos Juvenis da CBDV), sem inventar
+   idade de ninguem; em competicao juvenil, todo mundo concorre. */
+function baseAthleteSet(){
+  if(window.__baseAthletes)return window.__baseAthletes;
+  const set=new Set();
+  for(const c of DATA)if(/juvenil/i.test(c.name))
+    for(const t of [...c.masc,...c.fem])for(const n of (t.players||[]))set.add(n);
+  window.__baseAthletes=set;return set;
+}
+function awardEntry(stats,name,team){
+  if(!name)return null;
+  if(!stats[name])stats[name]={team:team||"",goals:0,defs:0,throws:0};
+  if(team)stats[name].team=team;
+  return stats[name];
+}
+function awardMergeInto(dst,src){
+  for(const name of Object.keys(src||{})){
+    const e=awardEntry(dst,name,src[name].team);
+    e.goals+=src[name].goals||0;e.defs+=src[name].defs||0;e.throws+=src[name].throws||0;
+  }
+  return dst;
+}
+function awardPoints(e){return (e.goals||0)*3+(e.defs||0)*2}
+function awardRows(stats){
+  return Object.keys(stats||{}).map(name=>({name,...stats[name],points:awardPoints(stats[name])}))
+    .filter(r=>r.goals||r.defs||r.throws);
+}
+function awardTopScorers(stats){
+  return awardRows(stats).filter(r=>r.goals>0)
+    .sort((a,b)=>b.goals-a.goals||b.defs-a.defs||a.name.localeCompare(b.name));
+}
+function awardBest(stats,compName,onlySub23){
+  let rows=awardRows(stats);
+  if(onlySub23&&!/juvenil/i.test(compName||"")){
+    const base=baseAthleteSet();
+    rows=rows.filter(r=>base.has(r.name));
+  }
+  return rows.sort((a,b)=>b.points-a.points||b.goals-a.goals||b.defs-a.defs||a.name.localeCompare(b.name))[0]||null;
+}
+function awardScorerText(r,i){
+  return (i+1)+"º "+r.name+(r.team?", do "+r.team:"")+": "+r.goals+(r.goals===1?" gol":" gols")+", "+r.defs+(r.defs===1?" defesa":" defesas");
+}
+function awardsText(stats,compName){
+  const scorers=awardTopScorers(stats);
+  if(!scorers.length&&!awardRows(stats).length)
+    return "Ainda não tem gol nem defesa contados aqui. Jogue uma partida que a artilharia começa a contar.";
+  const art=scorers.length?("Artilharia: "+scorers.slice(0,5).map(awardScorerText).join(". ")+".")
+    :"Artilharia: ninguém fez gol ainda.";
+  const best=awardBest(stats,compName,false);
+  const sub=awardBest(stats,compName,true);
+  return art
+    +(best?" Melhor do campeonato: "+best.name+(best.team?", do "+best.team:"")+", com "+best.goals+(best.goals===1?" gol":" gols")+" e "+best.defs+(best.defs===1?" defesa":" defesas")+".":"")
+    +(sub?" Destaque sub-23: "+sub.name+(sub.team?", do "+sub.team:"")+", com "+sub.goals+(sub.goals===1?" gol":" gols")+" e "+sub.defs+(sub.defs===1?" defesa":" defesas")+"."
+      :" Destaque sub-23: nenhum atleta das competições juvenis pontuou ainda.");
+}
+function awardsMenu(title,stats,compName,back){
+  const scorers=awardTopScorers(stats);
+  const best=awardBest(stats,compName,false), sub=awardBest(stats,compName,true);
+  const opts=[
+    {label:"Artilharia"+(scorers.length?": "+scorers[0].name+" na frente, "+scorers[0].goals+(scorers[0].goals===1?" gol":" gols"):""),
+     detail:scorers.length?scorers.slice(0,5).map(awardScorerText).join(". ")+".":"Ninguém fez gol ainda.",
+     action:()=>{speak(scorers.length?"Artilharia. "+scorers.slice(0,10).map(awardScorerText).join(". ")+".":"Artilharia vazia: ninguém fez gol ainda.");setTimeout(()=>awardsMenu(title,stats,compName,back),900)}},
+    {label:"Melhor do campeonato"+(best?": "+best.name:""),
+     detail:best?best.name+(best.team?", do "+best.team:"")+", "+best.goals+(best.goals===1?" gol":" gols")+" e "+best.defs+(best.defs===1?" defesa":" defesas")+". Gol vale três, defesa vale dois.":"Ainda ninguém pontuou.",
+     action:()=>{speak(best?"Melhor do campeonato: "+best.name+(best.team?", do "+best.team:"")+", com "+best.goals+(best.goals===1?" gol":" gols")+" e "+best.defs+(best.defs===1?" defesa":" defesas")+".":"Melhor do campeonato: ainda ninguém pontuou.");setTimeout(()=>awardsMenu(title,stats,compName,back),900)}},
+    {label:"Destaque sub-23"+(sub?": "+sub.name:""),
+     detail:sub?sub.name+(sub.team?", do "+sub.team:"")+", "+sub.goals+(sub.goals===1?" gol":" gols")+" e "+sub.defs+(sub.defs===1?" defesa":" defesas")+".":"Nenhum atleta das competições juvenis pontuou ainda.",
+     action:()=>{speak(sub?"Destaque sub-23: "+sub.name+(sub.team?", do "+sub.team:"")+", com "+sub.goals+(sub.goals===1?" gol":" gols")+" e "+sub.defs+(sub.defs===1?" defesa":" defesas")+".":"Destaque sub-23: nenhum atleta das competições juvenis pontuou ainda.");setTimeout(()=>awardsMenu(title,stats,compName,back),900)}},
+    {label:"Voltar",action:back},
+  ];
+  showMenu(title,opts,title+". "+awardsText(stats,compName)+" Deslize para passar e toque duas vezes para escolher.",back);
+}
+function compAwardsAll(){return store.get("compAwards",{})||{}}
+function compAwardsRecord(m){
+  if(!m||!m.awardStats||!Object.keys(m.awardStats).length)return;
+  const all=compAwardsAll(), key=(m.compName||DATA[compIdx].name)+"|"+(m.categoryName||category);
+  if(!all[key])all[key]={compName:m.compName||DATA[compIdx].name,category:m.categoryName||category,stats:{},matches:0};
+  awardMergeInto(all[key].stats,m.awardStats);all[key].matches++;
+  store.set("compAwards",all);
+}
+function compAwardsMenu(){
+  const all=compAwardsAll(), keys=Object.keys(all);
+  if(!keys.length){
+    showMenu("Artilharia e destaques",[{label:"Voltar para Jogar offline",action:offlineMenu}],
+      "Artilharia e destaques das competições. Ainda não tem partida contada. Jogue uma partida offline, de carreira ou de pontos corridos que a artilharia da competição começa a contar.",offlineMenu);
+    return;
+  }
+  const opts=keys.sort().map(k=>{const e=all[k],sc=awardTopScorers(e.stats);
+    return{label:e.compName+", "+e.category.toLowerCase(),
+      detail:e.matches+(e.matches===1?" partida contada. ":" partidas contadas. ")+(sc.length?"Artilheiro: "+sc[0].name+", "+sc[0].goals+(sc[0].goals===1?" gol.":" gols."):"Sem gol ainda."),
+      action:()=>awardsMenu("Artilharia, "+e.compName,e.stats,e.compName,compAwardsMenu)}});
+  opts.push({label:"Voltar para Jogar offline",action:offlineMenu});
+  showMenu("Artilharia e destaques",opts,
+    "Artilharia e destaques das competições. Escolha a competição para ouvir artilharia, melhor do campeonato e destaque sub-23. Deslize para passar e toque duas vezes para escolher.",offlineMenu);
+}
+
 function offlineMenu(){
   const league=leagueState();
   const opts=[];
@@ -1699,6 +1825,7 @@ function offlineMenu(){
   opts.push({label:"Partida offline, competições",detail:"Escolha a competição e o time, masculinos e femininos na mesma lista, e jogue uma partida.",action:()=>chooseCompetition(false)});
   opts.push({label:"Modo carreira offline",detail:"Escolha um atleta real e jogue a temporada offline, com fase de grupos e mata-mata da competição.",action:careerMenu});
   opts.push({label:"Modo técnico",detail:"Você é o técnico: escala os três titulares, faz substituição e pede tempo. O time joga sozinho e o narrador conta tudo.",action:coachChooseCompetition});
+  opts.push({label:"Artilharia e destaques",detail:"Artilharia, melhor do campeonato e destaque sub-23 das competições, contando as partidas jogadas aqui.",action:compAwardsMenu});
   opts.push({label:"Voltar ao menu principal",action:mainMenu});
   showMenu("Jogar offline",opts,"Jogar offline. Campeonato de pontos, partida, carreira ou modo técnico, sem internet.",mainMenu);
 }
@@ -3295,6 +3422,7 @@ function coachTableOptions(team,starters){
 }
 function coachAutoThrow(){
   if(!match||match.paused||match.phase!=="wait")return;
+  match.lastThrowerName=match.myPlayers[match.myRot%match.myPlayers.length];match.myRot++;
   const zone=Math.floor(Math.random()*3),force=Math.floor(Math.random()*3),type=1;
   match.phase="wait"; ballSound(zone,force,type);
   const coachFoul=match.tiebreak==="penalties"?"":throwFoulKind(force,type);
@@ -3409,7 +3537,7 @@ function stopCareerVoice(){
 }
 function careerCompanionThrow(){
   if(!match||match.paused||match.phase!=="wait")return;
-  const thrower=match.careerThrowerName||"Seu companheiro";
+  const thrower=match.careerThrowerName||"Seu companheiro";match.lastThrowerName=thrower;
   const zone=Math.floor(Math.random()*3),force=Math.floor(Math.random()*3),type=Math.random()<.5?0:1;
   ballSound(zone,force,type);
   const foul=match.tiebreak==="penalties"?"":throwFoulKind(force,type);
@@ -3458,7 +3586,7 @@ function startOfflineNow(myTeam,bot=null){
   const myBench=solo?[]:(coachStarters?myTeam.players:leaguePlayers?leaguePlayers.mine:myCandidates).filter(x=>!myPlayers.includes(x));
   const oppBench=solo?[]:(leaguePlayers?leaguePlayers.opp:opp.players).filter(x=>!oppPlayers.includes(x));
   match={my:myTeam,opp,myScore:0,oppScore:0,turn:0,half:1,phase:"intro",bot,solo,myPlayers,oppPlayers,myBench,oppBench,myRot:0,oppRot:0,
-    ai:bot? [0.34,0.54,0.74][bot.level] : 0.52, defenseZone:1, defensePos:4, counter:false, counterActive:false, coachMode:!!coachStarters, coachTimeouts:0, career:pendingCareerMatch,careerPhase:pendingCareerPhase,careerPos,careerAskBall:false,careerThrowerName:"",careerDefenderPos:careerPos,league:pendingLeagueMatch,event:pendingEventMatch,tiebreak:null,pen:null,tieWinner:"",aiCoach:{myThrows:[0,0,0],myGoals:[0,0,0],oppThrows:[0,0,0],conceded:[0,0,0],myDefs:[0,0,0],streak:0}}; pendingCareerMatch=false;pendingCareerPhase="";pendingCareerPos=null; pendingLeagueMatch=false; pendingEventMatch=false;
+    ai:bot? [0.34,0.54,0.74][bot.level] : 0.52, defenseZone:1, defensePos:4, counter:false, counterActive:false, coachMode:!!coachStarters, coachTimeouts:0, career:pendingCareerMatch,careerPhase:pendingCareerPhase,careerPos,careerAskBall:false,careerThrowerName:"",careerDefenderPos:careerPos,league:pendingLeagueMatch,event:pendingEventMatch,tiebreak:null,pen:null,tieWinner:"",aiCoach:{myThrows:[0,0,0],myGoals:[0,0,0],oppThrows:[0,0,0],conceded:[0,0,0],myDefs:[0,0,0],streak:0},awardStats:{},compName:DATA[compIdx].name,categoryName:category,lastThrowerName:""}; pendingCareerMatch=false;pendingCareerPhase="";pendingCareerPos=null; pendingLeagueMatch=false; pendingEventMatch=false;
   menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>'+(match.career?'<button class="opt" id="askball">Pedir a bola</button>':"");
   $("#pause").onclick=()=>pauseMenu(true);
   if(match.career&&$("#askball"))$("#askball").onclick=()=>careerAskBall();
@@ -3607,6 +3735,7 @@ function nextTurn(myAttack){
     const turnToken=match.turn;
     if(myAttack){
       match.myRot++;
+      match.lastThrowerName=(match.career&&match.careerDefenderPos!==null&&match.careerDefenderPos!==undefined&&match.myPlayers[match.careerDefenderPos])?match.myPlayers[match.careerDefenderPos]:(mode===1&&person?person:profile);
       if(match.career&&match.careerPos!==null&&match.tiebreak!=="penalties"){
         const defPos=(match.careerDefenderPos===null||match.careerDefenderPos===undefined)?match.careerPos:match.careerDefenderPos;
         if(!careerDecideThrower(defPos)){
@@ -3634,7 +3763,7 @@ function nextTurn(myAttack){
   if(myAttack){
     const throwerPos=match.myRot%match.myPlayers.length;
     const thrower=match.myPlayers[throwerPos];match.myRot++;
-    match.careerThrowerName=thrower;
+    match.careerThrowerName=thrower;match.lastThrowerName=thrower;
     match.careerCompanionTurn=!!(match.career&&match.careerPos!==null&&match.tiebreak!=="penalties"&&!careerDecideThrower(throwerPos));
     if(match.careerCompanionTurn)
       speak("Posse do seu time com "+thrower+", "+CAREER_POS_NAMES[throwerPos]+". Toque duas vezes para pedir a bola, ou ele arremessa.");
@@ -3692,7 +3821,7 @@ function aiAttack(){
   if(!match)return;
   const zone=Math.floor(Math.random()*3), force=Math.floor(Math.random()*3), type=1;
   match.defenseZone=zone;match.defensePos=posFor(zone);match.oppForce=force;match.oppType=type;
-  const thrower=match.oppPlayers[match.oppRot%match.oppPlayers.length];match.oppRot++;
+  const thrower=match.oppPlayers[match.oppRot%match.oppPlayers.length];match.oppRot++;match.lastThrowerName=thrower;
   const aiFoul=match.tiebreak==="penalties"?"":throwFoulKind(force,type);
   if(aiFoul){match.phase="wait";match.turn++;match.counter=false;match.counterActive=false;narratorSilentCounter=false;
     ballSound(zone,force,type);
@@ -3757,7 +3886,9 @@ function resolveShot(mine,zone,force,defZone){
     if(match.tiebreak==="penalties"){if(mine)match.pen.my++;else match.pen.opp++}
     else if(mine)match.myScore++;else match.oppScore++;
     if(!wasCounter)goalSound(mine); // contra-ataque: só a bola, sem torcida
-    text=(mine?(match.coachMode?"Gol do seu time! Gol do "+atkTeam.name+"! ":"Gol seu! Gol do "+atkTeam.name+"! É gol do seu time! "):(match.coachMode?"Gol do adversário. Gol do "+atkTeam.name+". ":"Gol do adversário. Gol do "+atkTeam.name+". Não foi gol seu. "))+
+    const scorerName=match.lastThrowerName||(mine?(mode===1&&person?person:profile):atkTeam.name);
+    text=(mine?(match.coachMode?"Gol do seu time! ":"Gol seu! É gol do seu time! "):"Gol do adversário. Não foi gol seu. ")+
+      "Gol de "+scorerName+", do "+atkTeam.name+"! "+
       "Arremesso com "+forces[force]+" na "+sides[zone]+(breakthrough?", a bola forte furou a defesa.":defZone<0?", a defesa não chegou a tempo.":", a defesa foi para outro lado.")+
       " "+scoreText();
     if(match.bot)text+=" "+botPhrase(!mine);
@@ -3772,6 +3903,17 @@ function resolveShot(mine,zone,force,defZone){
     else text=(match.pendingTactical?match.pendingTactical+" ":"")+text+" "+tac,match.pendingTactical="";
   }
   recordPlay(mine,zone,force,goal,defense,text,wasCounter);
+  try{ // artilharia/destaques: conta arremesso, gol (sem penalidade) e defesa por pessoa
+    const stats=match.awardStats||(match.awardStats={});
+    const atkName=match.lastThrowerName||(mine?(mode===1&&person?person:profile):match.oppPlayers[zone]);
+    const atkEntry=awardEntry(stats,atkName,atkTeam.name);
+    if(atkEntry){atkEntry.throws++;if(goal&&match.tiebreak!=="penalties")atkEntry.goals++}
+    if(defense&&defZone>=0){
+      const defName=match.solo?(mine?match.oppPlayers[0]:match.myPlayers[0]):(mine?match.oppPlayers[defZone]:match.myPlayers[defZone]);
+      const defEntry=awardEntry(stats,defName,defTeam.name);
+      if(defEntry)defEntry.defs++;
+    }
+  }catch(e){}
   try{const ac=match.aiCoach||(match.aiCoach={myThrows:[0,0,0],myGoals:[0,0,0],oppThrows:[0,0,0],conceded:[0,0,0],myDefs:[0,0,0],streak:0});
     if(mine){ac.myThrows[zone]++;if(goal){ac.myGoals[zone]++;ac.streak=ac.streak>0?ac.streak+1:1}}
     else{ac.oppThrows[zone]++;if(goal){ac.conceded[zone]++;ac.streak=ac.streak<0?ac.streak-1:-1}if(defense)ac.myDefs[zone]++}}catch(e){}
@@ -3862,7 +4004,10 @@ function finishMatch(){
   const lost=m.tieWinner?m.tieWinner==="opp":m.myScore<m.oppScore;
   const how=m.tiebreak==="penalties"?" nas penalidades":m.tiebreak==="golden"?" com gol de ouro na prorrogação":"";
   const res=m.coachMode?(won?"Seu time venceu"+how+", técnico!":lost?"Seu time perdeu"+how+", técnico.":"Empate."):(won?"Você venceu"+how+"!":lost?"Você perdeu"+how+".":"Empate.");
+  compAwardsRecord(m);
   speak("Fim da partida. "+res+" Placar final: "+m.my.name+" "+m.myScore+", "+m.opp.name+" "+m.oppScore+"."+(m.tiebreak==="penalties"?" Nas penalidades: "+m.my.name+" "+m.pen.my+", "+m.opp.name+" "+m.pen.opp+".":""),false);
+  if(m.awardStats&&awardTopScorers(m.awardStats).length)
+    setTimeout(()=>{if(match===m&&match.phase==="finished")queueSpeak("Destaques da partida. "+awardsText(m.awardStats,m.compName),2)},3500);
   menu=null;optsEl.innerHTML="";
   const extra=finishHooks(m);
   const b=document.createElement("button");b.className="opt";b.textContent="Voltar ao menu principal";
@@ -3872,6 +4017,7 @@ function finishMatch(){
     const sh=document.createElement("button");sh.className="opt";sh.textContent="Compartilhar os melhores momentos";sh.onclick=()=>shareHighlights();optsEl.appendChild(sh);
     prepareHighlightsShareFile();}
   if(extra){const c=document.createElement("button");c.className="opt";c.textContent=extra.label;c.onclick=()=>{match=null;showResumeNotice(extra.action)};optsEl.appendChild(c)}
+  if(m.awardStats&&Object.keys(m.awardStats).length){const a=document.createElement("button");a.className="opt";a.textContent="Ouvir artilharia e destaques da partida";a.onclick=()=>speak("Destaques da partida. "+awardsText(m.awardStats,m.compName),false);optsEl.appendChild(a)}
 }
 
 /* Técnico de IA (escolha de Kauã 26/12/2026): roda no próprio jogo,
@@ -6881,6 +7027,9 @@ function careerHub(){const st=careerState();if(!st){careerMenu();return}
   opts.push({label:"Ouvir meu grupo e minha campanha",
     detail:"Moral "+(st.moral??50)+" de 100. Torcida "+(st.torcida??50)+" de 100. Grupo: "+table+". Vitórias "+st.wins+", empates "+st.draws+", derrotas "+st.losses+". Gols feitos "+st.goalsFor+", sofridos "+st.goalsAgainst+".",
     action:()=>{speak("Grupo: "+table+". Sua campanha: "+st.wins+" vitórias, "+st.draws+" empates, "+st.losses+" derrotas. Gols feitos "+st.goalsFor+", sofridos "+st.goalsAgainst+".");setTimeout(careerHub,900)}});
+  opts.push({label:"Artilharia e destaques da carreira",
+    detail:"Artilharia, melhor do campeonato e destaque sub-23 nas partidas da sua carreira.",
+    action:()=>awardsMenu("Artilharia da carreira",st.awardStats||{},st.compName,careerHub)});
   opts.push({label:"Voltar para Jogar offline",action:offlineMenu});
   showMenu("Carreira de "+st.athlete,opts,
    "Carreira de "+st.athlete+", "+st.teamName+", "+st.compName+". "+(next?"Próxima partida: "+next.phase+" contra "+next.opp+".":"Temporada encerrada.")+" Pontos: "+st.points+".",offlineMenu)}
@@ -6958,7 +7107,8 @@ function careerInterview(st,next,myTeam,oppTeam){
   showMenu("Jornalista: "+fase,menuOpts,
     "Entrevista do jornalista. "+q+" Escolha sua resposta, ou pule a entrevista e jogue.",careerHub)}
 function careerOnFinish(m){const st=careerState();if(!st||st.finished)return null;
-  const f=careerNext(st);if(!f)return null;
+  st.awardStats=awardMergeInto(st.awardStats||{},m.awardStats||{});
+  const f=careerNext(st);if(!f){careerSave(st);return null}
   f.played=true;f.my=m.myScore;f.oppScore=m.oppScore;
   st.goalsFor+=m.myScore;st.goalsAgainst+=m.oppScore;
   const careerWon=m.myScore>m.oppScore||m.tieWinner==="my";
@@ -6977,7 +7127,7 @@ function careerOnFinish(m){const st=careerState();if(!st||st.finished)return nul
       st.fixtures.push({opp:finalOpp,phase:"Final",played:false,my:null,oppScore:null});
       msg=" Você está na final da carreira contra "+finalOpp+"!";
     }else if(careerWon&&f.phase==="Final"){
-      st.finished=true;st.champion=true;msg=" Campeão! Você levantou o troféu da temporada com o "+st.teamName+"!";
+      st.finished=true;st.champion=true;msg=" Campeão! Você levantou o troféu da temporada com o "+st.teamName+"! "+awardsText(st.awardStats||{},st.compName);
       setTimeout(()=>playClean(cleanSounds.festa,.9*crowdVolumeFactor(),1,"torcida"),2500);
     }else{st.finished=true;msg=" Sua temporada termina aqui, na "+f.phase.toLowerCase()+"."}
   }else if(!careerNext(st)){
@@ -7225,10 +7375,26 @@ function leagueUserFixture(st){
 }
 function leagueSimulateRound(st,exceptUser){
   const round=st.rounds[st.roundIdx]||[];
+  const rosters=leagueRosters(st);
+  st.awardStats=st.awardStats||{};
+  const simAwards=(team,goals)=>{
+    const players=(rosters[team]||[]).slice(0,6);
+    if(!players.length)return;
+    for(let i=0;i<goals;i++){
+      const name=players[Math.floor(Math.random()*Math.min(3,players.length))];
+      const e=awardEntry(st.awardStats,name,team);if(e){e.goals++;e.throws++}
+    }
+    const defs=2+Math.floor(Math.random()*4);
+    for(let i=0;i<defs;i++){
+      const name=players[Math.floor(Math.random()*players.length)];
+      const e=awardEntry(st.awardStats,name,team);if(e)e.defs++;
+    }
+  };
   for(const [a,b] of round){
     if(exceptUser&&(a===st.teamName||b===st.teamName))continue;
     const [ga,gb]=leagueSimScore(st,a,b);
     leagueApplyResult(st.table,a,b,ga,gb);
+    simAwards(a,ga);simAwards(b,gb);
   }
 }
 function leagueAdvanceByes(st){
@@ -7292,6 +7458,9 @@ function leagueHub(){
   if(!st.finished)opts.push({label:"Mercado de transferências",
     detail:"Entre rodadas: trocar um jogador do "+st.teamName+" por jogador de outro time do campeonato. Elenco atual: "+(leagueRosters(st)[st.teamName]||[]).join(", ")+". Sem dinheiro real.",
     action:leagueMarketOut});
+  opts.push({label:"Artilharia e destaques do campeonato",
+    detail:"Artilharia, melhor do campeonato e destaque sub-23 dos pontos corridos.",
+    action:()=>awardsMenu("Artilharia do campeonato",st.awardStats||{},st.compName,leagueHub)});
   opts.push({label:"Ouvir a tabela do campeonato",detail:leagueTableText(st),
     action:()=>{speak("Tabela do "+st.compName+". "+leagueTableText(st));setTimeout(leagueHub,1200)}});
   opts.push({label:"Tempo da partida: "+matchDurationLabel()+". Toque para mudar",
@@ -7337,6 +7506,7 @@ function leagueOnFinish(m){
   const home=fixture[0],away=fixture[1];
   if(home===st.teamName)leagueApplyResult(st.table,home,away,m.myScore,m.oppScore);
   else leagueApplyResult(st.table,home,away,m.oppScore,m.myScore);
+  st.awardStats=awardMergeInto(st.awardStats||{},m.awardStats||{});
   leagueSimulateRound(st,true);
   st.roundIdx++;
   leagueAdvanceByes(st);
@@ -7344,9 +7514,9 @@ function leagueOnFinish(m){
   const pos=leagueSorted(st.table).indexOf(st.teamName)+1;
   let msg;
   if(st.finished){
-    msg=st.champion===st.teamName
+    msg=(st.champion===st.teamName
       ?"Campeão! O "+st.teamName+" levantou o troféu do campeonato de pontos! Imagem: troféu dourado com uma bola de goalball azul no meio."
-      :"Campeonato encerrado. Campeão: "+st.champion+". Seu time terminou em "+pos+"º lugar, com "+st.table[st.teamName].pts+" pontos.";
+      :"Campeonato encerrado. Campeão: "+st.champion+". Seu time terminou em "+pos+"º lugar, com "+st.table[st.teamName].pts+" pontos.")+" "+awardsText(st.awardStats||{},st.compName);
     if(st.champion===st.teamName)setTimeout(()=>{try{playClean(cleanSounds.festa,.9*crowdVolumeFactor(),1,"torcida")}catch(e){}},2600);
   }else{
     const next=leagueUserFixture(st);
