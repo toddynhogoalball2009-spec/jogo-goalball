@@ -55,5 +55,9 @@ ok('carreira defende so sua area',html.includes('zone!==match.careerPos&&!match.
 ok('carreira companheiro arremessa area dele',html.includes('function careerCompanionThrow')&&html.includes('match.careerCompanionTurn'));
 ok('carreira pedir bola toque duplo botao tecla',html.includes('function careerAskBall')&&html.includes('id="askball"')&&html.includes('careerAskTapAt')&&html.includes('e.key==="b"'));
 ok('carreira pedir bola aumenta chance',html.includes('Math.random()<.8')&&html.includes('Ele tocou a bola para você!'));
+ok('carreira pedir bola falando ja ligado',html.includes('function startCareerVoice')&&html.includes('rec.continuous=true')&&html.includes('rec.interimResults=true')&&html.includes('if(match.career)startCareerVoice()'));
+ok('carreira voz entende frases pedir bola',(()=>{const nv=html.match(/function normVoice[\s\S]*?\n}/)[0];const cv=html.match(/function careerVoiceWantsBall[\s\S]*?\n}/)[0];eval(nv);eval(cv);return careerVoiceWantsBall('pedir a bola')&&careerVoiceWantsBall('pede a bola')&&careerVoiceWantsBall('toca pra mim')&&careerVoiceWantsBall('passa a bola para mim')&&!careerVoiceWantsBall('Você pediu a bola')&&!careerVoiceWantsBall('gol do Brasil')})());
+ok('carreira voz nao ouve narrador e desliga pausa fim',html.includes('speechSynthesis.speaking)return')&&html.includes('function stopCareerVoice')&&(html.match(/stopCareerVoice\(\);/g)||[]).length>=4);
+ok('carreira botao pedir bola reserva',html.includes('id="askball"')&&html.includes('botão Pedir a bola na tela'));
 console.log(fail?`\n${fail} teste(s) falharam. NÃO publique.`:'\nTodos os testes passaram.');
 process.exit(fail?1:0);
