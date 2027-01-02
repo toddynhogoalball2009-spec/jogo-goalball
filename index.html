@@ -719,9 +719,26 @@ function primeNarratorVoice(){
   }
 }
 function unlockAudio(){
+  // Nos menus, nao criar nem segurar a sessao de audio do jogo: no
+  // iPhone isso abafa o leitor de telas (pedido do Icaro, 02/01/2027).
+  // Som do jogo so destrava dentro da partida ou na tela de suspender
+  // o leitor; botoes de som chamam audio() por conta propria.
+  if(!(typeof match!=="undefined"&&match)&&!(typeof onlineMatch!=="undefined"&&onlineMatch)&&!narratorMatchMode&&!readerGate)return;
   try{audio()}catch(e){}
   if(narratorMatchMode||readerGate)primeNarratorVoice();
   try{primeBall()}catch(e){}
+}
+function stopAllMicrophones(){
+  // Menu principal: nenhum microfone fica aberto (carreira, comando
+  // de voz e legenda ao vivo), para o leitor de telas voltar ao normal.
+  try{stopCareerVoice()}catch(e){}
+  try{if(typeof voiceRec!=="undefined"&&voiceRec){const r=voiceRec;voiceRec=null;voiceListening=false;r.onend=null;r.onerror=null;r.onresult=null;r.stop()}}catch(e){}
+  try{stopCaptions()}catch(e){}
+}
+function suspendGameAudioForMenus(){
+  // Solta a sessao de audio nos menus; a partida retoma sozinha
+  // pelo audio() quando precisar de som.
+  try{if(typeof AC!=="undefined"&&AC&&AC.state==="running"){const pr=AC.suspend();if(pr&&pr.catch)pr.catch(()=>{})}}catch(e){}
 }
 document.addEventListener("touchstart",unlockAudio,{passive:true});
 document.addEventListener("pointerdown",unlockAudio,{passive:true});
@@ -1692,7 +1709,7 @@ function novidadesOption(){
 }
 
 function mainMenu(){
-  stopCareerVoice();
+  stopAllMicrophones();suspendGameAudioForMenus();
   markBootOkAndSaveGood();
   match=null;onlineMatch=null;setNarratorMatchMode(false);startInviteWatcher();
   const trophyDescription=trophyDescriptionSpoken?"":" Imagem de entrada: quadra de mundial à noite, refletores acesos, bandeirinhas de vários países e, no meio, troféu dourado grande com uma bola de goalball azul de pontinhos amarelos.";
@@ -1726,7 +1743,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.02-4";
+const SITE_VERSION="2027.01.02-5";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
