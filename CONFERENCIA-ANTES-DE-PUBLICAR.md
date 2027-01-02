@@ -57,3 +57,12 @@ As três prevenções de bug combinadas com Kauã:
 - Vaga Série B corrigida: times fora da A/B disputam entre si depois do Regional e o vencedor joga a Série B; semifinal do Regional com os quatro já da Série A, vaga decidida pela tabela do Regional entre os de fora.
 
 - Câmera do técnico: dica do técnico de IA em voz grave lê placar, diferença, metade e tempo que falta; muda ganhando de muito/um, empatado ou perdendo, começo ou fim; aviso automático só no fim do segundo tempo depois de gol, prioridade baixa, nunca por cima da bola.
+
+- Cenários de classificação (pontos e carreira): o que precisa, para quem torcer, chance estimada falada como estimativa; mata-mata jogo único sem volta.
+- Escalação da carreira IA sugere por cansaço/forma/adversário, pessoa aceita ou troca; pausa sugere substituição por placar/tempo e pessoa não sai na troca.
+- Boletim da rodada em outra voz (nem narrador, técnico grave nem jornalista agudo): resultados, quem subiu/caiu, próximo jogo; replay no hub.
+
+- Histórico contra amigo: só partida online contra pessoa, bot fora, uma vez por partida; menu principal e online.
+- Calendário: marcar hoje/amanhã com hora, aviso falado chegando a hora, apagar tocando no jogo.
+- Curiosidade do time: só dado das listas (técnico, elenco, competição), sem inventar título/história, antes da partida offline e online.
+- Carreira vida: convocação por desempenho entra no calendário; proposta só clube das listas, aceita/recusa; lesão tratar fora um jogo ou sacrifício com risco; viagem cansa energia, descansar/treinar uma vez por rodada; virar técnico no fim; rivalidade do time que venceu, clima de final no reencontro.
