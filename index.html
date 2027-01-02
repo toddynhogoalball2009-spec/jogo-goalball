@@ -1003,7 +1003,7 @@ function goalSound(mine){
   /* Torcida de antes, curta (feedback 19/12): celebra no gol e acaba,
      sem clip longo de torcida atrapalhando o próximo lance e a bola. */
   stopCleanAudios(["torcida","bola","arbitro","ambiente","defesa"]);
-  /* Gol do seu time x gol do outro time (Kaua 01/01/2027): barulho
+  /* Gol pelo nome do time x gol do outro time (Kaua 01/01/2027): barulho
      bem diferente para saber pelo ouvido. Seu time: torcida alta,
      notas subindo e vibracao de festa. Outro time: murmuro baixo,
      notas descendo e vibracao curta e seca. */
@@ -1702,9 +1702,9 @@ function markBootOkAndSaveGood(){
    atualiza, a primeira opcao do menu conta o que mudou, uma vez
    so. Depois de ouvir, some do menu ate a proxima atualizacao. */
 const NOVIDADES_TEXTO="Novidades desta atualização, versão dois mil e vinte e sete. "+
-  "Um: lojinha do jogo com preços definidos em moedas do jogo, do mais barato ao mais caro: meião personalizado trinta moedas, tornozeleira quarenta, manguito cinquenta, coquilha sessenta, luva setenta, caneleira oitenta, cotoveleira noventa, joelheira cem, camisa personalizada cento e dez, calça personalizada cento e vinte, protetor de quadril cento e trinta, peiteira cento e cinquenta, tênis de quadra cento e sessenta, protetor de cabeça cento e setenta e óculos personalizado duzentas moedas. "+
-  "Dois: você começa só com o óculos e ganha moedas jogando a carreira. Equipamento de proteção diminui a chance de lesão. "+
-  "Compra com dinheiro de verdade continua desativada por enquanto: na lojinha é só moeda do jogo.";
+  "Um: no gol, o narrador fala só o nome do time de quem fez o gol, sem falar gol seu nem gol do adversário. "+
+  "Dois: na convocação da seleção da carreira, sai a lista inteira dos convocados e só joga quem foi convocado, no treinamento e na competição oficial. Na seleção de base, ninguém com mais de vinte e três anos entra. "+
+  "Três: o microfone de pedir a bola para de desligar e ligar toda hora; ele espera mais antes de religar sozinho.";
 function novidadesOption(){
   return {label:"Novidades da atualização",detail:"Ouvir o que mudou nesta atualização. Aparece uma vez só.",
     action:()=>{store.set("seenNovidadesVersion",SITE_VERSION);speak(NOVIDADES_TEXTO);
@@ -1747,7 +1747,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.02-6";
+const SITE_VERSION="2027.01.02-7";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -2014,29 +2014,56 @@ function careerTravelCost(f){
   if(/Juvenis|Escolares|Paulista|Taça/.test(label))return 10;
   return 12;
 }
+function careerSelectionInfo(st,data){
+  data=data||DATA;
+  const faixa=(st&&st.idadeFaixa)||"adulto";
+  const base=faixa!=="adulto";
+  const compName=base?"Mundial Juvenil":"Mundial principal";
+  const teamName=base?"Brasil de Base":"Brasil Principal";
+  const label=base?"Seleção brasileira de base":"Seleção brasileira principal";
+  const ci=data.findIndex(c=>c.name===compName);
+  const list=ci>=0?(st&&st.category==="Feminino"?data[ci].fem:data[ci].masc):[];
+  const roster=list.find(t=>t.name===teamName)||list.find(t=>/Brasil/.test(t.name))||null;
+  let squad=roster?(roster.players||[]).filter(Boolean).slice(0,6):[];
+  if(st&&st.athlete&&!squad.includes(st.athlete))squad=[st.athlete,...squad].slice(0,6);
+  return{base,compName,compIdx:ci,teamName,label,roster,squad};
+}
+function careerSelectionSquadText(st){
+  const info=careerSelectionInfo(st);
+  const squad=(st&&st.callUpSquad&&st.callUpSquad.length)?st.callUpSquad:info.squad;
+  return "Convocados da "+info.label+": "+squad.join(", ")+". Só esses convocados jogam no treinamento e na competição oficial"+(info.base?", e na seleção de base ninguém tem mais de vinte e três anos":"")+".";
+}
+function careerIsSelectionFixture(f){
+  return !!(f&&(f.selection||/Seleção brasileira|Mundial Juvenil|Mundial principal/.test((f.compLabel||"")+" "+(f.phase||""))));
+}
+function careerSelectionTeam(st,f){
+  const info=careerSelectionInfo(st);
+  const squad=(f&&f.squad&&f.squad.length)?f.squad:((st&&st.callUpSquad&&st.callUpSquad.length)?st.callUpSquad:info.squad);
+  return{name:info.label,strength:(info.roster&&info.roster.strength)||88,
+    coach:(info.roster&&info.roster.coach)||"Técnico da seleção",players:squad.slice()};
+}
 function careerCallUpText(st){
   const perf=careerPerformance(st);
-  if(st.calledUp)return "Você já foi convocado para a seleção na carreira, "+st.athlete+"! Os jogos da seleção entram no seu calendário conforme sua idade.";
+  if(st.calledUp)return "Você já foi convocado para a seleção na carreira, "+st.athlete+"! "+careerSelectionSquadText(st)+" Os jogos da seleção entram no seu calendário conforme sua idade.";
   return "Convocação para a seleção: seu desempenho na temporada está em "+perf+" pontos de carreira. "+
     (perf>=18?"Você está na mira da seleção: continue vencendo que a convocação chega.":
      "Vença jogos, faça gols e defenda bem para ser chamado para a seleção de base ou principal, conforme sua idade.");
 }
 function careerMaybeCallUp(st){
   if(st.calledUp||careerPerformance(st)<18)return "";
-  const faixa=st.idadeFaixa||"adulto";
-  const compName=faixa==="adulto"?"Mundial principal":"Mundial Juvenil";
-  const ci=DATA.findIndex(c=>c.name===compName);
+  const info=careerSelectionInfo(st);
+  const ci=info.compIdx;
   const list=ci>=0?(st.category==="Feminino"?DATA[ci].fem:DATA[ci].masc):[];
   const opp=list.find(t=>!/Brasil/.test(t.name)&&(t.players||[]).length);
-  if(!opp)return "";
-  st.calledUp=true;
-  const label=faixa==="adulto"?"Seleção brasileira principal":"Seleção brasileira de base";
-  const fixture={opp:opp.name,compLabel:label,oppCompIdx:ci,
-    phase:label+" — convocação",played:false,my:null,oppScore:null};
+  if(!opp||!info.squad.length)return "";
+  st.calledUp=true;st.callUpSquad=info.squad.slice();st.callUpTeam=info.label;
+  const label=info.label;
+  const fixture={opp:opp.name,compLabel:label,oppCompIdx:ci,selection:true,squad:info.squad.slice(),
+    phase:label+" — fase de treinamento e competição oficial",played:false,my:null,oppScore:null};
   const at=st.fixtures.findIndex(x=>!x.played);
   if(at<0)st.fixtures.push(fixture);else st.fixtures.splice(at,0,fixture);
   if(st.season&&!st.season.includes(label))st.season.push(label);
-  return " Convocação! "+st.athlete+" foi chamado para a "+label+" pelo desempenho na temporada. O jogo da seleção contra "+opp.name+" entrou no seu calendário.";
+  return " Convocação! "+st.athlete+" foi chamado para a "+label+" pelo desempenho na temporada. "+careerSelectionSquadText(st)+" O jogo da seleção contra "+opp.name+" entrou no seu calendário.";
 }
 
 /* Lojinha do jogo (Kaua 02/01/2027): comeca so com o oculos, compra o
@@ -3911,7 +3938,7 @@ function careerAskBall(fromVoice){
    So na partida da carreira: pausa, fim ou sair desliga. Resultado
    enquanto o narradorzinho esta falando e ignorado, para a voz do
    proprio jogo nao pedir a bola sozinha. */
-let careerVoiceRec=null,careerVoiceOn=false,careerVoiceWarned=false,careerVoiceRestartAt=0;
+let careerVoiceRec=null,careerVoiceOn=false,careerVoiceWarned=false,careerVoiceRestartAt=0,careerVoiceRestartDelay=4000,careerVoiceRestartTimeout=null;
 function careerVoiceWantsBall(text){
   const t=normVoice(text);if(!t)return false;
   if(/^(voce|ele|ela) pediu/.test(t))return false; // eco do narrador
@@ -3954,6 +3981,7 @@ function startCareerVoice(){
     rec.lang="pt-BR";rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=3;
     careerVoiceRec=rec;careerVoiceOn=true;
     rec.onresult=e=>{
+      careerVoiceRestartDelay=4000;
       if(!careerVoiceShouldListen())return;
       if("speechSynthesis" in window&&speechSynthesis.speaking)return; // nao ouvir o narrador
       for(let i=e.resultIndex;i<e.results.length;i++)
@@ -3971,15 +3999,20 @@ function startCareerVoice(){
     rec.onend=()=>{
       if(careerVoiceRec===rec){careerVoiceRec=null;careerVoiceOn=false}
       if(careerVoiceShouldListen()&&Date.now()>=careerVoiceRestartAt){
-        careerVoiceRestartAt=Date.now()+1200;
-        setTimeout(startCareerVoice,700);
+        /* Nao piscar o microfone: o reconhecimento encerra sozinho no
+           silencio; espera bem mais e aumenta a espera a cada vez. */
+        careerVoiceRestartAt=Date.now()+careerVoiceRestartDelay;
+        careerVoiceRestartTimeout=setTimeout(startCareerVoice,careerVoiceRestartDelay);
+        careerVoiceRestartDelay=Math.min(20000,careerVoiceRestartDelay*2);
       }
     };
     rec.start();
   }catch(e){careerVoiceOn=false;careerVoiceRec=null;
-    if(careerVoiceShouldListen())setTimeout(startCareerVoice,2500);}
+    if(careerVoiceShouldListen())careerVoiceRestartTimeout=setTimeout(startCareerVoice,8000);}
 }
 function stopCareerVoice(){
+  if(careerVoiceRestartTimeout){clearTimeout(careerVoiceRestartTimeout);careerVoiceRestartTimeout=null}
+  careerVoiceRestartDelay=4000;
   const rec=careerVoiceRec;careerVoiceRec=null;careerVoiceOn=false;
   if(rec){try{rec.onend=null;rec.onerror=null;rec.onresult=null;rec.stop()}catch(e){}}
 }
@@ -4339,7 +4372,7 @@ function resolveShot(mine,zone,force,defZone){
     else if(mine)match.myScore++;else match.oppScore++;
     if(!wasCounter)goalSound(mine); // contra-ataque: só a bola, sem torcida
     const scorerName=match.lastThrowerName||(mine?(mode===1&&person?person:profile):atkTeam.name);
-    text=(mine?(match.coachMode?"Gol do seu time! ":"Gol seu! É gol do seu time! "):"Gol do adversário. Não foi gol seu. ")+
+    text="Gol do "+atkTeam.name+"! "+
       "Gol de "+scorerName+", do "+atkTeam.name+"! "+
       "Arremesso com "+forces[force]+" na "+sides[zone]+(breakthrough?", a bola forte furou a defesa.":defZone<0?", a defesa não chegou a tempo.":", a defesa foi para outro lado.")+
       " "+scoreText();
@@ -4354,7 +4387,7 @@ function resolveShot(mine,zone,force,defZone){
     if(defense&&!wasCounter&&match.tiebreak!=="penalties")match.pendingTactical=tac;
     else text=(match.pendingTactical?match.pendingTactical+" ":"")+text+" "+tac,match.pendingTactical="";
   }
-  recordPlay(mine,zone,force,goal,defense,text,wasCounter);
+  recordPlay(mine,zone,force,goal,defense,text,wasCounter,atkTeam.name);
   try{ // artilharia/destaques: conta arremesso, gol (sem penalidade) e defesa por pessoa
     const stats=match.awardStats||(match.awardStats={});
     const atkName=match.lastThrowerName||(mine?(mode===1&&person?person:profile):match.oppPlayers[zone]);
@@ -6976,7 +7009,7 @@ function onEvent(t,ev){
     const mine=onlineMatch.spectator?ev.goalFor==="host":((onlineMatch.side===0&&ev.goalFor==="host")||(onlineMatch.side===1&&ev.goalFor==="guest"));
     if(!ev.counter)goalSound(mine); // contra-ataque online: só a bola
     const scoring=ev.goalFor==="host"?t.hostTeam:t.guestTeam;
-    text=(onlineMatch.spectator?"Gol do "+scoring+"! ":mine?"Gol do seu time! Gol do "+scoring+"! ":"Gol do adversário. Gol do "+scoring+". Não foi gol seu. ")+
+    text="Gol do "+scoring+"! "+
       text+" Placar: "+t.hostTeam+" "+ev.scoreHost+", "+t.guestTeam+" "+ev.scoreGuest+".";
   }else if(text.includes("Defesa")&&!ev.counter)defenseThud(ev.defenseZone??1);
   /* Contra-ataque online: narrador calado durante a janela inteira
@@ -7299,19 +7332,19 @@ function climatePreview(){playClean(climateKind()==="regional"?cleanSounds.festa
 
 /* 2) Replay sonoro do último lance, em ritmo lento */
 let matchHighlights=[];
-function recordPlay(mine,zone,force,goal,defense,text,counter){
-  lastPlay={mine,zone,force,goal,defense,text,at:Date.now()};
+function recordPlay(mine,zone,force,goal,defense,text,counter,teamName){
+  lastPlay={mine,zone,force,goal,defense,text,counter,teamName:teamName||"",at:Date.now()};
   /* Melhores momentos (escolha de Todynho 28/12/2026): guarda os
      lances marcantes da partida para ouvir no fim ou na pausa. */
   if(goal||counter||(defense&&force===2)){
     const score=(counter&&goal)?5:goal?(mine?4:3):3;
-    matchHighlights.push({mine,zone,force,goal,defense,counter:!!counter,score,at:Date.now(),seq:matchHighlights.length});
+    matchHighlights.push({mine,zone,force,goal,defense,counter:!!counter,teamName:teamName||"",score,at:Date.now(),seq:matchHighlights.length});
   }
   challengeOnPlay(mine,zone,goal,defense);
 }
 function highlightText(p){
   const onde=p.zone===1?"no centro":"na "+sides[p.zone];
-  if(p.goal)return (p.counter?"Gol de contra-ataque":p.mine?"Gol seu":"Gol do adversário")+" "+onde+", com "+forces[p.force]+".";
+  if(p.goal)return (p.counter?"Gol de contra-ataque do ":"Gol do ")+(p.teamName||"time que fez o gol")+" "+onde+", com "+forces[p.force]+".";
   return "Defesa difícil "+onde+", bola forte parada com o corpo.";
 }
 function playHighlights(){
@@ -7416,7 +7449,7 @@ async function shareHighlights(){
 }
 function playReplay(){if(!lastPlay){speak("Ainda não há lance para repetir.");return}
   const p=lastPlay;
-  speak("Replay sonoro do lance, em ritmo lento. "+(p.goal?(p.mine?"Gol seu":"Gol do adversário"):p.defense?"Defesa":"Lance")+" na "+sides[p.zone]+", com "+forces[p.force]+".",false);
+  speak("Replay sonoro do lance, em ritmo lento. "+(p.goal?((p.counter?"Gol de contra-ataque do ":"Gol do ")+(p.teamName||"time que fez o gol")):p.defense?"Defesa":"Lance")+" na "+sides[p.zone]+", com "+forces[p.force]+".",false);
   setTimeout(()=>playClean(cleanSounds.bola,.9*ballVolumeFactor(),.55,"bola"),1600);
   setTimeout(()=>{if(p.goal)playClean(cleanSounds.gol,(p.mine?.95:.5)*crowdVolumeFactor(),.8,"torcida");
     else if(p.defense){tone(120,.5,panOf(p.zone),.45,"sine");noise(.7,.18*crowdVolumeFactor(),panOf(p.zone))}
@@ -7784,7 +7817,8 @@ function careerPlayNext(){const st=careerState();if(!st)return;
     return}
   category=st.category;mode=1;person=st.athlete;
   compIdx=(next.oppCompIdx!==undefined&&next.oppCompIdx!==null)?next.oppCompIdx:st.compIdx;savePrefs();
-  const myTeam=careerFindTeam(st.teamName,st.category,st.compIdx);
+  const selectionMatch=careerIsSelectionFixture(next);
+  const myTeam=selectionMatch?careerSelectionTeam(st,next):careerFindTeam(st.teamName,st.category,st.compIdx);
   const oppTeam=careerFindTeam(next.opp,st.category,compIdx);
   if(!myTeam||!oppTeam){speak("Não achei os times da carreira. Comece uma carreira nova.");setTimeout(careerMenu,900);return}
   if(st.injured&&!next.sacrificeOk){careerInjuryMenu();return}
@@ -7792,10 +7826,10 @@ function careerPlayNext(){const st=careerState();if(!st)return;
   careerStartMatch(st,next,myTeam,oppTeam)}
 function careerStartMatch(st,next,myTeam,oppTeam){
   pendingOpponent=oppTeam;pendingCareerMatch=true;pendingCareerPhase=next.phase;pendingCareerPos=(st.posicao===undefined||st.posicao===null)?2:st.posicao;
-  pendingCareerLineup=(st.lineup&&st.lineup.length)?st.lineup.slice():null;
+  pendingCareerLineup=careerIsSelectionFixture(next)?null:((st.lineup&&st.lineup.length)?st.lineup.slice():null);
   pendingCareerCompLabel=next.compLabel||st.compName;
   pendingCareerEnergy=st.energy??85;
-  speak("Partida da carreira: "+next.phase+". "+st.teamName+" contra "+next.opp+". Você joga como "+st.athlete+", "+CAREER_POS_NAMES[pendingCareerPos]+", defendendo só a sua área. Moral "+(st.moral??50)+", torcida "+(st.torcida??50)+", energia "+(st.energy??85)+" de 100."+
+  speak("Partida da carreira: "+next.phase+". "+myTeam.name+" contra "+next.opp+". "+(careerIsSelectionFixture(next)?careerSelectionSquadText(st)+" ":"")+"Você joga como "+st.athlete+", "+CAREER_POS_NAMES[pendingCareerPos]+", defendendo só a sua área. Moral "+(st.moral??50)+", torcida "+(st.torcida??50)+", energia "+(st.energy??85)+" de 100."+
     (st.rival&&next.opp===st.rival?" É o seu rival: clima de final, a torcida lembrando do último encontro contra o "+st.rival+"!":"")+
     ((st.energy??85)<40?" Você está cansado da viagem: capricha na defesa.":""));
   setTimeout(()=>startOffline(myTeam),1000)}
@@ -8407,7 +8441,8 @@ function careerScenarioText(st){
   return text+"Chance estimada pelo jogo de classificar: "+(need===0?100:st.points+3*groupLeft<4?0:Math.max(10,Math.min(90,72-need*14+groupLeft*6)))+" por cento. É estimativa do jogo, não promessa.";
 }
 function careerRoster(st){
-  const team=careerFindTeam(st.teamName,st.category,st.compIdx);
+  const next=careerNext(st);
+  const team=careerIsSelectionFixture(next)?careerSelectionTeam(st,next):careerFindTeam(st.teamName,st.category,st.compIdx);
   return team?(team.players||[]).filter(x=>x&&x!==st.athlete):[];
 }
 function careerLineupSuggestion(st){
