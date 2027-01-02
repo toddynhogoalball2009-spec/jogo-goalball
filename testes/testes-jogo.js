@@ -41,7 +41,7 @@ ok('pode arremessar urgente offline e online',(html.match(/onend:armClock,priori
 ok('queueSpeak baixa e arbitro importante',html.includes('function queueSpeak(text,priority=0)')&&html.includes('speakReferee')&&html.includes('{priority:2}'));
 ok('fila descarta velha sem travar onend',(()=>{let speechQueue=[{text:'velha',priority:0,expires:1,last:true,hooks:{onend:()=>speechQueue.fired=1}},{text:'gol',priority:2,expires:0,last:true}];const m=html.match(/function dropSpeechItems[\s\S]*?\n}\nfunction pruneSpeechQueue\(\)\{[\s\S]*?\n}/);if(!m)return false;eval(m[0]);pruneSpeechQueue();return speechQueue.length===1&&speechQueue[0].text==='gol'&&speechQueue.fired===1})());
 ok('dica tecnico outra voz grave',html.includes('function speakCoach')&&html.includes('voice:"coach"')&&html.includes('u.pitch=isCoach?.62:isJournalist?1.35:1')&&html.includes('coachVoice()'));
-ok('dica tecnico prioridade baixa',html.includes('speak(text,false,1,{priority:0,voice:"coach"')&&(html.match(/speakCoach\(aiCoachTipText\(\)\)/g)||[]).length===3&&!html.includes('queueSpeak(aiCoachTipText())'));
+ok('dica tecnico prioridade baixa',html.includes('speak(text,false,1,{priority:0,voice:"coach"')&&(html.match(/speakCoach\(aiCoachTipText\(\)\)/g)||[]).length===4&&!html.includes('queueSpeak(aiCoachTipText())'));
 ok('config limpa sem limpar voz nem itens bobos',!html.includes('Limpar a voz dos amigos no chat')&&!html.includes('Proteção da conta ligada')&&!html.includes('Atualização que volta sozinha ligada')&&html.includes('let cleanVoiceEnabled=true')&&html.includes('let photoDescEnabled=true'));
 ok('config agrupada submenus',['function volumesMenu','function beforeMatchMenu','function movementMenu','function lowVisionMenu','function tutorialSettingsMenu','Voltar às Configurações'].every(x=>html.includes(x)));
 ok('config mantem necessarias',['Velocidade da voz','Opções da conta','Linguagem simples','Legenda ao vivo da voz','Dicas do técnico de IA','Pausar se o fone cair'].every(x=>html.includes(x)));
@@ -146,5 +146,20 @@ ok('quem ja esta A ou B nao pega vaga de novo',(()=>{
   return careerTeamInBrasileiro(st.teamName,st.category,DATA)&&careerSerieBVaga(st,st.fixtures[0],false)==='';
 })());
 ok('disputa serie B ligada e sub23 juvenil segue',html.includes('careerSerieBVaga(st,f,careerLost)')&&html.includes('Jogos Juvenis da CBDV, sub-23'));
+
+ok('camera tecnico le placar e tempo',html.includes('function coachClockLeftMs')&&html.includes('function coachTimeText')&&html.includes('Câmera do técnico: ')&&html.includes('coachTimeText(msLeft)'));
+ok('camera dica muda fim ganhando perdendo empatado',['Último minuto ganhando de um','Último minuto perdendo de um','Último minuto empatado','vantagem é grande','Pressão total'].every(x=>html.includes(x)));
+ok('camera aviso automatico so fim depois gol',html.includes('function maybeCoachCameraAlert')&&html.includes('if(goal)maybeCoachCameraAlert()')&&html.includes('coachCameraBand')&&html.includes('match.phase!=="defend"'));
+ok('camera novidades e versao',html.includes('câmera do técnico')&&html.includes('SITE_VERSION="2027.01.01-14"'));
+ok('camera comportamento placar tempo',(()=>{
+  let match,onlineMatch=null;
+  eval(html.match(/function coachClockLeftMs[\s\S]*?\n}\n\/\* Aviso automatico/)[0].replace(/\n\/\* Aviso automatico$/,''));
+  const mk=(my,opp,ms,half)=>({myScore:my,oppScore:opp,half,clockStarted:true,paused:true,clockRemainingMs:ms,aiCoach:{myThrows:[1,1,1],myGoals:[0,0,0],oppThrows:[0,0,0],conceded:[0,0,0],myDefs:[0,0,0],streak:0}});
+  match=mk(5,4,45000,2);const a=aiCoachTipText();
+  match=mk(4,5,45000,2);const b=aiCoachTipText();
+  match=mk(4,4,45000,2);const c=aiCoachTipText();
+  match=mk(5,4,300000,1);const d=aiCoachTipText();
+  return a.includes('Último minuto ganhando de um')&&a.includes('faltam 45 segundos')&&b.includes('Último minuto perdendo de um')&&c.includes('Último minuto empatado')&&d.includes('primeiro tempo')&&a!==d;
+})());
 console.log(fail?`\n${fail} teste(s) falharam. NÃO publique.`:'\nTodos os testes passaram.');
 process.exit(fail?1:0);
