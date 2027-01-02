@@ -1629,7 +1629,8 @@ const NOVIDADES_TEXTO="Novidades desta atualização, versão dois mil e vinte e
   "Dois: gol do seu time faz barulho de festa, com torcida alta; gol do outro time faz murmúrio baixo e grave, para saber pelo ouvido. "+
   "Três: o narrador fala o nome de quem fez o gol e o nome do time. "+
   "Quatro: no modo carreira, pedir a bola falando continua ligado sozinho na partida. "+
-  "Cinco: modo carreira com temporada do ano inteiro conforme seu time e sua idade: time de São Paulo joga Paulista, Regional e Brasileiro; Capital CETEFE joga Taça Brasília e Regional Centro-Norte, sem Paulista e sem Nacional; até dezessete anos tem Paralimpíadas Escolares e sub-23 tem Jogos Juvenis.";
+  "Cinco: modo carreira com temporada do ano inteiro conforme seu time e sua idade: time de São Paulo joga Paulista, Regional e Brasileiro; Capital CETEFE joga Taça Brasília e Regional Centro-Norte, sem Paulista e sem Nacional; até dezessete anos tem Paralimpíadas Escolares e sub-23 tem Jogos Juvenis. "+
+  "Seis: na carreira, time da Série A ou B joga o Brasileiro; time fora do Brasileiro que classifica na semifinal do Regional, com os outros três semifinalistas já no Brasileiro, pega a vaga e joga a Série B na mesma temporada.";
 function novidadesOption(){
   return {label:"Novidades da atualização",detail:"Ouvir o que mudou nesta atualização. Aparece uma vez só.",
     action:()=>{store.set("seenNovidadesVersion",SITE_VERSION);speak(NOVIDADES_TEXTO);
@@ -1672,7 +1673,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.01-11";
+const SITE_VERSION="2027.01.01-12";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -7058,12 +7059,62 @@ function careerSeasonFixtures(plan){
   for(const stage of plan){
     stage.opponents.forEach((opp,i)=>{
       const last=i===stage.opponents.length-1;
+      const isRegional=/Regional/.test(stage.label);
+      const fase=last?"final":(isRegional&&i===stage.opponents.length-2?"semifinal":"fase de grupos");
       fixtures.push({opp,compLabel:stage.label,oppCompIdx:stage.baseCompIdx,
-        phase:stage.label+" — "+(last?"final":"fase de grupos"),
+        phase:stage.label+" — "+fase,
         played:false,my:null,oppScore:null});
     });
   }
   return fixtures;
+}
+/* Vaga na Serie B pelo Regional (Kaua 01/01/2027): time que ja esta
+   na Serie A ou B joga o Brasileiro da lista dele. Time fora do
+   Brasileiro: se classifica na semifinal do Regional (ganha ou
+   empata a semifinal, entre os 4 semifinalistas) e os outros 3
+   semifinalistas ja estao no Brasileiro, pega a vaga e joga a
+   Serie B na mesma temporada. Sem inventar time: semifinalistas e
+   adversarios da Serie B saem das listas do jogo. */
+function careerTeamInBrasileiro(teamName,cat,data){
+  data=data||DATA;
+  return data.some(c=>/Brasileiro Série [AB]/.test(c.name)&&
+    (cat==="Feminino"?c.fem:c.masc).some(t=>t.name===teamName));
+}
+function careerRegionalOtherSemifinalists(st,data){
+  data=data||DATA;
+  const regional=data.find(c=>/Regional/.test(c.name)&&
+    (st.category==="Feminino"?c.fem:c.masc).some(t=>t.name===st.teamName));
+  if(!regional)return[];
+  return (st.category==="Feminino"?regional.fem:regional.masc)
+    .filter(t=>t.name!==st.teamName&&careerTeamInBrasileiro(t.name,st.category,data))
+    .slice(0,3).map(t=>t.name);
+}
+function careerSerieBVaga(st,f,careerLost){
+  if(!st||st.serieBVaga||careerLost)return "";
+  if(!/Regional/.test(f.compLabel||"")||!/— semifinal$/.test(f.phase||""))return "";
+  if(careerTeamInBrasileiro(st.teamName,st.category))return ""; // ja joga o Brasileiro dele
+  const others=careerRegionalOtherSemifinalists(st);
+  if(others.length<3)return ""; // outros 3 semifinalistas precisam ja estar no Brasileiro
+  const bIdx=DATA.findIndex(c=>/Brasileiro Série B/.test(c.name));
+  if(bIdx<0)return "";
+  const opps=(st.category==="Feminino"?DATA[bIdx].fem:DATA[bIdx].masc)
+    .filter(t=>t.name!==st.teamName).slice(0,3).map(t=>t.name);
+  if(!opps.length)return "";
+  const label=DATA[bIdx].name;
+  const newFixtures=opps.map((opp,i)=>({opp,compLabel:label,oppCompIdx:bIdx,
+    phase:label+" — "+(i===opps.length-1?"final":"fase de grupos"),
+    played:false,my:null,oppScore:null}));
+  let insertAt=st.fixtures.findIndex(x=>x.compLabel!==f.compLabel&&!x.played);
+  if(insertAt<0)insertAt=st.fixtures.length;
+  st.fixtures.splice(insertAt,0,...newFixtures);
+  if(st.season&&!st.season.includes(label)){
+    const rIdx=st.season.indexOf(f.compLabel);
+    st.season.splice(rIdx>=0?rIdx+1:st.season.length,0,label);
+  }
+  st.serieBVaga=true;
+  return " Classificou na semifinal do "+f.compLabel+"! Os outros três semifinalistas, "+
+    others.join(", ")+", já estão no Brasileiro, então o "+st.teamName+
+    " pegou a vaga e vai jogar a Série B nesta temporada!";
 }
 function careerSeasonText(st){
   const plan=st.season&&st.season.length?st.season
@@ -7169,6 +7220,7 @@ function careerInterviewDue(st,next){
   if(!st.fixtures.some(f=>f.played))return true; // estreia
   if(["Quartas de final","Semifinal","Final"].includes(next.phase))return true;
   if(/— final$/.test(next.phase))return true; // final de cada competicao da temporada
+  if(/— semifinal$/.test(next.phase))return true; // semifinal do regional vale vaga na Serie B
   const restantes=st.fixtures.filter(f=>!f.played&&f.phase==="Fase de grupos");
   return next.phase==="Fase de grupos"&&restantes.length===1; // jogo importante: ultimo do grupo
 }
@@ -7229,6 +7281,7 @@ function careerOnFinish(m){const st=careerState();if(!st||st.finished)return nul
   else{st.draws++;if(seasonYear||f.phase==="Fase de grupos")st.points+=1}
   let msg="";
   if(seasonYear){
+    msg+=careerSerieBVaga(st,f,careerLost);
     const nextF=careerNext(st);
     if(!nextF||nextF.compLabel!==f.compLabel){
       const stageGames=st.fixtures.filter(x=>x.compLabel===f.compLabel&&x.played);
