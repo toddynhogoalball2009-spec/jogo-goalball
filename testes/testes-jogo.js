@@ -106,5 +106,37 @@ ok('temporada sem inventar adversario fora das listas',(()=>{
   return plan.length>0&&plan.every(st=>st.opponents.length&&st.opponents.every(o=>all.has(o)));
 })());
 ok('carreira escolhe idade e temporada hub',html.includes('function careerChooseAge')&&html.includes('Até 17 anos')&&html.includes('Temporada do ano inteiro')&&html.includes('careerSeasonFixtures(plan)'));
+
+ok('serie B vaga semifinal regional outros tres brasileiro',(()=>{
+  const DATA=JSON.parse(html.match(/const DATA=(\[[\s\S]*?\]);/)[1]);
+  eval(html.match(/function careerSeasonPlan[\s\S]*?\nfunction careerSeasonText/)[0].replace(/\nfunction careerSeasonText$/,''));
+  // acha time regional fora do Brasileiro com 3+ times do Brasileiro no regional
+  let found=null;
+  for(const c of DATA.filter(c=>/Regional/.test(c.name))){
+    for(const cat of ['Masculino','Feminino']){
+      const teams=cat==='Feminino'?c.fem:c.masc;
+      const inB=teams.filter(t=>careerTeamInBrasileiro(t.name,cat,DATA));
+      const out=teams.find(t=>!careerTeamInBrasileiro(t.name,cat,DATA));
+      if(out&&inB.length>=3){found={team:out.name,cat,regional:c.name};break}
+    }
+    if(found)break;
+  }
+  if(!found)return false;
+  const st={teamName:found.team,category:found.cat,season:[found.regional],
+    fixtures:[{opp:'X',compLabel:found.regional,phase:found.regional+' — semifinal',played:true,my:2,oppScore:1},
+              {opp:'Y',compLabel:found.regional,phase:found.regional+' — final',played:false,my:null,oppScore:null}]};
+  const msg=careerSerieBVaga(st,st.fixtures[0],false);
+  const bFixtures=st.fixtures.filter(f=>/Série B/.test(f.compLabel));
+  return msg.includes('pegou a vaga')&&bFixtures.length===3&&st.season.some(l=>/Série B/.test(l))&&
+    careerSerieBVaga(st,st.fixtures[0],false)===''; // uma vez so
+})());
+ok('quem ja esta A ou B nao pega vaga de novo',(()=>{
+  const DATA=JSON.parse(html.match(/const DATA=(\[[\s\S]*?\]);/)[1]);
+  eval(html.match(/function careerSeasonPlan[\s\S]*?\nfunction careerSeasonText/)[0].replace(/\nfunction careerSeasonText$/,''));
+  const st={teamName:'Capital CETEFE do Distrito Federal',category:'Masculino',season:['Regional Centro-Norte'],
+    fixtures:[{opp:'X',compLabel:'Regional Centro-Norte',phase:'Regional Centro-Norte — semifinal',played:true,my:3,oppScore:0}]};
+  return careerTeamInBrasileiro(st.teamName,st.category,DATA)&&careerSerieBVaga(st,st.fixtures[0],false)==='';
+})());
+ok('perder semifinal nao da vaga e sub23 juvenil segue',html.includes('careerSerieBVaga(st,f,careerLost)')&&html.includes('Jogos Juvenis da CBDV, sub-23'));
 console.log(fail?`\n${fail} teste(s) falharam. NÃO publique.`:'\nTodos os testes passaram.');
 process.exit(fail?1:0);
