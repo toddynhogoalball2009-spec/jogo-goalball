@@ -165,8 +165,8 @@ ok('camera comportamento placar tempo',(()=>{
 ok('cenarios escalacao boletim existem',html.includes('function leagueScenarioText')&&html.includes('function careerScenarioText')&&html.includes('function careerLineupSuggestion')&&html.includes('function leagueBulletinText')&&html.includes('function speakBulletin'));
 ok('boletim outra voz',html.includes('voice:"bulletin"')&&html.includes('isBulletin?.85')&&html.includes('speakBulletin(st.bulletin)'));
 ok('cenarios nos hubs',html.includes('scenarioMenu(leagueScenarioText(st),leagueHub)')&&html.includes('scenarioMenu(careerScenarioText(st),careerHub)'));
-ok('escalacao aceita ou troca',html.includes('Aceitar a escalação sugerida')&&html.includes('Trocar companheiro: eu escolho')&&html.includes('pendingCareerLineup'));
-ok('substituicao carreira sugestao e voce nao sai',html.includes('Sugestão de substituição do técnico de IA')&&html.includes('x.i!==match.careerPos'));
+ok('atleta nao manda tecnico decide capitao sugere',html.includes('Escalação decidida pelo técnico')&&html.includes('Capitão: sugerir estilo ao técnico')&&html.includes('Capitão: sugerir substituição ao técnico')&&html.includes('Comandar o time como técnico'));
+ok('substituicao carreira sugestao e voce nao sai',html.includes('Capitão: sugerir substituição ao técnico')&&html.includes('x.i!==match.careerPos'));
 ok('cenario pontos calcula e torce',(()=>{
   eval(html.match(/function leagueSorted[\s\S]*?\nfunction leagueTableText/)[0].replace(/\nfunction leagueTableText$/,''));
   eval(html.match(/function leagueUserFixture[\s\S]*?\nfunction leagueSimulateRound/)[0].replace(/\nfunction leagueSimulateRound$/,''));
@@ -260,8 +260,9 @@ ok('convocacao base so convocados lista inteira',(()=>{
   const principal=data.find(c=>c.name==='Mundial principal').masc.find(t=>t.name==='Brasil Principal').players;
   return info.base&&info.squad.length===6&&info.squad.includes('Atleta Teste')&&info.squad.slice(1).every(n=>!principal.includes(n))&&careerSelectionSquadText(st).includes(info.squad.join(', '))&&careerSelectionSquadText(st).includes('ninguém tem mais de vinte e três anos');
 })());
-ok('convocacao partida selecao nao clube',html.includes('const myTeam=selectionMatch?careerSelectionTeam(st,next)')&&html.includes('pendingCareerLineup=careerIsSelectionFixture(next)?null')&&html.includes('fase de treinamento e competição oficial'));
+ok('convocacao partida selecao nao clube',html.includes('const myTeam=selectionMatch?careerSelectionTeam(st,next)')&&html.includes('pendingCareerLineup=careerLineupSuggestion(st).starters')&&html.includes('fase de treinamento e competição oficial'));
 ok('microfone nao religa toda hora',html.includes('careerVoiceRestartDelay=4000')&&html.includes('Math.min(20000,careerVoiceRestartDelay*2)')&&!html.includes('setTimeout(startCareerVoice,700)'));
 
+ok('tecnico mantem comando substituicao',html.includes('match.coachMode')&&html.includes('Fazer substituição'));
 console.log(fail?`\n${fail} teste(s) falharam. NÃO publique.`:'\nTodos os testes passaram.');
 process.exit(fail?1:0);
