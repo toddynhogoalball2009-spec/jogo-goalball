@@ -51,7 +51,7 @@ ok('resposta mexe moral e torcida',html.includes('st.moral=Math.max(0,Math.min(1
 ok('quartas avanca semifinal',html.includes('phase:"Quartas de final"')&&html.includes('Você avançou para as quartas de final'));
 ok('carreira escolhe posicao ala pivo',html.includes('function careerChoosePosition')&&html.includes('CAREER_POS_NAMES=["ala esquerda","pivô","ala direita"]')&&html.includes('posicao:(posicao===undefined?2:posicao)'));
 ok('carreira antiga pergunta posicao',html.includes('Antes de jogar, escolha sua posição na carreira'));
-ok('carreira defende so sua area',html.includes('zone!==match.careerPos&&!match.coachMode')&&html.includes('Defesa de ')&&html.includes('defende só a sua área'));
+ok('carreira defende so sua area',html.includes('match.careerBenched||zone!==match.careerPos')&&html.includes('Defesa de ')&&html.includes('defende só a sua área'));
 ok('carreira companheiro arremessa area dele',html.includes('function careerCompanionThrow')&&html.includes('match.careerCompanionTurn'));
 ok('carreira pedir bola toque duplo botao tecla',html.includes('function careerAskBall')&&html.includes('id="askball"')&&html.includes('careerAskTapAt')&&html.includes('e.key==="b"'));
 ok('carreira pedir bola aumenta chance',html.includes('Math.random()<.8')&&html.includes('Ele tocou a bola para você!'));
@@ -264,5 +264,6 @@ ok('convocacao partida selecao nao clube',html.includes('const myTeam=selectionM
 ok('microfone nao religa toda hora',html.includes('careerVoiceRestartDelay=4000')&&html.includes('Math.min(20000,careerVoiceRestartDelay*2)')&&!html.includes('setTimeout(startCareerVoice,700)'));
 
 ok('tecnico mantem comando substituicao',html.includes('match.coachMode')&&html.includes('Fazer substituição'));
+ok('tecnico substitui atleta mal banco so jogo',html.includes('careerCoachMaybeBenchAthlete')&&html.includes('fica no banco só neste jogo')&&html.includes('match.careerBenched=true'));
 console.log(fail?`\n${fail} teste(s) falharam. NÃO publique.`:'\nTodos os testes passaram.');
 process.exit(fail?1:0);
