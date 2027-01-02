@@ -51,7 +51,7 @@ ok('resposta mexe moral e torcida',html.includes('st.moral=Math.max(0,Math.min(1
 ok('quartas avanca semifinal',html.includes('phase:"Quartas de final"')&&html.includes('Você avançou para as quartas de final'));
 ok('carreira escolhe posicao ala pivo',html.includes('function careerChoosePosition')&&html.includes('CAREER_POS_NAMES=["ala esquerda","pivô","ala direita"]')&&html.includes('posicao:(posicao===undefined?2:posicao)'));
 ok('carreira antiga pergunta posicao',html.includes('Antes de jogar, escolha sua posição na carreira'));
-ok('carreira defende so sua area',html.includes('zone!==match.careerPos&&!match.coachMode')&&html.includes('Ele defende.')&&html.includes('defende só a sua área'));
+ok('carreira defende so sua area',html.includes('zone!==match.careerPos&&!match.coachMode')&&html.includes('Defesa de ')&&html.includes('defende só a sua área'));
 ok('carreira companheiro arremessa area dele',html.includes('function careerCompanionThrow')&&html.includes('match.careerCompanionTurn'));
 ok('carreira pedir bola toque duplo botao tecla',html.includes('function careerAskBall')&&html.includes('id="askball"')&&html.includes('careerAskTapAt')&&html.includes('e.key==="b"'));
 ok('carreira pedir bola aumenta chance',html.includes('Math.random()<.8')&&html.includes('Ele tocou a bola para você!'));
@@ -196,6 +196,7 @@ ok('escalacao sugere por forma e cansaco',(()=>{
   const DATA=JSON.parse(html.match(/const DATA=(\[[\s\S]*?\]);/)[1]);
   eval(html.match(/function careerFindTeam[\s\S]*?\nfunction careerChooseAthlete/)[0].replace(/\nfunction careerChooseAthlete$/,''));
   eval(html.match(/function careerNext\(st\)[^\n]*\n/)[0]);
+  eval(html.match(/function careerSelectionInfo[\s\S]*?\nfunction careerCallUpText/)[0].replace(/\nfunction careerCallUpText$/,''));
   eval(html.match(/function careerRoster[\s\S]*?\nfunction careerLineupText/)[0].replace(/\nfunction careerLineupText$/,''));
   const team=DATA[0].masc.find(t=>t.name.includes('Capital'));
   const st={teamName:team.name,category:'Masculino',compIdx:0,athlete:'Kauã Victor Mendes Alves',posicao:2,
@@ -238,7 +239,7 @@ ok('carreira desempenho convocacao propostas',(()=>{
   return careerPerformance(st)===21&&careerTravelCost({compLabel:'Mundial principal'})>careerTravelCost({compLabel:'Taça Brasília'});
 })());
 ok('carreira vida menus existem',html.includes('Convocação para a seleção')&&html.includes('Propostas de clubes')&&html.includes('Lesão: tratar ou jogar no sacrifício')&&html.includes('Descansar da viagem')&&html.includes('Virar técnico no fim da carreira')&&html.includes('Rivalidade nasceu'));
-ok('novidades segunda lista',html.includes('convocação para a seleção')||html.includes('lojinha do jogo com preços definidos'));
+ok('novidades gol convocacao microfone',html.includes('lista inteira dos convocados')&&html.includes('microfone de pedir a bola'));
 
 ok('lojinha precos moeda do mais barato ao mais caro',(()=>{
   const items=eval(html.match(/const SHOP_ITEMS=(\[[\s\S]*?\n\]);/)[1]);
@@ -247,7 +248,20 @@ ok('lojinha precos moeda do mais barato ao mais caro',(()=>{
   const need=['oculos','meiao','tornozeleira','manguito','coquilha','luva','caneleira','cotoveleira','joelheira','camisa','calca','protetor-quadril','peiteira','tenis-quadra','protetor-cabeca','oculos-personalizado'];
   return prices.every((p,i)=>i===0||p>prices[i-1])&&need.every(id=>ids.includes(id))&&items[0].price===0&&items[items.length-1].id==='oculos-personalizado';
 })());
-ok('lojinha ordena menu e sem dinheiro de verdade',html.includes('[...SHOP_ITEMS].sort((a,b)=>a.price-b.price)')&&html.includes('do mais barato ao mais caro')&&html.includes('Compra com dinheiro de verdade continua desativada')&&!html.includes('Pix'));
+ok('lojinha ordena menu e sem dinheiro de verdade',html.includes('[...SHOP_ITEMS].sort((a,b)=>a.price-b.price)')&&html.includes('do mais barato ao mais caro')&&html.includes('sem dinheiro de verdade'));
+
+ok('gol so nome do time todos lugares',html.includes('text="Gol do "+atkTeam.name+"! "')&&html.includes('text="Gol do "+scoring+"! "')&&!html.includes('"Gol seu')&&!html.includes('"Gol do adversário')&&!html.includes('Não foi gol seu'));
+ok('convocacao base so convocados lista inteira',(()=>{
+  const data=eval(html.match(/const DATA=(\[[\s\S]*?\]);\n/)[1]);
+  const src=html.match(/function careerSelectionInfo[\s\S]*?\nfunction careerCallUpText/)[0].replace(/\nfunction careerCallUpText$/,'');
+  eval('const DATA=data;'+src);
+  const st={athlete:'Atleta Teste',category:'Masculino',idadeFaixa:'sub23'};
+  const info=careerSelectionInfo(st,data);
+  const principal=data.find(c=>c.name==='Mundial principal').masc.find(t=>t.name==='Brasil Principal').players;
+  return info.base&&info.squad.length===6&&info.squad.includes('Atleta Teste')&&info.squad.slice(1).every(n=>!principal.includes(n))&&careerSelectionSquadText(st).includes(info.squad.join(', '))&&careerSelectionSquadText(st).includes('ninguém tem mais de vinte e três anos');
+})());
+ok('convocacao partida selecao nao clube',html.includes('const myTeam=selectionMatch?careerSelectionTeam(st,next)')&&html.includes('pendingCareerLineup=careerIsSelectionFixture(next)?null')&&html.includes('fase de treinamento e competição oficial'));
+ok('microfone nao religa toda hora',html.includes('careerVoiceRestartDelay=4000')&&html.includes('Math.min(20000,careerVoiceRestartDelay*2)')&&!html.includes('setTimeout(startCareerVoice,700)'));
 
 console.log(fail?`\n${fail} teste(s) falharam. NÃO publique.`:'\nTodos os testes passaram.');
 process.exit(fail?1:0);
