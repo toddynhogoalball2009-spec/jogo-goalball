@@ -51,3 +51,5 @@ As três prevenções de bug combinadas com Kauã:
 - Novidades da atualização aparece uma vez só por versão, primeira opção do menu, e some depois de ouvir.
 
 - Carreira temporada do ano inteiro conforme pessoa/time/idade: São Paulo/SESI Paulista + Regional Sudeste 2 + Brasileiro A/B; Capital CETEFE Taça Brasília + Regional Centro-Norte, nunca Paulista nem Nacional; até 17 Paralimpíadas Escolares + Jogos Juvenis, sub-23 Jogos Juvenis; adversário só das listas do jogo, sem inventar grupo/data/time.
+
+- Carreira Brasileiro: time na Série A/B joga o Brasileiro dele; time fora, classificando na semifinal do Regional com os outros 3 semifinalistas já no Brasileiro, pega vaga e joga a Série B na mesma temporada, uma vez só; sub-23 segue nos Jogos Juvenis.
