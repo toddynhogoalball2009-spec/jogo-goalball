@@ -469,6 +469,9 @@ function speakCoach(text){speak(text,false,1,{priority:0,voice:"coach",matchGate
 /* Voz do jornalista da carreira: outra voz, mais aguda e rapida que a
    do narradorzinho e diferente da grave do tecnico, para nao confundir. */
 function speakJournalist(text){speak(text,false,1,{priority:1,voice:"journalist",matchGate:true})}
+/* Voz do boletim da rodada (Kaua 01/01/2027): outra voz, nem a do
+   narradorzinho, nem a grave do tecnico, nem a aguda do jornalista. */
+function speakBulletin(text){speak(text,false,1,{priority:1,voice:"bulletin",matchGate:true})}
 function stopLiveEventExplanation(updateStatus=false){
   if(!liveEventExplaining)return false;
   liveEventExplaining=false;liveEventExplainToken++;
@@ -582,9 +585,10 @@ function pumpSpeech(){
     const u=new SpeechSynthesisUtterance(item.text);u.lang="pt-BR";
     const isCoach=item.hooks?.voice==="coach";
     const isJournalist=item.hooks?.voice==="journalist";
-    if(!useDefaultVoice){const v=(isCoach||isJournalist)?coachVoice():voice;if(v)u.voice=v}
-    u.pitch=isCoach?.62:isJournalist?1.35:1;
-    u.rate=voiceRates[voiceRateIndex].rate*(isCoach?.94:isJournalist?1.08:1);
+    const isBulletin=item.hooks?.voice==="bulletin";
+    if(!useDefaultVoice){const v=(isCoach||isJournalist||isBulletin)?coachVoice():voice;if(v)u.voice=v}
+    u.pitch=isCoach?.62:isJournalist?1.35:isBulletin?.85:1;
+    u.rate=voiceRates[voiceRateIndex].rate*(isCoach?.94:isJournalist?1.08:isBulletin?1.02:1);
     const vol=item.volume*narratorVolumeFactor();
     u.volume=vol>0?Math.min(1,vol):1;
     lastUtterance=u;
@@ -1625,9 +1629,9 @@ function markBootOkAndSaveGood(){
    atualiza, a primeira opcao do menu conta o que mudou, uma vez
    so. Depois de ouvir, some do menu ate a proxima atualizacao. */
 const NOVIDADES_TEXTO="Novidades desta atualização, versão dois mil e vinte e sete. "+
-  "Um: câmera do técnico. A dica do técnico de IA agora lê o placar e o tempo que falta e muda conforme o jogo: ganhando de muito, ganhando de um, empatado ou perdendo, no começo ou no fim, a dica é outra. "+
-  "Dois: no fim do jogo, depois de gol, o técnico avisa sozinho em voz grave, sem passar por cima da bola nem do narrador. "+
-  "Três: na pausa, Ouvir dica do técnico de IA continua, agora falando também quanto tempo falta.";
+  "Um: cenários de classificação. No campeonato de pontos e na carreira, o jogo fala o que seu time precisa para classificar ou ser campeão, para quem torcer nos outros jogos e a chance estimada. "+
+  "Dois: escalação da carreira com inteligência artificial. Ela sugere os companheiros titulares conforme cansaço, forma e adversário, e na pausa sugere substituição conforme placar e tempo. Você aceita ou troca, ela não decide sozinha. "+
+  "Três: boletim falado da rodada em outra voz. Depois da rodada, conta os resultados dos outros jogos, quem subiu e quem caiu na tabela e o próximo jogo do seu time.";
 function novidadesOption(){
   return {label:"Novidades da atualização",detail:"Ouvir o que mudou nesta atualização. Aparece uma vez só.",
     action:()=>{store.set("seenNovidadesVersion",SITE_VERSION);speak(NOVIDADES_TEXTO);
@@ -1670,7 +1674,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.01-14";
+const SITE_VERSION="2027.01.01-15";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -3438,7 +3442,9 @@ function coachClockText(){
   return "Tempo: "+(match.tiebreak==="golden"?"prorrogação de gol de ouro":match.tiebreak==="penalties"?"decisão por penalidades":(match.half||1)===2?"segundo tempo":"primeiro tempo")+", faltam "+min+(min===1?" minuto":" minutos")+(rest?" e "+rest+(rest===1?" segundo":" segundos"):"")+".";
 }
 function coachSubOut(){
-  const opts=match.myPlayers.map((name,i)=>({label:"Sai "+name,personName:name,detail:"Tirar "+name+" da quadra do "+match.my.name+".",
+  const opts=match.myPlayers.map((name,i)=>({name,i}))
+    .filter(x=>!(match.career&&x.i===match.careerPos))
+    .map(({name,i})=>({label:"Sai "+name,personName:name,detail:"Tirar "+name+" da quadra do "+match.my.name+".",
     action:()=>coachSubIn(i)}));
   opts.push({label:"Voltar à pausa",action:pauseMenu});
   showMenu("Substituição, quem sai",opts,"Substituição no "+match.my.name+". Quem sai? "+match.myPlayers.join(", ")+". Deslize e toque duas vezes para escolher quem sai.",pauseMenu);
@@ -3577,9 +3583,11 @@ function startOfflineNow(myTeam,bot=null){
   while(!solo&&myPlayers.length<3)myPlayers.push("Titular companheiro "+myPlayers.length+" do "+myTeam.name);
   const careerPos=(pendingCareerMatch&&pendingCareerPos!==null&&pendingCareerPos!==undefined)?pendingCareerPos:null;
   if(careerPos!==null&&!solo){
-    const companions=myPlayers.filter(x=>x!==myName);
+    const lineup=(pendingCareerLineup||[]).filter(x=>x&&x!==myName&&myTeam.players.includes(x));
+    const companions=[...lineup,...myPlayers.filter(x=>x!==myName&&!lineup.includes(x))];
     myPlayers=[0,1,2].map(z=>z===careerPos?myName:companions.shift());
   }
+  pendingCareerLineup=null;
   const oppPlayers=leaguePlayers?leaguePlayers.opp.slice(0,3):solo?[opp.players[1]||opp.players[0]||opp.name]:opp.players.slice(0,3);
   while(!solo&&oppPlayers.length<3)oppPlayers.push("Titular companheiro "+oppPlayers.length+" do "+opp.name);
   const myBench=solo?[]:(coachStarters?myTeam.players:leaguePlayers?leaguePlayers.mine:myCandidates).filter(x=>!myPlayers.includes(x));
@@ -4126,6 +4134,10 @@ function pauseMenu(fromMatch=false){
       detail:onlineMatch.spectator?"Pede ao chefe de mesa para parar esta partida e voltar todo mundo para a mesa. Se ele aceitar, você senta num lugar livre e joga a próxima desde o começo, sem entrar no meio do jogo.":"Para esta partida para todo mundo e volta para a mesa, para quem entrou assistindo poder sentar e jogar a próxima desde o começo. O placar zera.",
       action:confirmStopOnlineMatch});
   if(match||onlineMatch)opts.push({label:"Ouvir dica do técnico de IA",detail:"Câmera do técnico: lê placar e tempo que falta e a dica muda conforme o jogo. Igual para todo mundo, sem mostrar a jogada do adversário.",action:()=>{speakCoach(aiCoachTipText());setTimeout(pauseMenu,5200)}});
+  if(match&&match.career){
+    opts.push({label:"Sugestão de substituição do técnico de IA",detail:"Conforme cansaço, placar e tempo. Você decide se troca.",action:()=>{speakCoach(careerSubSuggestionText());setTimeout(pauseMenu,6000)}});
+    opts.push({label:"Fazer substituição",detail:"Trocar um companheiro pelo banco. Você continua em quadra na sua posição.",action:coachSubOut});
+  }
   if(voiceMenuEnabled&&(match||onlineMatch))opts.push({label:"Falar com o jogo na pausa",detail:"Fale: qual o placar, dica do técnico, pede tempo ou continuar. Só na pausa, nunca por cima da bola.",action:()=>listenVoiceCommand(true)});
   if(match&&match.coachMode){
     opts.push({label:"Fazer substituição",detail:"Escolher quem sai e quem entra do banco do "+match.my.name+".",action:coachSubOut});
@@ -6770,7 +6782,7 @@ window.addEventListener("beforeunload",()=>{if(fb.uid&&fb.token){
    1) Modo carreira offline  2) Replay sonoro  3) Desafio do dia
    4) Clima de som por competição
    5) Modo espectador narrado com ativar/desativar */
-let pendingOpponent=null, pendingCareerMatch=false, pendingCareerPhase="", pendingCareerCompLabel="", pendingLeagueMatch=false, pendingEventMatch=false, lastPlay=null;
+let pendingOpponent=null, pendingCareerMatch=false, pendingCareerPhase="", pendingCareerCompLabel="", pendingCareerLineup=null, pendingLeagueMatch=false, pendingEventMatch=false, lastPlay=null;
 let climateEnabled=store.get("climateEnabled",true);
 const cleanSounds={bola:"sons/bola-rolando-limpa.mp3",gol:"sons/gol-torcida-limpo.mp3",festa:"sons/festa-torcida.mp3"};
 /* Sons reais limpos aprovados pelo Todynho em 2026-12-19 (quadra B das
@@ -7286,6 +7298,15 @@ function careerHub(){const st=careerState();if(!st){careerMenu();return}
   opts.push({label:"Temporada do ano inteiro",
     detail:careerSeasonText(st),
     action:()=>{speak(careerSeasonText(st)+(next?" Próximo jogo: "+next.phase+" contra "+next.opp+".":""));setTimeout(careerHub,900)}});
+  opts.push({label:"Cenários de classificação",
+    detail:"O que seu time precisa para classificar ou ser campeão, para quem torcer e a chance estimada.",
+    action:()=>scenarioMenu(careerScenarioText(st),careerHub)});
+  opts.push({label:"Escalação sugerida pelo técnico de IA",
+    detail:"Companheiros titulares conforme cansaço, forma e adversário. Você aceita ou troca.",
+    action:careerLineupMenu});
+  if(st.bulletin)opts.push({label:"Ouvir o boletim da rodada",
+    detail:"Resultados, tabela e próximo jogo, em outra voz.",
+    action:()=>{speakBulletin(st.bulletin);setTimeout(careerHub,1200)}});
   opts.push({label:"Artilharia e destaques da carreira",
     detail:"Artilharia, melhor do campeonato e destaque sub-23 nas partidas da sua carreira.",
     action:()=>awardsMenu("Artilharia da carreira",st.awardStats||{},st.compName,careerHub)});
@@ -7309,6 +7330,7 @@ function careerPlayNext(){const st=careerState();if(!st)return;
   careerStartMatch(st,next,myTeam,oppTeam)}
 function careerStartMatch(st,next,myTeam,oppTeam){
   pendingOpponent=oppTeam;pendingCareerMatch=true;pendingCareerPhase=next.phase;pendingCareerPos=(st.posicao===undefined||st.posicao===null)?2:st.posicao;
+  pendingCareerLineup=(st.lineup&&st.lineup.length)?st.lineup.slice():null;
   pendingCareerCompLabel=next.compLabel||st.compName;
   speak("Partida da carreira: "+next.phase+". "+st.teamName+" contra "+next.opp+". Você joga como "+st.athlete+", "+CAREER_POS_NAMES[pendingCareerPos]+", defendendo só a sua área. Moral "+(st.moral??50)+", torcida "+(st.torcida??50)+".");
   setTimeout(()=>startOffline(myTeam),1000)}
@@ -7371,6 +7393,9 @@ function careerInterview(st,next,myTeam,oppTeam){
     "Entrevista do jornalista. "+q+" Escolha sua resposta, ou pule a entrevista e jogue.",careerHub)}
 function careerOnFinish(m){const st=careerState();if(!st||st.finished)return null;
   st.awardStats=awardMergeInto(st.awardStats||{},m.awardStats||{});
+  st.fatigue=st.fatigue||{};
+  for(const name of Object.keys(st.fatigue))st.fatigue[name]=Math.max(0,(st.fatigue[name]||0)-1);
+  for(const name of (m.myPlayers||[]))if(name&&name!==st.athlete)st.fatigue[name]=(st.fatigue[name]||0)+2;
   const f=careerNext(st);if(!f){careerSave(st);return null}
   f.played=true;f.my=m.myScore;f.oppScore=m.oppScore;
   st.goalsFor+=m.myScore;st.goalsAgainst+=m.oppScore;
@@ -7398,8 +7423,10 @@ function careerOnFinish(m){const st=careerState();if(!st||st.finished)return nul
         st.wins+" vitórias, "+st.draws+" empates e "+st.losses+" derrotas em "+st.fixtures.length+
         " jogos. "+awardsText(st.awardStats||{},st.compName);
     }
+    st.bulletin=careerBulletinText(st,f);
     careerSave(st);
     if(msg)setTimeout(()=>speak(msg.trim(),false),1800);
+    setTimeout(()=>speakBulletin(st.bulletin),5600);
     return{label:st.finished?"Ver o fim da minha carreira":"Continuar o modo carreira",action:careerHub};
   }
   if(f.phase!=="Fase de grupos"){
@@ -7422,8 +7449,10 @@ function careerOnFinish(m){const st=careerState();if(!st||st.finished)return nul
       msg=" Fim da fase de grupos com "+st.points+" pontos. Você avançou para as quartas de final contra "+semiOpp+"!";
     }else{st.finished=true;msg=" Fim da fase de grupos com "+st.points+" pontos. Desta vez não deu para avançar."}
   }
+  st.bulletin=careerBulletinText(st,f);
   careerSave(st);
   if(msg)setTimeout(()=>speak(msg.trim(),false),1800);
+  setTimeout(()=>speakBulletin(st.bulletin),5600);
   return{label:st.finished?"Ver o fim da minha carreira":"Continuar o modo carreira",action:careerHub}}
 
 /* Última vez que o amigo entrou, partida offline salva e campeonato
@@ -7679,6 +7708,7 @@ function leagueSimulateRound(st,exceptUser){
     if(exceptUser&&(a===st.teamName||b===st.teamName))continue;
     const [ga,gb]=leagueSimScore(st,a,b);
     leagueApplyResult(st.table,a,b,ga,gb);
+    (st.lastRoundResults=st.lastRoundResults||[]).push({a,b,ga,gb});
     simAwards(a,ga);simAwards(b,gb);
   }
 }
@@ -7743,6 +7773,12 @@ function leagueHub(){
   if(!st.finished)opts.push({label:"Mercado de transferências",
     detail:"Entre rodadas: trocar um jogador do "+st.teamName+" por jogador de outro time do campeonato. Elenco atual: "+(leagueRosters(st)[st.teamName]||[]).join(", ")+". Sem dinheiro real.",
     action:leagueMarketOut});
+  if(!st.finished)opts.push({label:"Cenários de classificação",
+    detail:"O que seu time precisa para ser campeão, para quem torcer nos outros jogos e a chance estimada.",
+    action:()=>scenarioMenu(leagueScenarioText(st),leagueHub)});
+  if(st.bulletin)opts.push({label:"Ouvir o boletim da rodada",
+    detail:"Resultados dos outros jogos, quem subiu e quem caiu, e o próximo jogo, em outra voz.",
+    action:()=>{speakBulletin(st.bulletin);setTimeout(leagueHub,1200)}});
   opts.push({label:"Artilharia e destaques do campeonato",
     detail:"Artilharia, melhor do campeonato e destaque sub-23 dos pontos corridos.",
     action:()=>awardsMenu("Artilharia do campeonato",st.awardStats||{},st.compName,leagueHub)});
@@ -7789,13 +7825,19 @@ function leagueOnFinish(m){
   const fixture=leagueUserFixture(st);
   if(!fixture){leagueSave(st);return{label:"Ver o campeonato de pontos",action:leagueHub}}
   const home=fixture[0],away=fixture[1];
-  if(home===st.teamName)leagueApplyResult(st.table,home,away,m.myScore,m.oppScore);
-  else leagueApplyResult(st.table,home,away,m.oppScore,m.myScore);
+  const beforeOrder=leagueSorted(st.table);
+  st.lastRoundResults=[];
+  if(home===st.teamName){leagueApplyResult(st.table,home,away,m.myScore,m.oppScore);
+    st.lastRoundResults.push({a:home,b:away,ga:m.myScore,gb:m.oppScore});}
+  else{leagueApplyResult(st.table,home,away,m.oppScore,m.myScore);
+    st.lastRoundResults.push({a:home,b:away,ga:m.oppScore,gb:m.myScore});}
   st.awardStats=awardMergeInto(st.awardStats||{},m.awardStats||{});
   leagueSimulateRound(st,true);
   st.roundIdx++;
   leagueAdvanceByes(st);
+  st.bulletin=leagueBulletinText(st,beforeOrder);
   leagueSave(st);
+  setTimeout(()=>speakBulletin(st.bulletin),5200);
   const pos=leagueSorted(st.table).indexOf(st.teamName)+1;
   let msg;
   if(st.finished){
@@ -7811,6 +7853,220 @@ function leagueOnFinish(m){
   setTimeout(()=>speak(msg,false),2000);
   return{label:st.finished?"Ver o fim do campeonato de pontos":"Continuar o campeonato de pontos",action:leagueHub};
 }
+
+/* Cenarios de classificacao, escalacao da carreira e boletim da
+   rodada (ideias 2, 3 e 5 das duas Muses, escolha de Kaua
+   01/01/2027). Cenario fala o que precisa, para quem torcer e a
+   chance estimada pelo jogo (estimativa, nao promessa). Escalacao
+   sugere, quem decide e a pessoa. Boletim em outra voz. */
+function scenarioMenu(text,back){
+  showMenu("Cenários de classificação",[
+    {label:"Ouvir de novo",action:()=>scenarioMenu(text,back)},
+    {label:"Voltar",action:back},
+  ],text+" Voltar.",back);
+  speak(text,false,1,{priority:1,matchGate:true});
+}
+function leagueScenarioText(st){
+  const order=leagueSorted(st.table),pos=order.indexOf(st.teamName)+1;
+  const mine=st.table[st.teamName],leader=order[0],leaderPts=st.table[leader].pts;
+  const roundsLeft=Math.max(0,st.rounds.length-st.roundIdx);
+  const fixture=leagueUserFixture(st);
+  const nextOpp=fixture?(fixture[0]===st.teamName?fixture[1]:fixture[0]):"";
+  let text="Cenários de classificação do "+st.compName+". Seu time, "+st.teamName+", está em "+pos+"º lugar, com "+mine.pts+" pontos. ";
+  if(st.finished)return text+"Campeonato encerrado. Campeão: "+st.champion+".";
+  text+="Faltam "+roundsLeft+(roundsLeft===1?" rodada":" rodadas")+" e o próximo jogo é contra "+nextOpp+". ";
+  const maxPts=mine.pts+3*roundsLeft;
+  const second=order[1],secondMax=second?st.table[second].pts+3*roundsLeft:0;
+  let chance;
+  if(pos===1&&mine.pts>secondMax){chance=100;text+="Título garantido: ninguém alcança mais o "+st.teamName+". ";}
+  else if(maxPts<leaderPts){chance=0;text+="O título não dá mais: mesmo ganhando tudo, chega a "+maxPts+" pontos e o líder, "+leader+", já tem "+leaderPts+". A briga agora é por posição na tabela. ";}
+  else{
+    const gap=leaderPts-mine.pts;
+    chance=Math.max(5,Math.min(95,Math.round(55-gap*11+roundsLeft*4+(pos===1?18:0))));
+    if(pos===1)text+="Você lidera e depende só de você: ganhando os jogos que faltam, é campeão. ";
+    else text+="Para ser campeão, precisa tirar "+gap+(gap===1?" ponto":" pontos")+" do líder, "+leader+". Ganhando tudo, chega a "+maxPts+" pontos. ";
+    if(roundsLeft===1){
+      text+="É a última rodada: vitória leva a "+(mine.pts+3)+" pontos, empate a "+(mine.pts+1)+" e derrota fica nos "+mine.pts+". ";
+    }
+    const rivals=order.filter(n=>n!==st.teamName&&st.table[n].pts>=mine.pts-3).slice(0,3);
+    const round=st.rounds[st.roundIdx]||[];
+    const rootFor=[];
+    for(const r of rivals){
+      const game=round.find(([a,b])=>a===r||b===r);
+      if(!game)continue;
+      const other=game[0]===r?game[1]:game[0];
+      if(other===st.teamName)rootFor.push("contra o "+r+" é confronto direto: ganhar dele vale por dois");
+      else rootFor.push("torcer para o "+other+" ganhar do "+r);
+    }
+    if(rootFor.length)text+="Nos outros jogos: "+rootFor.join("; ")+". ";
+  }
+  return text+"Chance estimada pelo jogo de ser campeão: "+chance+" por cento. É estimativa do jogo, não promessa.";
+}
+function careerScenarioText(st){
+  const next=careerNext(st);
+  if(!next)return "Cenários de classificação da carreira. Temporada encerrada para "+st.athlete+", do "+st.teamName+". "+st.wins+" vitórias, "+st.draws+" empates e "+st.losses+" derrotas.";
+  let text="Cenários de classificação da carreira de "+st.athlete+", do "+st.teamName+". Próximo jogo: "+next.phase+" contra "+next.opp+". ";
+  const isFinal=next.phase==="Final"||/— final$/.test(next.phase);
+  const isSemi=next.phase==="Semifinal"||/— semifinal$/.test(next.phase);
+  const isQuartas=next.phase==="Quartas de final";
+  if(isFinal||isSemi||isQuartas){
+    const fase=isFinal?"final":isSemi?"semifinal":"quartas de final";
+    text+="É mata-mata, jogo único, sem jogo de volta. Ganhando a "+fase+", "+
+      (isFinal?"levanta o troféu.":isSemi?"vai para a final.":"vai para a semifinal.")+
+      " Empatando, vai para a prorrogação de gol de ouro e, se continuar empatado, decisão por penalidades. Perdendo, "+
+      (next.compLabel?"encerra o "+next.compLabel+" para o seu time.":"a temporada termina aqui.");
+    return text+" Chance estimada pelo jogo de passar: "+(st.moral>=60?62:st.moral<=40?42:52)+" por cento. É estimativa do jogo, não promessa.";
+  }
+  if(next.compLabel){
+    const stage=st.fixtures.filter(f=>f.compLabel===next.compLabel);
+    const played=stage.filter(f=>f.played);
+    const stagePts=played.reduce((a,f)=>a+(f.my>f.oppScore?3:f.my===f.oppScore?1:0),0);
+    const left=stage.length-played.length;
+    const need=Math.max(0,4-stagePts);
+    text+="No "+next.compLabel+", seu time tem "+stagePts+" pontos em "+played.length+" jogos e faltam "+left+". ";
+    if(need===0)text+="Os pontos de campeão da competição já estão garantidos; agora é fechar bem. ";
+    else if(stagePts+3*left<4)text+="O título do "+next.compLabel+" não dá mais pelos pontos; a briga é fechar a competição vencendo. ";
+    else text+="Para ser campeão do "+next.compLabel+", precisa de mais "+need+(need===1?" ponto":" pontos")+
+      ": "+(need<=1?"um empate já resolve.":need<=3?"uma vitória resolve.":"precisa ganhar e ainda somar mais.")+" ";
+    const others=stage.filter(f=>!f.played&&f!==next).map(f=>f.opp);
+    if(others.length)text+="Depois ainda encara "+others.join(" e ")+". ";
+    const chance=need===0?100:stagePts+3*left<4?0:Math.max(10,Math.min(90,70-need*12+left*5));
+    return text+"Chance estimada pelo jogo de ser campeão do "+next.compLabel+": "+chance+" por cento. É estimativa do jogo, não promessa.";
+  }
+  const groupLeft=st.fixtures.filter(f=>!f.played&&f.phase==="Fase de grupos").length;
+  const need=Math.max(0,4-st.points);
+  text+="Na fase de grupos, seu time tem "+st.points+" pontos e faltam "+groupLeft+" jogos. "+
+    (need===0?"Classificação para as quartas já garantida. ":
+     st.points+3*groupLeft<4?"Não dá mais para chegar aos 4 pontos das quartas. ":
+     "Para ir às quartas de final, precisa de mais "+need+(need===1?" ponto":" pontos")+": "+(need<=1?"um empate já classifica.":"uma vitória classifica.")+" ");
+  return text+"Chance estimada pelo jogo de classificar: "+(need===0?100:st.points+3*groupLeft<4?0:Math.max(10,Math.min(90,72-need*14+groupLeft*6)))+" por cento. É estimativa do jogo, não promessa.";
+}
+function careerRoster(st){
+  const team=careerFindTeam(st.teamName,st.category,st.compIdx);
+  return team?(team.players||[]).filter(x=>x&&x!==st.athlete):[];
+}
+function careerLineupSuggestion(st){
+  const roster=careerRoster(st);
+  const stats=st.awardStats||{},fatigue=st.fatigue||{};
+  const scored=roster.map(name=>{
+    const e=stats[name]||{goals:0,defs:0};
+    const tired=fatigue[name]||0;
+    return {name,goals:e.goals||0,defs:e.defs||0,tired,
+      score:(e.goals||0)*3+(e.defs||0)*2-tired*2};
+  }).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
+  const starters=scored.slice(0,2),bench=scored.slice(2,4);
+  const next=careerNext(st);
+  const oppTeam=next?careerFindTeam(next.opp,st.category,next.oppCompIdx):null;
+  const strongOpp=oppTeam&&(oppTeam.strength||0)>=86;
+  let reason="";
+  if(starters.length){
+    const rested=starters.filter(x=>x.tired===0).map(x=>x.name);
+    const inForm=starters.filter(x=>x.goals+x.defs>0).map(x=>x.name);
+    if(inForm.length)reason+="Em forma na carreira: "+inForm.join(" e ")+". ";
+    if(rested.length)reason+="Descansado: "+rested.join(" e ")+". ";
+    const tiredBench=bench.filter(x=>x.tired>=2).map(x=>x.name);
+    if(tiredBench.length)reason+="No banco para descansar: "+tiredBench.join(" e ")+", que vem de jogos seguidos. ";
+    if(strongOpp)reason+="O próximo adversário, "+next.opp+", é forte nas listas do jogo, então a sugestão pesa defesa. ";
+  }
+  return {starters:starters.map(x=>x.name),bench:bench.map(x=>x.name),reason,scored};
+}
+function careerLineupText(st){
+  const sug=careerLineupSuggestion(st);
+  const pos=CAREER_POS_NAMES[st.posicao===undefined||st.posicao===null?2:st.posicao];
+  if(!sug.starters.length)return "Escalação da carreira: o elenco do "+st.teamName+" nas listas do jogo não tem companheiro para sugerir. Você joga de "+pos+".";
+  return "Escalação sugerida pelo técnico de IA para "+st.athlete+", do "+st.teamName+". Você de "+pos+
+    ", com "+sug.starters.join(" e ")+" de companheiros titulares"+
+    (sug.bench.length?". No banco, prontos para entrar: "+sug.bench.join(" e "):"")+". "+sug.reason+
+    "Você aceita ou troca: a inteligência sugere, quem decide é você.";
+}
+function careerLineupMenu(){
+  const st=careerState();if(!st){careerMenu();return}
+  const sug=careerLineupSuggestion(st);
+  const text=careerLineupText(st);
+  const opts=[];
+  if(sug.starters.length)opts.push({label:"Aceitar a escalação sugerida: "+sug.starters.join(" e "),
+    detail:"Eles entram de titulares com você na próxima partida da carreira.",
+    action:()=>{st.lineup=sug.starters.slice();careerSave(st);
+      speak("Escalação aceita: você com "+sug.starters.join(" e ")+".",false,1,{priority:1,matchGate:true});
+      setTimeout(careerHub,1000)}});
+  if(sug.scored.length>2)opts.push({label:"Trocar companheiro: eu escolho",
+    detail:"Escolher os dois companheiros titulares do elenco.",
+    action:()=>careerLineupPick(st,[])});
+  opts.push({label:"Voltar para a carreira",action:careerHub});
+  showMenu("Escalação da carreira",opts,text+" Deslize para passar e toque duas vezes para escolher.",careerHub);
+  speakCoach(text);
+}
+function careerLineupPick(st,chosen){
+  const roster=careerRoster(st).filter(n=>!chosen.includes(n));
+  const opts=roster.map(name=>({label:(chosen.length?"Segundo companheiro: ":"Primeiro companheiro: ")+name,personName:name,
+    action:()=>{
+      const next=[...chosen,name];
+      if(next.length<2){careerLineupPick(st,next);return}
+      st.lineup=next;careerSave(st);
+      speak("Escalação sua: você com "+next.join(" e ")+".",false,1,{priority:1,matchGate:true});
+      setTimeout(careerHub,1000);
+    }}));
+  opts.push({label:"Voltar sem trocar",action:careerLineupMenu});
+  showMenu("Escolher companheiro",opts,
+    (chosen.length?"Já escolhido: "+chosen[0]+". Escolha o segundo companheiro titular.":"Escolha o primeiro companheiro titular do "+st.teamName+".")+
+    " Deslize para passar e toque duas vezes para escolher.",careerLineupMenu);
+}
+function careerSubSuggestionText(){
+  if(!match||!match.career)return "Sugestão de substituição: só na partida da carreira.";
+  const diff=match.myScore-match.oppScore;
+  const ms=typeof coachClockLeftMs==="function"?coachClockLeftMs():null;
+  const late=(match.half||1)===2&&ms!==null&&ms<120000;
+  const bench=match.myBench||[];
+  if(!bench.length)return "Técnico de IA: sem reserva no banco do "+match.my.name+". Segura com quem está em quadra, defende firme e pede a bola falando.";
+  const st=careerState();const fatigue=(st&&st.fatigue)||{};
+  const companions=match.myPlayers.map((name,i)=>({name,i})).filter(x=>x.i!==match.careerPos);
+  const tired=companions.slice().sort((a,b)=>(fatigue[b.name]||0)-(fatigue[a.name]||0))[0];
+  const fresh=bench.slice().sort((a,b)=>(fatigue[a]||0)-(fatigue[b]||0))[0];
+  let why;
+  if(late&&diff<0)why="Falta pouco e você está atrás: entra perna fresca para apertar o ataque";
+  else if(late&&diff>0)why="Falta pouco e você está na frente: entra gente descansada para fechar a defesa";
+  else if(late)why="Falta pouco e está empatado: troca para dar fôlego sem perder a defesa";
+  else if(diff<=-2)why="Diferença grande contra: mudar o companheiro pode mudar o ritmo do time";
+  else if((fatigue[tired.name]||0)>=2)why=tired.name+" vem de jogos seguidos e pode estar cansado";
+  else why="Troca de fôlego para manter o ritmo";
+  return "Técnico de IA sugere substituição: sai "+tired.name+", entra "+fresh+". "+why+
+    ". Placar: "+match.my.name+" "+match.myScore+", "+match.opp.name+" "+match.oppScore+
+    (ms!==null?", "+coachTimeText(ms):"")+". Você decide: na pausa, Fazer substituição.";
+}
+function leagueBulletinText(st,beforeOrder){
+  const results=(st.lastRoundResults||[]).map(r=>r.a+" "+r.ga+", "+r.b+" "+r.gb).join(". ");
+  const order=leagueSorted(st.table);
+  const pos=order.indexOf(st.teamName)+1;
+  let moves="";
+  if(beforeOrder&&beforeOrder.length){
+    const up=[],down=[];
+    order.forEach((name,i)=>{
+      const before=beforeOrder.indexOf(name);
+      if(before>i)up.push(name+" subiu para "+(i+1)+"º");
+      else if(before>=0&&before<i)down.push(name+" caiu para "+(i+1)+"º");
+    });
+    if(up.length)moves+=" Quem subiu: "+up.slice(0,3).join(", ")+".";
+    if(down.length)moves+=" Quem caiu: "+down.slice(0,3).join(", ")+".";
+  }
+  const next=st.finished?null:leagueUserFixture(st);
+  const nextOpp=next?(next[0]===st.teamName?next[1]:next[0]):"";
+  return "Boletim da rodada do "+st.compName+". Resultados: "+(results||"sem jogo nesta rodada")+"."+
+    moves+" Seu time, "+st.teamName+", está em "+pos+"º lugar, com "+st.table[st.teamName].pts+" pontos. "+
+    (st.finished?"Campeonato encerrado. Campeão: "+st.champion+".":
+     nextOpp?"Próximo jogo do seu time: contra "+nextOpp+", rodada "+(st.roundIdx+1)+" de "+st.rounds.length+".":"");
+}
+function careerBulletinText(st,f){
+  const next=careerNext(st);
+  const stage=f&&f.compLabel?st.fixtures.filter(x=>x.compLabel===f.compLabel&&x.played):[];
+  const stagePts=stage.reduce((a,x)=>a+(x.my>x.oppScore?3:x.my===x.oppScore?1:0),0);
+  return "Boletim da rodada da carreira de "+st.athlete+", do "+st.teamName+". "+
+    (f?"Resultado: "+st.teamName+" "+f.my+", "+f.opp+" "+f.oppScore+", em "+f.phase+". ":"")+
+    (f&&f.compLabel?"No "+f.compLabel+", são "+stagePts+" pontos em "+stage.length+" jogos. ":"")+
+    "Campanha na temporada: "+st.wins+" vitórias, "+st.draws+" empates e "+st.losses+" derrotas, "+
+    st.goalsFor+" gols feitos e "+st.goalsAgainst+" sofridos. "+
+    (next?"Próximo jogo: "+next.phase+" contra "+next.opp+".":"Temporada encerrada.");
+}
+
 
 /* Fim de partida: desafio + carreira */
 function finishHooks(m){const id=todayChallenge().id;
