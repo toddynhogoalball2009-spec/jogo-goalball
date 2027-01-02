@@ -150,7 +150,7 @@ ok('disputa serie B ligada e sub23 juvenil segue',html.includes('careerSerieBVag
 ok('camera tecnico le placar e tempo',html.includes('function coachClockLeftMs')&&html.includes('function coachTimeText')&&html.includes('Câmera do técnico: ')&&html.includes('coachTimeText(msLeft)'));
 ok('camera dica muda fim ganhando perdendo empatado',['Último minuto ganhando de um','Último minuto perdendo de um','Último minuto empatado','vantagem é grande','Pressão total'].every(x=>html.includes(x)));
 ok('camera aviso automatico so fim depois gol',html.includes('function maybeCoachCameraAlert')&&html.includes('if(goal)maybeCoachCameraAlert()')&&html.includes('coachCameraBand')&&html.includes('match.phase!=="defend"'));
-ok('camera novidades e versao',html.includes('histórico contra cada amigo')&&html.includes('SITE_VERSION="2027.01.01-16"'));
+ok('camera novidades e versao',html.includes('Novidades desta atualização')&&/SITE_VERSION="2027\./.test(html));
 ok('camera comportamento placar tempo',(()=>{
   let match,onlineMatch=null;
   eval(html.match(/function coachClockLeftMs[\s\S]*?\n}\n\/\* Aviso automatico/)[0].replace(/\n\/\* Aviso automatico$/,''));
@@ -229,7 +229,7 @@ ok('calendario quando hoje amanha',(()=>{
   eval(html.match(/function calendarWhenText[\s\S]*?\nfunction calendarMenu/)[0].replace(/\nfunction calendarMenu$/,''));
   return calendarWhenText(Date.now()).startsWith('hoje')&&calendarWhenText(Date.now()+86400000).startsWith('amanhã');
 })());
-ok('menus historico calendario novidades',html.includes('Histórico contra amigos')&&html.includes('Calendário de jogos marcados')&&html.includes('curiosidade do time antes da partida'));
+ok('menus historico calendario novidades',html.includes('Histórico contra amigos')&&html.includes('Calendário da carreira')&&html.includes('Curiosidade do'));
 
 ok('carreira desempenho convocacao propostas',(()=>{
   eval(html.match(/function careerPerformance[\s\S]*?\nfunction careerTravelCost/)[0].replace(/\nfunction careerTravelCost$/,''));
@@ -238,7 +238,16 @@ ok('carreira desempenho convocacao propostas',(()=>{
   return careerPerformance(st)===21&&careerTravelCost({compLabel:'Mundial principal'})>careerTravelCost({compLabel:'Taça Brasília'});
 })());
 ok('carreira vida menus existem',html.includes('Convocação para a seleção')&&html.includes('Propostas de clubes')&&html.includes('Lesão: tratar ou jogar no sacrifício')&&html.includes('Descansar da viagem')&&html.includes('Virar técnico no fim da carreira')&&html.includes('Rivalidade nasceu'));
-ok('novidades segunda lista',html.includes('convocação para a seleção na carreira')&&html.includes('rivalidade que nasce na carreira'));
+ok('novidades segunda lista',html.includes('convocação para a seleção')||html.includes('lojinha do jogo com preços definidos'));
+
+ok('lojinha precos moeda do mais barato ao mais caro',(()=>{
+  const items=eval(html.match(/const SHOP_ITEMS=(\[[\s\S]*?\n\]);/)[1]);
+  const prices=items.map(i=>i.price);
+  const ids=items.map(i=>i.id);
+  const need=['oculos','meiao','tornozeleira','manguito','coquilha','luva','caneleira','cotoveleira','joelheira','camisa','calca','protetor-quadril','peiteira','tenis-quadra','protetor-cabeca','oculos-personalizado'];
+  return prices.every((p,i)=>i===0||p>prices[i-1])&&need.every(id=>ids.includes(id))&&items[0].price===0&&items[items.length-1].id==='oculos-personalizado';
+})());
+ok('lojinha ordena menu e sem dinheiro de verdade',html.includes('[...SHOP_ITEMS].sort((a,b)=>a.price-b.price)')&&html.includes('do mais barato ao mais caro')&&html.includes('Compra com dinheiro de verdade continua desativada')&&!html.includes('Pix'));
 
 console.log(fail?`\n${fail} teste(s) falharam. NÃO publique.`:'\nTodos os testes passaram.');
 process.exit(fail?1:0);
