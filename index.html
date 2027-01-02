@@ -1630,7 +1630,7 @@ const NOVIDADES_TEXTO="Novidades desta atualização, versão dois mil e vinte e
   "Três: o narrador fala o nome de quem fez o gol e o nome do time. "+
   "Quatro: no modo carreira, pedir a bola falando continua ligado sozinho na partida. "+
   "Cinco: modo carreira com temporada do ano inteiro conforme seu time e sua idade: time de São Paulo joga Paulista, Regional e Brasileiro; Capital CETEFE joga Taça Brasília e Regional Centro-Norte, sem Paulista e sem Nacional; até dezessete anos tem Paralimpíadas Escolares e sub-23 tem Jogos Juvenis. "+
-  "Seis: na carreira, time da Série A ou B joga o Brasileiro; time fora do Brasileiro que classifica na semifinal do Regional, com os outros três semifinalistas já no Brasileiro, pega a vaga e joga a Série B na mesma temporada.";
+  "Seis: na carreira, time da Série A ou B joga o Brasileiro; os times fora da Série A e B disputam entre si a vaga na Série B depois do Regional, e quem ganha a disputa joga a Série B na mesma temporada. Se os quatro semifinalistas do Regional já forem da Série A, a vaga é decidida pela tabela do Regional.";
 function novidadesOption(){
   return {label:"Novidades da atualização",detail:"Ouvir o que mudou nesta atualização. Aparece uma vez só.",
     action:()=>{store.set("seenNovidadesVersion",SITE_VERSION);speak(NOVIDADES_TEXTO);
@@ -1673,7 +1673,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.01-12";
+const SITE_VERSION="2027.01.01-13";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -7089,12 +7089,19 @@ function careerRegionalOtherSemifinalists(st,data){
     .filter(t=>t.name!==st.teamName&&careerTeamInBrasileiro(t.name,st.category,data))
     .slice(0,3).map(t=>t.name);
 }
-function careerSerieBVaga(st,f,careerLost){
-  if(!st||st.serieBVaga||careerLost)return "";
-  if(!/Regional/.test(f.compLabel||"")||!/— semifinal$/.test(f.phase||""))return "";
-  if(careerTeamInBrasileiro(st.teamName,st.category))return ""; // ja joga o Brasileiro dele
-  const others=careerRegionalOtherSemifinalists(st);
-  if(others.length<3)return ""; // outros 3 semifinalistas precisam ja estar no Brasileiro
+function careerTeamInSerieA(teamName,cat,data){
+  data=data||DATA;
+  return data.some(c=>/Brasileiro Série A/.test(c.name)&&
+    (cat==="Feminino"?c.fem:c.masc).some(t=>t.name===teamName));
+}
+function careerRegionalTeams(st,data){
+  data=data||DATA;
+  const regional=data.find(c=>/Regional/.test(c.name)&&
+    (st.category==="Feminino"?c.fem:c.masc).some(t=>t.name===st.teamName));
+  if(!regional)return{regional:null,teams:[]};
+  return{regional,teams:(st.category==="Feminino"?regional.fem:regional.masc)};
+}
+function careerInsertSerieB(st,afterCompLabel){
   const bIdx=DATA.findIndex(c=>/Brasileiro Série B/.test(c.name));
   if(bIdx<0)return "";
   const opps=(st.category==="Feminino"?DATA[bIdx].fem:DATA[bIdx].masc)
@@ -7104,6 +7111,63 @@ function careerSerieBVaga(st,f,careerLost){
   const newFixtures=opps.map((opp,i)=>({opp,compLabel:label,oppCompIdx:bIdx,
     phase:label+" — "+(i===opps.length-1?"final":"fase de grupos"),
     played:false,my:null,oppScore:null}));
+  let insertAt=st.fixtures.findIndex(x=>x.compLabel!==afterCompLabel&&!x.played);
+  if(insertAt<0)insertAt=st.fixtures.length;
+  st.fixtures.splice(insertAt,0,...newFixtures);
+  if(st.season&&!st.season.includes(label)){
+    const rIdx=st.season.indexOf(afterCompLabel);
+    st.season.splice(rIdx>=0?rIdx+1:st.season.length,0,label);
+  }
+  st.serieBVaga=true;
+  return label;
+}
+/* Vaga na Serie B pelo Regional (Kaua 01/01/2027, corrigido):
+   time da Serie A ou B joga o Brasileiro dele. Os times fora da
+   A/B disputam entre si a vaga na Serie B depois do Regional:
+   quem ganha a disputa joga a Serie B na mesma temporada. Se os
+   quatro semifinalistas do Regional ja forem da Serie A, a vaga
+   e decidida pela tabela do Regional (melhor colocado entre os
+   de fora, pela forca nas listas do jogo), sem disputa. */
+function careerSerieBVaga(st,f,careerLost){
+  if(!st||st.serieBVaga)return "";
+  const isRegionalEnd=/Regional/.test(f.compLabel||"")&&/— final$/.test(f.phase||"");
+  const isDisputeEnd=f.compLabel==="Disputa da vaga na Série B"&&
+    !st.fixtures.some(x=>x.compLabel===f.compLabel&&!x.played);
+  if(isDisputeEnd){
+    const games=st.fixtures.filter(x=>x.compLabel===f.compLabel&&x.played);
+    const pts=games.reduce((a,x)=>a+(x.my>x.oppScore?3:x.my===x.oppScore?1:0),0);
+    st.serieBDisputa=false;
+    if(pts>=3){
+      const label=careerInsertSerieB(st,f.compLabel);
+      return label?" Você ganhou a disputa entre os times fora da Série A e B e pegou a vaga: vai jogar a Série B nesta temporada!":"";
+    }
+    const winner=(games.find(x=>x.my<x.oppScore)||games[0]||{}).opp||"outro time";
+    return " A vaga na Série B ficou com o "+winner+" na disputa entre os times fora da Série A e B. Desta vez não deu para o "+st.teamName+".";
+  }
+  if(!isRegionalEnd)return "";
+  const {regional,teams}=careerRegionalTeams(st);
+  if(!regional)return "";
+  const outside=teams.filter(t=>t.name!==st.teamName&&!careerTeamInBrasileiro(t.name,st.category));
+  if(careerTeamInSerieA(st.teamName,st.category)){
+    const othersA=teams.filter(t=>t.name!==st.teamName&&careerTeamInSerieA(t.name,st.category));
+    if(othersA.length>=3&&outside.length&&!st.serieBTabela){
+      st.serieBTabela=true;
+      const byTable=outside.slice().sort((a,b)=>(b.strength||0)-(a.strength||0))[0];
+      return " Os quatro semifinalistas do "+f.compLabel+" já são da Série A, então a vaga na Série B foi decidida pela tabela do Regional: ficou com o "+byTable.name+".";
+    }
+    return "";
+  }
+  if(careerTeamInBrasileiro(st.teamName,st.category))return ""; // Serie B: ja joga o Brasileiro dele
+  if(!outside.length){
+    const label=careerInsertSerieB(st,f.compLabel);
+    return label?" Não sobrou outro time fora da Série A e B no Regional, então a vaga na Série B ficou com o "+st.teamName+"!":"";
+  }
+  const regionalIdx=DATA.indexOf(regional);
+  const label="Disputa da vaga na Série B";
+  const opps=outside.slice(0,2);
+  const newFixtures=opps.map((t,i)=>({opp:t.name,compLabel:label,oppCompIdx:regionalIdx,
+    phase:label+" — "+(i===opps.length-1?"final":"fase de grupos"),
+    played:false,my:null,oppScore:null}));
   let insertAt=st.fixtures.findIndex(x=>x.compLabel!==f.compLabel&&!x.played);
   if(insertAt<0)insertAt=st.fixtures.length;
   st.fixtures.splice(insertAt,0,...newFixtures);
@@ -7111,11 +7175,11 @@ function careerSerieBVaga(st,f,careerLost){
     const rIdx=st.season.indexOf(f.compLabel);
     st.season.splice(rIdx>=0?rIdx+1:st.season.length,0,label);
   }
-  st.serieBVaga=true;
-  return " Classificou na semifinal do "+f.compLabel+"! Os outros três semifinalistas, "+
-    others.join(", ")+", já estão no Brasileiro, então o "+st.teamName+
-    " pegou a vaga e vai jogar a Série B nesta temporada!";
+  st.serieBDisputa=true;
+  return " Agora os times fora da Série A e B disputam entre si a vaga na Série B: "+
+    st.teamName+" contra "+opps.map(t=>t.name).join(" e ")+". Quem ganhar a disputa joga a Série B nesta temporada!";
 }
+
 function careerSeasonText(st){
   const plan=st.season&&st.season.length?st.season
     :careerSeasonPlan(st.teamName,st.category,st.athlete,st.idadeFaixa).map(x=>x.label);
