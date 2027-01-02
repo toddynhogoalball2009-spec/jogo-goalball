@@ -1704,7 +1704,8 @@ function markBootOkAndSaveGood(){
 const NOVIDADES_TEXTO="Novidades desta atualização, versão dois mil e vinte e sete. "+
   "Um: no gol, o narrador fala só o nome do time de quem fez o gol, sem falar gol seu nem gol do adversário. "+
   "Dois: na convocação da seleção da carreira, sai a lista inteira dos convocados e só joga quem foi convocado, no treinamento e na competição oficial. Na seleção de base, ninguém com mais de vinte e três anos entra. "+
-  "Três: o microfone de pedir a bola para de desligar e ligar toda hora; ele espera mais antes de religar sozinho.";
+  "Três: o microfone de pedir a bola para de desligar e ligar toda hora; ele espera mais antes de religar sozinho. "+
+  "Quatro: na carreira, sendo atleta você não manda no time: estilo, escalação e substituição quem decide é o técnico. Como capitão, você só sugere ao técnico. Virando técnico, aí você manda.";
 function novidadesOption(){
   return {label:"Novidades da atualização",detail:"Ouvir o que mudou nesta atualização. Aparece uma vez só.",
     action:()=>{store.set("seenNovidadesVersion",SITE_VERSION);speak(NOVIDADES_TEXTO);
@@ -1747,7 +1748,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.02-7";
+const SITE_VERSION="2027.01.02-8";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -4612,9 +4613,8 @@ function pauseMenu(fromMatch=false){
       detail:onlineMatch.spectator?"Pede ao chefe de mesa para parar esta partida e voltar todo mundo para a mesa. Se ele aceitar, você senta num lugar livre e joga a próxima desde o começo, sem entrar no meio do jogo.":"Para esta partida para todo mundo e volta para a mesa, para quem entrou assistindo poder sentar e jogar a próxima desde o começo. O placar zera.",
       action:confirmStopOnlineMatch});
   if(match||onlineMatch)opts.push({label:"Ouvir dica do técnico de IA",detail:"Câmera do técnico: lê placar e tempo que falta e a dica muda conforme o jogo. Igual para todo mundo, sem mostrar a jogada do adversário.",action:()=>{speakCoach(aiCoachTipText());setTimeout(pauseMenu,5200)}});
-  if(match&&match.career){
-    opts.push({label:"Sugestão de substituição do técnico de IA",detail:"Conforme cansaço, placar e tempo. Você decide se troca.",action:()=>{speakCoach(careerSubSuggestionText());setTimeout(pauseMenu,6000)}});
-    opts.push({label:"Fazer substituição",detail:"Trocar um companheiro pelo banco. Você continua em quadra na sua posição.",action:coachSubOut});
+  if(match&&match.career&&!match.coachMode){
+    opts.push({label:"Capitão: sugerir substituição ao técnico",detail:"Você sugere, quem decide é o técnico. Atleta não faz substituição.",action:()=>{careerCaptainSuggestSub();setTimeout(pauseMenu,6000)}});
   }
   if(voiceMenuEnabled&&(match||onlineMatch))opts.push({label:"Falar com o jogo na pausa",detail:"Fale: qual o placar, dica do técnico, pede tempo ou continuar. Só na pausa, nunca por cima da bola.",action:()=>listenVoiceCommand(true)});
   if(match&&match.coachMode){
@@ -7789,9 +7789,10 @@ function careerHub(){const st=careerState();if(!st){careerMenu();return}
   opts.push({label:"Cenários de classificação",
     detail:"O que seu time precisa para classificar ou ser campeão, para quem torcer e a chance estimada.",
     action:()=>scenarioMenu(careerScenarioText(st),careerHub)});
-  opts.push({label:"Escalação sugerida pelo técnico de IA",
-    detail:"Companheiros titulares conforme cansaço, forma e adversário. Você aceita ou troca.",
+  opts.push({label:st.coachCareer?"Escalação sugerida pelo técnico de IA":"Escalação decidida pelo técnico",
+    detail:st.coachCareer?"Ouvir sugestão e decidir como técnico.":"O técnico decide estilo, escalação e substituição. Como capitão, você só sugere.",
     action:careerLineupMenu});
+  if(!st.coachCareer)opts.push({label:"Capitão: sugerir estilo ao técnico",detail:"Sugerir pressão, equilíbrio ou defesa fechada. Quem decide é o técnico.",action:careerCaptainStyleMenu});
   if(st.bulletin)opts.push({label:"Ouvir o boletim da rodada",
     detail:"Resultados, tabela e próximo jogo, em outra voz.",
     action:()=>{speakBulletin(st.bulletin);setTimeout(careerHub,1200)}});
@@ -7826,7 +7827,7 @@ function careerPlayNext(){const st=careerState();if(!st)return;
   careerStartMatch(st,next,myTeam,oppTeam)}
 function careerStartMatch(st,next,myTeam,oppTeam){
   pendingOpponent=oppTeam;pendingCareerMatch=true;pendingCareerPhase=next.phase;pendingCareerPos=(st.posicao===undefined||st.posicao===null)?2:st.posicao;
-  pendingCareerLineup=careerIsSelectionFixture(next)?null:((st.lineup&&st.lineup.length)?st.lineup.slice():null);
+  pendingCareerLineup=careerLineupSuggestion(st).starters.slice(); /* tecnico decide a escalacao do atleta */
   pendingCareerCompLabel=next.compLabel||st.compName;
   pendingCareerEnergy=st.energy??85;
   speak("Partida da carreira: "+next.phase+". "+myTeam.name+" contra "+next.opp+". "+(careerIsSelectionFixture(next)?careerSelectionSquadText(st)+" ":"")+"Você joga como "+st.athlete+", "+CAREER_POS_NAMES[pendingCareerPos]+", defendendo só a sua área. Moral "+(st.moral??50)+", torcida "+(st.torcida??50)+", energia "+(st.energy??85)+" de 100."+
@@ -8477,13 +8478,43 @@ function careerLineupText(st){
   return "Escalação sugerida pelo técnico de IA para "+st.athlete+", do "+st.teamName+". Você de "+pos+
     ", com "+sug.starters.join(" e ")+" de companheiros titulares"+
     (sug.bench.length?". No banco, prontos para entrar: "+sug.bench.join(" e "):"")+". "+sug.reason+
-    "Você aceita ou troca: a inteligência sugere, quem decide é você.";
+    (st.coachCareer?"Você aceita ou troca: como técnico, quem decide é você.":"Quem decide é o técnico. Como atleta e capitão, você só pode sugerir.")
+}
+function careerCaptainStyleMenu(){
+  const st=careerState();if(!st){careerMenu();return}
+  const styles=[["pressão total","apertar o ataque"],["equilíbrio","defender e atacar com calma"],["defesa fechada","segurar o placar"]];
+  showMenu("Capitão: sugerir estilo ao técnico",styles.map(([style,detail])=>({label:"Sugerir "+style,detail:"Sugestão do capitão: "+detail+". O técnico decide.",action:()=>{
+    const accept=(st.moral??50)>=45;
+    if(accept){st.coachStyle=style;careerSave(st);speakCoach("Sugestão do capitão ouvida. Decisão do técnico: vamos de "+style+".")}
+    else speakCoach("Sugestão do capitão ouvida. Decisão do técnico: manter o estilo atual por enquanto.");
+    setTimeout(careerHub,3500)}})).concat([{label:"Voltar para a carreira",action:careerHub}]),
+  "Como capitão, você sugere o estilo. Quem decide é o técnico.",careerHub);
+}
+function careerCaptainSuggestSub(){
+  if(!match||!match.career)return;
+  const bench=match.myBench||[];
+  if(!bench.length){speakCoach("Capitão, ouvi sua sugestão. Decisão do técnico: sem reserva no banco, seguimos com quem está em quadra.");return}
+  const st=careerState();const fatigue=(st&&st.fatigue)||{};
+  const companions=match.myPlayers.map((name,i)=>({name,i})).filter(x=>x.i!==match.careerPos);
+  const tired=companions.slice().sort((a,b)=>(fatigue[b.name]||0)-(fatigue[a.name]||0))[0];
+  const fresh=bench.slice().sort((a,b)=>(fatigue[a]||0)-(fatigue[b]||0))[0];
+  const late=(match.half||1)===2;
+  if((fatigue[tired.name]||0)>=2||late){
+    match.myPlayers[tired.i]=fresh;match.myBench=bench.filter(x=>x!==fresh);match.myBench.push(tired.name);
+    speakCoach("Capitão, ouvi sua sugestão. Decisão do técnico: substituição feita. Sai "+tired.name+", entra "+fresh+". Você continua na sua posição.");
+  }else speakCoach("Capitão, ouvi sua sugestão. Decisão do técnico: manter o time por enquanto, sem substituição agora.");
 }
 function careerLineupMenu(){
   const st=careerState();if(!st){careerMenu();return}
   const sug=careerLineupSuggestion(st);
   const text=careerLineupText(st);
   const opts=[];
+  if(!st.coachCareer){
+    opts.push({label:"Capitão: sugerir estilo ao técnico",detail:"Você sugere, o técnico decide.",action:careerCaptainStyleMenu});
+    opts.push({label:"Voltar para a carreira",action:careerHub});
+    showMenu("Escalação decidida pelo técnico",opts,text+" Deslize para passar e toque duas vezes para escolher.",careerHub);
+    speakCoach(text);return;
+  }
   if(sug.starters.length)opts.push({label:"Aceitar a escalação sugerida: "+sug.starters.join(" e "),
     detail:"Eles entram de titulares com você na próxima partida da carreira.",
     action:()=>{st.lineup=sug.starters.slice();careerSave(st);
@@ -8531,7 +8562,7 @@ function careerSubSuggestionText(){
   else why="Troca de fôlego para manter o ritmo";
   return "Técnico de IA sugere substituição: sai "+tired.name+", entra "+fresh+". "+why+
     ". Placar: "+match.my.name+" "+match.myScore+", "+match.opp.name+" "+match.oppScore+
-    (ms!==null?", "+coachTimeText(ms):"")+". Você decide: na pausa, Fazer substituição.";
+    (ms!==null?", "+coachTimeText(ms):"")+". Como atleta, você não decide: na pausa, o capitão pode sugerir ao técnico.";
 }
 function leagueBulletinText(st,beforeOrder){
   const results=(st.lastRoundResults||[]).map(r=>r.a+" "+r.ga+", "+r.b+" "+r.gb).join(". ");
