@@ -824,7 +824,7 @@ const goalClips={bola:"data:audio/mpeg;base64,SUQzBAAAAAABBlRYWFgAAAASAAADbWFqb3
 // fora) e tocada por elemento de áudio destravado no toque: no iPhone o
 // caminho antigo (buscar, decodificar e tocar pelo AudioContext parado)
 // fazia a bola não aparecer no site.
-const ballPool=[];let ballPoolIdx=0,ballPan=null,ballFilter=null;
+const ballPool=[];let ballPoolIdx=0,ballPan=null,ballFilter=null,ballGain=null;
 function primeBall(){
   if(ballPool.length)return;
   const a=new Audio(goalClips.bola);a.preload="auto";try{a.load()}catch(e){}ballPool.push(a);
@@ -832,12 +832,13 @@ function primeBall(){
   // mesmo arremessando para a esquerda ou para a direita.
   try{const ac=audio();if(ac.createStereoPanner&&ac.createMediaElementSource){
     const src=ac.createMediaElementSource(a);ballPan=ac.createStereoPanner();ballPan.pan.value=0;
-    src.connect(ballPan);ballFilter=ac.createBiquadFilter();ballFilter.type="lowpass";ballFilter.frequency.value=18000;ballPan.connect(ballFilter);ballFilter.connect(ac.destination);}}catch(e){ballPan=null;ballFilter=null}
+    src.connect(ballPan);ballFilter=ac.createBiquadFilter();ballFilter.type="lowpass";ballFilter.frequency.value=18000;ballGain=ac.createGain();ballGain.gain.value=1;ballPan.connect(ballFilter);ballFilter.connect(ballGain);ballGain.connect(ac.destination);}}catch(e){ballPan=null;ballFilter=null;ballGain=null}
 }
 function playBallClip(zone,force,curveFrom=-1,type=1){
   primeBall();
   try{audio()}catch(e){}
-  if(ballFilter)try{const ac0=audio();ballFilter.frequency.setValueAtTime(type===0?850:18000,ac0.currentTime)}catch(e){} /* mesma bola do Bryan: lisa rola abafada/contínua, quicada bate clara; ritmo não muda */
+  if(ballFilter)try{const ac0=audio();ballFilter.frequency.setValueAtTime(type===0?1300:18000,ac0.currentTime)}catch(e){} /* mesma bola do Bryan: lisa rola abafada/contínua, quicada bate clara; ritmo não muda. Corte da lisa subiu de 850 para 1300 a pedido do Icaro (02/01/2027): o guizo sumia. */
+  if(ballGain)try{const ac1=audio();ballGain.gain.setValueAtTime(type===0?1.7:1,ac1.currentTime)}catch(e){} /* lisa mais alta para compensar o abafado, sem passar a quicada */
   if(ballPan)try{
     const ac=audio(),now=ac.currentTime;
     ballPan.pan.cancelScheduledValues(now);
@@ -1725,7 +1726,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.02-3";
+const SITE_VERSION="2027.01.02-4";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
