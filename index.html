@@ -1014,7 +1014,11 @@ function goalSound(mine){
     [392,330,262].forEach((f,i)=>tone(f,.35,0,.16,"sine",i*.22));
     buzz(200);}
 }
-const menuMove=()=>tone(660,.08,0,.18), menuOk=()=>{tone(740,.1,0,.2);tone(1046,.14,0,.2,"sine",.1)};
+/* Sons de menu so dentro da partida: nos menus eles acordavam a
+   sessao de audio do jogo e abafavam o leitor de telas no iPhone
+   (Icaro, 02/01/2027, ao abrir as Configuracoes). */
+const menuSoundAllowed=()=>!!((typeof match!=="undefined"&&match)||(typeof onlineMatch!=="undefined"&&onlineMatch)||readerGate);
+const menuMove=()=>{if(menuSoundAllowed())tone(660,.08,0,.18)}, menuOk=()=>{if(menuSoundAllowed()){tone(740,.1,0,.2);tone(1046,.14,0,.2,"sine",.1)}};
 /* Menu deslizando + toque duplo */
 let menu=null, sel=0, lastTap=0, touchStart=null;
 let navStack=[], currentBack=null, restoringNav=false;
@@ -1743,7 +1747,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.02-5";
+const SITE_VERSION="2027.01.02-6";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
