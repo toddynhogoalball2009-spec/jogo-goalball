@@ -1615,6 +1615,7 @@ function markBootOkAndSaveGood(){
     }}).catch(()=>{})}catch(e){}
 }
 function mainMenu(){
+  stopCareerVoice();
   markBootOkAndSaveGood();
   match=null;onlineMatch=null;setNarratorMatchMode(false);startInviteWatcher();
   const trophyDescription=trophyDescriptionSpoken?"":" Imagem de entrada: quadra de mundial à noite, refletores acesos, bandeirinhas de vários países e, no meio, troféu dourado grande com uma bola de goalball azul de pontinhos amarelos.";
@@ -1647,7 +1648,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.01-8";
+const SITE_VERSION="2027.01.01-9";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -3336,12 +3337,75 @@ function coachSubIn(outIdx){
    faz o companheiro tocar para voce na maioria das vezes. */
 const CAREER_POS_NAMES=["ala esquerda","pivô","ala direita"];
 let pendingCareerPos=null, careerAskTapAt=0;
-function careerAskBall(){
-  if(!match||!match.career||match.phase==="finished"||match.paused)return;
-  if(match.careerAskBall){speak("Você já pediu a bola. Espera a próxima posse do seu time.",false);return}
+function careerAskBall(fromVoice){
+  if(!match||!match.career||match.phase==="finished"||match.paused)return false;
+  if(match.careerAskBall){if(!fromVoice)speak("Você já pediu a bola. Espera a próxima posse do seu time.",false);return false}
   match.careerAskBall=true;buzz(50);
   speak("Você pediu a bola! Na próxima posse, seu companheiro pode tocar para você arremessar.",false);
   statusEl.textContent="Você pediu a bola.";
+  return true;
+}
+/* Pedir a bola falando (Kaua 01/01/2027): toque nao deu para ele,
+   entao na partida da carreira o microfone fica ouvindo sozinho, ja
+   ligado, sem apertar nada. Falar "pedir a bola" (ou "toca pra mim",
+   "passa a bola", "bola pra mim") pede na hora, pelo resultado
+   parcial do reconhecimento. Botao Pedir a bola continua de reserva.
+   So na partida da carreira: pausa, fim ou sair desliga. Resultado
+   enquanto o narradorzinho esta falando e ignorado, para a voz do
+   proprio jogo nao pedir a bola sozinha. */
+let careerVoiceRec=null,careerVoiceOn=false,careerVoiceWarned=false,careerVoiceRestartAt=0;
+function careerVoiceWantsBall(text){
+  const t=normVoice(text);if(!t)return false;
+  if(/^(voce|ele|ela) pediu/.test(t))return false; // eco do narrador
+  return /(pedir|pede|pedindo) (a )?bola/.test(t)
+    ||/(toca|passa|manda|joga) (a bola )?(pra|para) mim/.test(t)
+    ||/bola (pra|para) mim/.test(t)
+    ||/^(aqui|to livre|estou livre)$/.test(t);
+}
+function careerVoiceShouldListen(){
+  return !!(match&&match.career&&!match.paused&&match.phase!=="finished");
+}
+function startCareerVoice(){
+  if(careerVoiceOn||!careerVoiceShouldListen())return;
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){
+    if(!careerVoiceWarned){careerVoiceWarned=true;
+      setTimeout(()=>{if(careerVoiceShouldListen())speak("Este aparelho não tem reconhecimento de voz aqui, então pedir a bola falando não ligou. Use o botão Pedir a bola na tela.",false)},6000);}
+    return;
+  }
+  try{
+    const rec=new SR();
+    rec.lang="pt-BR";rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=3;
+    careerVoiceRec=rec;careerVoiceOn=true;
+    rec.onresult=e=>{
+      if(!careerVoiceShouldListen())return;
+      if("speechSynthesis" in window&&speechSynthesis.speaking)return; // nao ouvir o narrador
+      for(let i=e.resultIndex;i<e.results.length;i++)
+        for(let j=0;j<e.results[i].length;j++)
+          if(careerVoiceWantsBall(e.results[i][j].transcript)){careerAskBall(true);return}
+    };
+    rec.onerror=e=>{
+      if(e&&(e.error==="not-allowed"||e.error==="service-not-allowed")){
+        careerVoiceOn=false;careerVoiceRec=null;
+        if(!careerVoiceWarned){careerVoiceWarned=true;
+          if(careerVoiceShouldListen())speak("O microfone não foi liberado, então pedir a bola falando não ligou. Use o botão Pedir a bola na tela, ou libere o microfone do jogo nas permissões do aparelho.",false);}
+      }
+      // no-speech, network e aborted: onend religa sozinho
+    };
+    rec.onend=()=>{
+      if(careerVoiceRec===rec){careerVoiceRec=null;careerVoiceOn=false}
+      if(careerVoiceShouldListen()&&Date.now()>=careerVoiceRestartAt){
+        careerVoiceRestartAt=Date.now()+1200;
+        setTimeout(startCareerVoice,700);
+      }
+    };
+    rec.start();
+  }catch(e){careerVoiceOn=false;careerVoiceRec=null;
+    if(careerVoiceShouldListen())setTimeout(startCareerVoice,2500);}
+}
+function stopCareerVoice(){
+  const rec=careerVoiceRec;careerVoiceRec=null;careerVoiceOn=false;
+  if(rec){try{rec.onend=null;rec.onerror=null;rec.onresult=null;rec.stop()}catch(e){}}
 }
 function careerCompanionThrow(){
   if(!match||match.paused||match.phase!=="wait")return;
@@ -3398,10 +3462,11 @@ function startOfflineNow(myTeam,bot=null){
   menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>'+(match.career?'<button class="opt" id="askball">Pedir a bola</button>':"");
   $("#pause").onclick=()=>pauseMenu(true);
   if(match.career&&$("#askball"))$("#askball").onclick=()=>careerAskBall();
+  if(match.career)startCareerVoice(); else stopCareerVoice();
   setCourtVisual(true);
   if(isAnthemCompetition(DATA[compIdx].name))showCountryFlags(myTeam.name,opp.name); else hideCountryFlags();
   const who=mode===1&&person?(" Você joga como "+person+"."):"";
-  const careerPosText=(match.career&&match.careerPos!==null)?(" No modo carreira você é "+CAREER_POS_NAMES[match.careerPos]+": defende só a sua área e arremessa só por você. "+match.myPlayers.map((n,z)=>z===match.careerPos?null:(CAREER_POS_NAMES[z]+" "+n)).filter(Boolean).join(" e ")+" defendem e arremessam nas áreas deles. Para pedir a bola, toque duas vezes na tela, aperte o botão Pedir a bola ou a tecla B."):"";
+  const careerPosText=(match.career&&match.careerPos!==null)?(" No modo carreira você é "+CAREER_POS_NAMES[match.careerPos]+": defende só a sua área e arremessa só por você. "+match.myPlayers.map((n,z)=>z===match.careerPos?null:(CAREER_POS_NAMES[z]+" "+n)).filter(Boolean).join(" e ")+" defendem e arremessam nas áreas deles. Para pedir a bola, é só falar pedir a bola a qualquer hora: o microfone já fica ouvindo nesta partida. Também dá pelo botão Pedir a bola na tela."):"";
   const scenarioText=entranceEnabled?(" Tempo: "+matchDurationLabel()+"."):(match.solo?(" Só com um: "+myName+" contra "+match.oppPlayers[0]+"."):(" Em quadra: "+match.myPlayers.join(", ")+". Adversário: "+match.oppPlayers.join(", ")+"."))+" Tempo: "+matchDurationLabel()+".";
   speak((bot?("Bot "+bot.name+" na sua mesa"+", categoria "+bot.category+", nível "+levels[bot.level]+". "):"")+
     (match.coachMode?("Modo técnico. Você comanda o "+myTeam.name+", que joga sozinho. "):"Começa a partida. ")+myTeam.name+" contra "+opp.name+", "+DATA[compIdx].name+", categoria "+category+"."+(match.coachMode?"":who)+careerPosText+scenarioText+
@@ -3787,6 +3852,7 @@ function startPenalties(){
   setTimeout(()=>{if(match===m&&!m.paused&&m.phase==="intro")nextTurn(true)},4600);
 }
 function finishMatch(){
+  stopCareerVoice();
   narratorSilentCounter=false;if(match){match.counter=false;match.counterActive=false}
   if(!match||match.phase==="finished")return;
   if(needsTiebreak(match)&&!match.tiebreak){startGoldenGoal();return}
@@ -3848,6 +3914,7 @@ function aiCoachTipText(){
 }
 
 function pauseMenu(fromMatch=false){
+  stopCareerVoice();
   try{stopHeart()}catch(e){}
   // Pausar de verdade para a fala do lance fora do app, para o narrador
   // não falar por cima do menu de pausa. Os redesenhos do menu depois
@@ -3858,7 +3925,7 @@ function pauseMenu(fromMatch=false){
   const score=match?scoreText():(onlineMatch&&onlineMatch.table?("Placar: "+onlineMatch.table.hostTeam+" "+onlineMatch.table.scoreHost+", "+onlineMatch.table.guestTeam+" "+onlineMatch.table.scoreGuest+"."):"");
   const opts=[
     {label:onlineMatch&&!onlineMatch.waiting?(onlineMatch.spectator?"Continuar assistindo":"Continuar jogando"):"Continuar partida",action:()=>{
-      if(match){match.paused=false;resumeMatchClock();menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>'+(match.career?'<button class="opt" id="askball">Pedir a bola</button>':"");$("#pause").onclick=()=>pauseMenu(true);if(match.career&&$("#askball"))$("#askball").onclick=()=>careerAskBall();
+      if(match){match.paused=false;resumeMatchClock();menu=null;optsEl.innerHTML='<button class="opt" id="pause">Pausar e voltar aos menus</button>'+(match.career?'<button class="opt" id="askball">Pedir a bola</button>':"");$("#pause").onclick=()=>pauseMenu(true);if(match.career&&$("#askball"))$("#askball").onclick=()=>careerAskBall();if(match.career)startCareerVoice();
         speak("Jogo retomado. "+scoreText());
         if(match.coachMode){speak("Seu time continua jogando sozinho. Dois dedos pausa para substituição e tempo pedido.",false);if(match.phase==="intro")nextTurn(true);else if(match.phase!=="wait"&&match.phase!=="referee"&&match.phase!=="defend")nextTurn(match.nextMyAttack!==false)}
         else if(match.phase==="attack")speak("Sua vez de atacar. "+attackHowTo,false);
