@@ -43,3 +43,5 @@ As três prevenções de bug combinadas com Kauã:
 - Jornalista da carreira: entrevista falada em outra voz na estreia, quartas, semifinal, final e jogo importante do grupo; tres respostas mexem moral/torcida; pular entrevista nunca trava a partida.
 
 - Carreira por posição: escolhe ala esquerda, pivô ou ala direita; defende só a sua área, outro ala e pivô defendem/arremessam nas áreas deles; pedir a bola com toque duplo, botão ou tecla B, companheiro toca na maioria das vezes.
+
+- Carreira pedir a bola falando: microfone ja ligado e ouvindo sem parar so na partida da carreira, falar pedir a bola pede na hora; botao Pedir a bola de reserva; pausa, fim ou sair desliga; voz do narrador nao pede sozinha.
