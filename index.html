@@ -1629,15 +1629,10 @@ function markBootOkAndSaveGood(){
    atualiza, a primeira opcao do menu conta o que mudou, uma vez
    so. Depois de ouvir, some do menu ate a proxima atualizacao. */
 const NOVIDADES_TEXTO="Novidades desta atualização, versão dois mil e vinte e sete. "+
-  "Um: histórico contra cada amigo, vitórias, empates, derrotas e último placar. "+
-  "Dois: calendário de jogos marcados, com aviso quando estiver chegando a hora. "+
-  "Três: curiosidade do time antes da partida, só dado das listas do jogo. "+
-  "Quatro: convocação para a seleção na carreira conforme o desempenho. "+
-  "Cinco: propostas de clubes de verdade na carreira, você aceita ou recusa. "+
-  "Seis: lesão e recuperação, tratar ou jogar no sacrifício. "+
-  "Sete: viagem e cansaço na temporada, descansar ou treinar entre os jogos. "+
-  "Oito: virar técnico no fim da carreira. "+
-  "Nove: rivalidade que nasce na carreira, com clima de final no reencontro.";
+  "Um: menu principal mais limpo, sem calendário, sem trocar de jogador e sem jogar com nome real. "+
+  "Dois: calendário só no modo carreira, com próximo jogo e os jogos seguintes. "+
+  "Três: lojinha do jogo na carreira com tudo de goalball: cotoveleira, joelheira, caneleira, manguito, peiteira, coquilha, protetor de quadril, luva, tornozeleira, óculos personalizado, camisa, calça e meião personalizados. "+
+  "Você começa só com o óculos e compra o resto com moedas do jogo, ganhas jogando. Equipamento de proteção diminui a chance de lesão. Sem dinheiro de verdade.";
 function novidadesOption(){
   return {label:"Novidades da atualização",detail:"Ouvir o que mudou nesta atualização. Aparece uma vez só.",
     action:()=>{store.set("seenNovidadesVersion",SITE_VERSION);speak(NOVIDADES_TEXTO);
@@ -1655,14 +1650,11 @@ function mainMenu(){
     {label:"Jogar online",detail:"Conta com nome de usuário e senha, mesas de até seis jogadores e bot na sua mesa.",action:enterOnline},
     {label:"Jogar offline",detail:"Partida offline nas competições ou modo carreira offline com um atleta real, tudo sem internet.",action:offlineMenu},
     {label:"Histórico contra amigos",detail:"Quantas vezes você jogou contra cada amigo, vitórias, empates, derrotas e último placar.",action:()=>friendHistoryMenu(mainMenu)},
-    {label:"Calendário de jogos marcados",detail:"Marcar dia e hora de jogo com a galera e receber aviso quando estiver chegando.",action:calendarMenu},
     {label:"Desafio do dia",detail:"Um desafio novo por dia, com medalha e progresso salvo neste aparelho.",action:dailyChallengeMenu},
     {label:"Evento ao vivo",detail:"Na semana do campeonato, a transmissão aparece aqui. Por enquanto, jogue o evento.",action:liveEventMenu},
     {label:"Música, colar link",detail:"Cole um link e a música toca no jogo. Só para quando você quiser.",action:musicMenu},
-    {label:"Escolher jogador ou jogar com meu nome",detail:"Escolher uma pessoa real do elenco para jogar como ela, ou jogar com seu nome.",action:chooseMode},
     {label:"Ideias para o jogo",detail:"Ideias públicas de quem joga, com voto de apoio. Escreva a sua e apoie as que você gostar.",action:ideaMenu},
     {label:"Configurações",detail:"Vibração, volumes e velocidade da voz.",action:settingsMenu},
-    {label:"Trocar jogador atual",detail:"Jogador atual: "+profile+".",action:editProfile},
   ];
   if(voiceMenuEnabled)mainOpts.unshift(voiceMenuOption());
   if(updateAvailable)mainOpts.unshift(updateMenuOption());
@@ -1683,7 +1675,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.01-16";
+const SITE_VERSION="2027.01.02-1";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -1974,6 +1966,93 @@ function careerMaybeCallUp(st){
   if(st.season&&!st.season.includes(label))st.season.push(label);
   return " Convocação! "+st.athlete+" foi chamado para a "+label+" pelo desempenho na temporada. O jogo da seleção contra "+opp.name+" entrou no seu calendário.";
 }
+
+/* Lojinha do jogo (Kaua 02/01/2027): comeca so com o oculos, compra o
+   resto com MOEDAS DO JOGO ganhas jogando. Sem dinheiro de verdade e
+   sem anuncio por enquanto: cobranca real so se Kaua confirmar depois.
+   Protecao diminui a chance de lesao na carreira; personalizado sobe
+   moral/torcida um pouquinho ao comprar. */
+const SHOP_ITEMS=[
+ {id:"oculos",name:"Óculos",price:0,protect:6,detail:"Você já tem o óculos. É o equipamento inicial."},
+ {id:"oculos-personalizado",name:"Óculos personalizado",price:120,protect:10,detail:"Óculos do seu jeito. Protege mais que o comum."},
+ {id:"cotoveleira",name:"Cotoveleira",price:80,protect:14,detail:"Protege o cotovelo na defesa. Menos lesão."},
+ {id:"joelheira",name:"Joelheira",price:80,protect:14,detail:"Protege o joelho na defesa. Menos lesão."},
+ {id:"peiteira",name:"Peiteira",price:100,protect:14,detail:"Protege o peito da bola forte. Menos lesão."},
+ {id:"coquilha",name:"Coquilha",price:60,protect:10,detail:"Proteção importante em quadra. Menos lesão."},
+ {id:"camisa",name:"Camisa personalizada",price:90,protect:0,detail:"Camisa do seu jeito. A torcida gosta."},
+ {id:"calca",name:"Calça personalizada",price:90,protect:6,detail:"Calça do seu jeito e protege a perna um pouco."},
+ {id:"meiao",name:"Meião personalizado",price:50,protect:4,detail:"Meião do seu jeito e protege um pouco."},
+ {id:"caneleira",name:"Caneleira",price:70,protect:12,detail:"Protege a canela na defesa. Menos lesão."},
+ {id:"manguito",name:"Manguito",price:60,protect:10,detail:"Protege o antebraço no arremesso e na defesa. Menos lesão."},
+ {id:"protetor-quadril",name:"Protetor de quadril",price:90,protect:12,detail:"Protege o quadril ao cair defendendo. Menos lesão."},
+ {id:"luva",name:"Luva de goalball",price:70,protect:8,detail:"Protege a mão e ajuda a segurar a bola. Menos lesão."},
+ {id:"tornozeleira",name:"Tornozeleira",price:50,protect:8,detail:"Firma o tornozelo em quadra. Menos lesão."},
+];
+function shopState(){
+  const s=store.get("lojinha",null)||{};
+  if(!Array.isArray(s.owned))s.owned=["oculos"];
+  if(!s.owned.includes("oculos"))s.owned.unshift("oculos");
+  if(typeof s.coins!=="number")s.coins=100;
+  return s;
+}
+function shopSave(s){store.set("lojinha",s)}
+function shopProtection(s){
+  s=s||shopState();
+  return SHOP_ITEMS.filter(i=>s.owned.includes(i.id)).reduce((a,i)=>a+i.protect,0);
+}
+function shopInjuryChance(base,s){
+  const factor=Math.max(.25,1-shopProtection(s)/100);
+  return base*factor;
+}
+function shopEarnCoins(amount){
+  const s=shopState();s.coins+=amount;shopSave(s);return s.coins;
+}
+function shopMenu(){
+  const st=careerState();const s=shopState();
+  const opts=SHOP_ITEMS.map(item=>{
+    const owned=s.owned.includes(item.id);
+    return {label:item.name+(owned?" — você já tem":" — "+item.price+" moedas do jogo"),
+      detail:item.detail+(item.protect?" Proteção contra lesão: "+item.protect+".":""),
+      action:()=>{
+        if(owned){speak("Você já tem "+item.name+".");setTimeout(shopMenu,800);return}
+        if(s.coins<item.price){speak("Faltam moedas do jogo para "+item.name+". Você tem "+s.coins+" moedas e ele custa "+item.price+". Jogue partidas da carreira para ganhar mais moedas.");setTimeout(shopMenu,1200);return}
+        showMenu("Comprar "+item.name,[
+          {label:"Comprar por "+item.price+" moedas do jogo",action:()=>{
+            const cur=shopState();
+            if(cur.coins<item.price||cur.owned.includes(item.id)){shopMenu();return}
+            cur.coins-=item.price;cur.owned.push(item.id);shopSave(cur);
+            if(st&&!item.protect){st.torcida=Math.min(100,(st.torcida??50)+3);careerSave(st)}
+            speak("Comprou "+item.name+"! Moedas do jogo restantes: "+cur.coins+". Proteção contra lesão agora: "+shopProtection(cur)+".");
+            setTimeout(shopMenu,1200)}},
+          {label:"Não comprar agora",action:shopMenu},
+        ],item.name+", "+item.price+" moedas do jogo. Você tem "+s.coins+" moedas. "+item.detail+" Sem dinheiro de verdade.",shopMenu);
+      }};
+  });
+  opts.push({label:"Voltar para a carreira",action:careerHub});
+  showMenu("Lojinha do jogo",opts,
+    "Lojinha do jogo. Você tem "+s.coins+" moedas do jogo, ganhas jogando, sem dinheiro de verdade. "+
+    "Você começa só com o óculos e compra o resto aqui. Equipamento de proteção diminui a chance de lesão na carreira: sua proteção agora é "+shopProtection(s)+". "+
+    "Deslize para passar pelos itens e toque duas vezes para escolher.",careerHub);
+}
+/* Calendario so do modo carreira (Kaua 02/01/2027): proximo jogo e os
+   seguintes, na ordem da temporada. Fora da sala principal. */
+function careerCalendarText(st){
+  const next=st.fixtures.filter(f=>!f.played);
+  if(!next.length)return "Calendário da carreira: temporada encerrada, nenhum jogo pela frente.";
+  const parts=next.slice(0,6).map((f,i)=>(i===0?"Próximo jogo":"Depois")+": "+f.phase+" contra "+f.opp+(f.compLabel?", "+f.compLabel:""));
+  return "Calendário da carreira de "+st.athlete+", "+st.teamName+". "+parts.join(". ")+"."+
+    (next.length>6?" E mais "+(next.length-6)+" jogos depois desses.":"");
+}
+function careerCalendarMenu(){
+  const st=careerState();if(!st){careerMenu();return}
+  const next=st.fixtures.filter(f=>!f.played);
+  const opts=next.slice(0,8).map((f,i)=>({label:(i===0?"Próximo jogo":"Depois")+": "+f.phase+" contra "+f.opp,
+    detail:(f.compLabel||st.compName)+"."+(st.rival&&f.opp===st.rival?" É o seu rival: clima de final.":""),
+    action:()=>{speak((i===0?"Próximo jogo":"Depois")+": "+f.phase+" contra "+f.opp+", "+(f.compLabel||st.compName)+".");setTimeout(careerCalendarMenu,900)}}));
+  if(!opts.length)opts.push({label:"Temporada encerrada, nenhum jogo pela frente",action:careerHub});
+  opts.push({label:"Voltar para a carreira",action:careerHub});
+  showMenu("Calendário da carreira",opts,careerCalendarText(st)+" Deslize para passar e toque duas vezes para ouvir.",careerHub);
+}
 function careerAfterMatchLife(st,f,won,lost){
   let msg="";
   const cost=careerTravelCost(f);
@@ -1983,7 +2062,9 @@ function careerAfterMatchLife(st,f,won,lost){
     st.rival=f.opp;
     msg+=" Rivalidade nasceu: o "+f.opp+" virou seu rival. O próximo jogo contra ele vai ter clima de final.";
   }
-  if(!st.injured&&Math.random()<(st.energy<40?.22:.08)){
+  const coinsWon=won?40:(lost?10:20);shopEarnCoins(coinsWon);
+  msg+=" Você ganhou "+coinsWon+" moedas do jogo para a lojinha.";
+  if(!st.injured&&Math.random()<shopInjuryChance(st.energy<40?.22:.08)){
     st.injured=1;
     msg+=" Você saiu machucado deste jogo. No hub da carreira, escolha tratar e ficar fora um jogo, ou jogar no sacrifício com risco de piorar.";
   }
@@ -4927,7 +5008,6 @@ function onlineMenu(){
     {label:"Ranking dos jogadores",detail:"Vitórias, gols e defesas de quem joga online.",action:fetchRanking},
     {label:"Meus amigos",action:fetchFriends},
     {label:"Histórico contra amigos",detail:"Seu histórico contra cada amigo nas partidas online.",action:()=>friendHistoryMenu(onlineMenu)},
-    {label:"Calendário de jogos marcados",detail:"Marcar jogo com a galera e receber aviso.",action:calendarMenu},
     {label:"Ideias para o jogo",detail:"Ideias públicas com voto de apoio, da mais apoiada para a menos apoiada.",action:ideaMenu},
     {label:"Histórico",detail:onlineHistoryVisible?"Aperte de novo para ocultar o histórico.":"Aperte para mostrar o histórico.",action:toggleOnlineHistory}
   );
@@ -7573,6 +7653,12 @@ function careerHub(){const st=careerState();if(!st){careerMenu();return}
   opts.push({label:"Temporada do ano inteiro",
     detail:careerSeasonText(st),
     action:()=>{speak(careerSeasonText(st)+(next?" Próximo jogo: "+next.phase+" contra "+next.opp+".":""));setTimeout(careerHub,900)}});
+  opts.push({label:"Calendário da carreira",
+    detail:next?"Próximo jogo: "+next.phase+" contra "+next.opp+". Depois, os jogos seguintes da temporada.":"Temporada encerrada.",
+    action:careerCalendarMenu});
+  opts.push({label:"Lojinha do jogo",
+    detail:"Cotoveleira, joelheira, caneleira, manguito, peiteira, coquilha, protetor de quadril, luva, tornozeleira, óculos personalizado, camisa, calça e meião. Moedas do jogo ganhas jogando, sem dinheiro de verdade. Proteção diminui a lesão.",
+    action:shopMenu});
   opts.push({label:"Cenários de classificação",
     detail:"O que seu time precisa para classificar ou ser campeão, para quem torcer e a chance estimada.",
     action:()=>scenarioMenu(careerScenarioText(st),careerHub)});
