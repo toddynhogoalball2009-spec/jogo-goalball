@@ -499,6 +499,32 @@ function interruptCurrentSpeech(){
   cancelNativeSpeech();
   if(item&&item.finish)item.finish();
 }
+/* Trava de falas na defesa (02/01/2027): enquanto o jogador defende
+   pelo som da bola, fala de prioridade baixa (tecnico 0, jornalista,
+   boletim e chat 1) nao comeca; espera na fila e entra depois que a
+   defesa resolve. Fala essencial (prioridade 2 ou mais: arbitro,
+   resultado) nao e segurada. Se fala baixa ja estiver tocando quando
+   a janela abre, ela e cortada para nao falar por cima da bola. */
+function defenseSpeechGateActive(){
+  try{
+    if(typeof match!=="undefined"&&match&&match.phase==="defend"&&!match.coachMode)return true;
+    if(typeof onlineMatch!=="undefined"&&onlineMatch&&onlineMatch.phase==="defend"&&!onlineMatch.spectator)return true;
+  }catch(e){}
+  return false;
+}
+let defensePumpTimer=null;
+function scheduleDefensePump(){
+  if(defensePumpTimer)return;
+  defensePumpTimer=setTimeout(()=>{defensePumpTimer=null;pumpSpeech()},200);
+}
+function guardSpeechForDefense(){
+  // Chamado quando a janela de defesa do jogador abre (offline e
+  // online): corta fala baixa em andamento, desliga o microfone da
+  // carreira e limpa o texto de status, que nao pode mostrar o lado.
+  if(currentSpeechItem&&(currentSpeechItem.priority??1)<2)interruptCurrentSpeech();
+  try{stopCareerVoice();ensureCareerVoiceRestart()}catch(e){}
+  try{statusEl.textContent="Defenda pelo som da bola."}catch(e){}
+}
 let narratorSilentCounter=false;
 /* Decisão do Todynho (21/12/2026): narradorzinho SÓ na hora de jogar.
    Nos menus quem fala é o TalkBack/VoiceOver: speak() fora da partida
@@ -513,6 +539,8 @@ function setNarratorMatchMode(on){
 function endCounterSilence(){narratorSilentCounter=false}
 function silenceNarratorForCounter(){
   narratorSilentCounter=true;
+  try{statusEl.textContent="Contra-ataque: ouça a bola."}catch(e){}
+  try{stopCareerVoice();ensureCareerVoiceRestart()}catch(e){} // microfone fora do contra-ataque
   try{stopCleanAudios(["arbitro","torcida","ambiente","defesa","efeito"])}catch(e){} // contra-ataque: só a bola
   try{stopHeart()}catch(e){}
   speechGen++;speechQueue=[];pendingSpeech=null;interruptCurrentSpeech();
@@ -571,6 +599,14 @@ function pumpSpeech(){
   if(!speechUnlocked)return; // espera o primeiro toque: falar antes dele é descartado no iPhone e no Android
   pruneSpeechQueue();
   if(speechSpeaking||!speechQueue.length)return;
+  if(defenseSpeechGateActive()&&speechQueue[0].priority<2){
+    // Defesa do jogador: fala baixa espera na fila. Se houver fala
+    // essencial atras dela, so a essencial comeca; senao, tenta de
+    // novo em instantes, ate a defesa resolver e a fila retomar.
+    const essentialAt=speechQueue.findIndex(it=>it.priority>=2);
+    if(essentialAt<0){scheduleDefensePump();return}
+    speechQueue.unshift(speechQueue.splice(essentialAt,1)[0]);
+  }
   // Logo depois de um cancel(), o Safari pode engolir a fala seguinte:
   // espera um instante curto antes de mandar a próxima frase.
   const sinceCancel=Date.now()-speechCancelledAt;
@@ -634,9 +670,11 @@ function pumpSpeech(){
 }
 function speak(text,interrupt=true,volume=1,hooks=null){
   text=appText(text);
-  if(narratorSilentCounter){statusEl.textContent=text;return} // contra-ataque: narrador calado, só o texto na tela
+  if(narratorSilentCounter){statusEl.textContent="Contra-ataque: ouça a bola.";return} // contra-ataque: narrador calado e status sem lado, só a bola
   if(!hooks?.liveEventExplanation)stopLiveEventExplanation();
-  statusEl.textContent=text;
+  // Status (role=status) sem lado/zona durante a defesa do jogador:
+  // leitor de tela nao pode anunciar a dica que o som da bola guarda.
+  statusEl.textContent=defenseSpeechGateActive()?"Defenda pelo som da bola.":text;
   if(!narratorMatchMode&&!hooks?.matchGate)return; // menu: só texto na tela, TalkBack/VoiceOver lê
   if(typeof duckMusicForSpeech==="function")duckMusicForSpeech(text);
   if(streamPlaying)return; // transmissão do Evento ao vivo tocando
@@ -693,7 +731,12 @@ function queueSpeak(text,priority=0){speak(text,false,1,{priority})}
 function speakReferee(text){speak(text,false,.84*refereeVolumeFactor(),{priority:2})}
 /* Sons */
 let AC=null;
-function audio(){if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();}if(AC.state==="suspended")AC.resume();return AC}
+function audio(){if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();}
+  // Retoma em qualquer estado parado, nao so "suspended": no iPhone o
+  // contexto pode ficar "interrupted" (ligacao, troca de fone, voltar
+  // de outro aplicativo) e a bola tocava em silencio sem se recuperar.
+  if(AC.state!=="running"){try{const pr=AC.resume();if(pr&&pr.catch)pr.catch(()=>{})}catch(e){}}
+  return AC}
 function tone(freq,dur=.15,pan=0,gain=.25,type="sine",when=0){
   try{const ac=audio(),t=ac.currentTime+when,o=ac.createOscillator(),g=ac.createGain();
   let out=g; if(ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=pan;g.connect(p);out=p}
@@ -803,12 +846,20 @@ function playBallClip(zone,force,curveFrom=-1,type=1){
       ballPan.pan.linearRampToValueAtTime(panOf(zone),now+.95);
     }else ballPan.pan.setValueAtTime(panOf(zone),now);
   }catch(e){}
+  // Clip roteado pelo AudioContext (panoramica/filtro) com o contexto
+  // parado tocaria em silencio: devolve false para o ballSound cair
+  // no som de reserva, em vez de a bola sumir.
+  if(ballPan||ballFilter){try{if(audio().state!=="running")return false}catch(e){return false}}
   const a=ballPool[ballPoolIdx++%ballPool.length];
   a.volume=Math.max(0,Math.min(1,(force===2?1:force===0?.85:.95)*ballVolumeFactor()));
   try{a.playbackRate=1}catch(e){} /* ritmo normal sempre: forte/devagar muda só o volume, nunca a velocidade da bola */
   try{a.pause();a.currentTime=0}catch(e){}
-  const pr=a.play();
-  if(pr&&pr.catch)pr.catch(()=>setTimeout(()=>{try{a.play()}catch(e){}},200));
+  let fallbackDone=false;
+  const fallback=()=>{if(fallbackDone)return;fallbackDone=true;try{bells(zone,force,curveFrom)}catch(e){}};
+  try{
+    const pr=a.play();
+    if(pr&&pr.catch)pr.catch(fallback); // play() rejeitado: reserva, nao silencio nem repeticao atrasada
+  }catch(e){fallback()}
   return a;
 }
 function playGoalClip(url,volume,retry=true,channel="torcida"){
@@ -832,7 +883,7 @@ function ballSound(zone,force=1,type=1,curveFrom=-1){
      áudio de arremesso por cima, nem bola lisa de pouco barulho. */
   lastLocalBallAt=Date.now();lastLocalBallZone=zone;lastLocalBallCurve=curveFrom;
   stopCleanAudios(["bola","arbitro","torcida","ambiente"]);
-  try{playBallClip(zone,force,curveFrom,type);return}catch(e){}
+  try{if(playBallClip(zone,force,curveFrom,type)!==false)return}catch(e){}
   bells(zone,force,curveFrom);
 }
 
@@ -1674,7 +1725,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.02-2";
+const SITE_VERSION="2027.01.02-3";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -3848,7 +3899,25 @@ function careerVoiceWantsBall(text){
     ||/^(aqui|to livre|estou livre)$/.test(t);
 }
 function careerVoiceShouldListen(){
-  return !!(match&&match.career&&!match.paused&&match.phase!=="finished");
+  // Microfone fora da defesa e do contra-ataque do jogador: sessao de
+  // gravacao aberta no iPhone pode baixar/abafar justamente o guizo
+  // da bola que indica o lado. Fora dessas janelas, ouve como antes.
+  return !!(match&&match.career&&!match.paused&&match.phase!=="finished"
+    &&match.phase!=="defend"&&!match.counterActive);
+}
+let careerVoiceRestartTimer=null;
+function ensureCareerVoiceRestart(){
+  // Depois que a defesa/contra-ataque resolve, religa o microfone
+  // pelo fluxo existente, sem o jogador precisar apertar nada.
+  if(careerVoiceRestartTimer)return;
+  careerVoiceRestartTimer=setInterval(()=>{
+    if(!match||!match.career||match.phase==="finished"){
+      clearInterval(careerVoiceRestartTimer);careerVoiceRestartTimer=null;return}
+    if(careerVoiceShouldListen()){
+      clearInterval(careerVoiceRestartTimer);careerVoiceRestartTimer=null;
+      startCareerVoice();
+    }
+  },700);
 }
 function startCareerVoice(){
   if(careerVoiceOn||!careerVoiceShouldListen())return;
@@ -4196,11 +4265,12 @@ function aiAttack(){
     const skill=.62+(match.my.strength-match.opp.strength)/200;
     const defZone=Math.random()<skill?zone:[0,1,2].filter(z=>z!==zone)[Math.floor(Math.random()*2)];
     if(defZone===zone&&!match.counterActive)silenceNarratorForCounter();
-    statusEl.textContent="Bola na área de "+compName+", "+CAREER_POS_NAMES[zone]+". Ele defende.";
+    statusEl.textContent="Seu companheiro defende esta bola."; // status sem lado/zona: quem ouve a bola nao recebe dica por texto
     match.defendTimer=setTimeout(()=>{if(match&&!match.paused&&match.phase==="wait")resolveShot(false,zone,force,defZone)},reactionWindowMs(force));
     return;
   }
   match.phase="defend";
+  if(!match.coachMode)guardSpeechForDefense(); // fala baixa nao cobre a bola; microfone fora; status sem lado
   const defender=match.solo?match.myPlayers[0]:match.myPlayers[zone];
   defenseCue(zone,force,type);
   /* Defesa é pelo som da bola, com fone: o narrador NÃO diz o lado
@@ -4281,7 +4351,7 @@ function resolveShot(mine,zone,force,defZone){
   if(defense&&!wasCounter&&match.tiebreak!=="penalties"){
     /* Defesa de lance normal abre contra-ataque: narrador cala e o
        próximo turno vem rápido, só com a bola. */
-    match.counter=true;silenceNarratorForCounter();statusEl.textContent=text;
+    match.counter=true;silenceNarratorForCounter();statusEl.textContent="Defesa! Contra-ataque: ouça a bola."; // status sem lado durante o contra-ataque
   }else{
     /* Gol, ou defesa do contra-ataque: acabou o silêncio. Narrador
        fala o resultado e o próximo lance é normal, com quiet please.
@@ -4475,7 +4545,7 @@ function pauseMenu(fromMatch=false){
         speak("Jogo retomado. "+scoreText());
         if(match.coachMode){speak("Seu time continua jogando sozinho. Dois dedos pausa para substituição e tempo pedido.",false);if(match.phase==="intro")nextTurn(true);else if(match.phase!=="wait"&&match.phase!=="referee"&&match.phase!=="defend")nextTurn(match.nextMyAttack!==false)}
         else if(match.phase==="attack")speak("Sua vez de atacar. "+attackHowTo,false);
-        else if(match.phase==="defend"){speak("Defenda! Ouça a bola.",false);
+        else if(match.phase==="defend"){speak("Defenda! Ouça a bola.",false,1,{priority:2}); // essencial: nao fica preso na trava de falas da defesa
           clearTimeout(match.defendTimer);const dz=match.defenseZone,df=match.oppForce;
           match.defendTimer=setTimeout(()=>{if(match&&!match.paused&&match.phase==="defend")resolveShot(false,dz,df,-1)},6400);}
         else nextTurn(match.nextMyAttack!==false);
@@ -6903,6 +6973,7 @@ function onEvent(t,ev){
     // Quem defende ouve só o aviso curto com o lado primeiro (abaixo);
     // o texto completo do evento duplicava o aviso e chegava tarde.
     const iDefend=!onlineMatch.spectator&&iControlSeat(t,ev.defenderSeat);
+    if(iDefend)guardSpeechForDefense(); // fala baixa nao cobre a bola; status sem lado
     if(!iDefend)setTimeout(()=>{if(onlineMatch&&onlineMatch.lastEvent===seq0)speak(text,false)},2200);
   }else speak(text,false);
   if(ev.phase==="finished"||t.status==="finished"){
