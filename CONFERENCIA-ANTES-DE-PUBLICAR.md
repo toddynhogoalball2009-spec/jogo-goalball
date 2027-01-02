@@ -49,3 +49,5 @@ As três prevenções de bug combinadas com Kauã:
 - Artilharia, melhor do campeonato e destaque sub-23 nas competições, na carreira e nos pontos corridos; gol de penalidade não entra na artilharia; sub-23 só quem joga nas competições juvenis do jogo, sem inventar idade.
 - Gol do seu time: festa com torcida alta e notas subindo; gol do outro time: murmúrio baixo e notas descendo; narrador fala nome de quem fez o gol e do time.
 - Novidades da atualização aparece uma vez só por versão, primeira opção do menu, e some depois de ouvir.
+
+- Carreira temporada do ano inteiro conforme pessoa/time/idade: São Paulo/SESI Paulista + Regional Sudeste 2 + Brasileiro A/B; Capital CETEFE Taça Brasília + Regional Centro-Norte, nunca Paulista nem Nacional; até 17 Paralimpíadas Escolares + Jogos Juvenis, sub-23 Jogos Juvenis; adversário só das listas do jogo, sem inventar grupo/data/time.
