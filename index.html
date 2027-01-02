@@ -1705,7 +1705,8 @@ const NOVIDADES_TEXTO="Novidades desta atualização, versão dois mil e vinte e
   "Um: no gol, o narrador fala só o nome do time de quem fez o gol, sem falar gol seu nem gol do adversário. "+
   "Dois: na convocação da seleção da carreira, sai a lista inteira dos convocados e só joga quem foi convocado, no treinamento e na competição oficial. Na seleção de base, ninguém com mais de vinte e três anos entra. "+
   "Três: o microfone de pedir a bola para de desligar e ligar toda hora; ele espera mais antes de religar sozinho. "+
-  "Quatro: na carreira, sendo atleta você não manda no time: estilo, escalação e substituição quem decide é o técnico. Como capitão, você só sugere ao técnico. Virando técnico, aí você manda.";
+  "Quatro: na carreira, sendo atleta você não manda no time: estilo, escalação e substituição quem decide é o técnico. Como capitão, você só sugere ao técnico. Virando técnico, aí você manda. "+
+  "Cinco: se tomar muito gol e estiver muito mal na carreira, o técnico pode substituir você e você fica no banco só naquele jogo, com o narrador avisando.";
 function novidadesOption(){
   return {label:"Novidades da atualização",detail:"Ouvir o que mudou nesta atualização. Aparece uma vez só.",
     action:()=>{store.set("seenNovidadesVersion",SITE_VERSION);speak(NOVIDADES_TEXTO);
@@ -1748,7 +1749,7 @@ function mainMenu(){
    A versão carregada fica embutida aqui; versao-site.json no servidor diz
    qual é a versão atual. Toda publicação nova sobe os dois números juntos
    (ver COMO-PUBLICAR.md). Não confundir com update.json, que é do APK. */
-const SITE_VERSION="2027.01.02-8";
+const SITE_VERSION="2027.01.02-9";
 store.set("bootAttempt",SITE_VERSION);
 let updateAvailable=null, updateAnnouncedFor=null, updateCheckBusy=false;
 function updateMenuOption(){
@@ -3952,7 +3953,7 @@ function careerVoiceShouldListen(){
   // Microfone fora da defesa e do contra-ataque do jogador: sessao de
   // gravacao aberta no iPhone pode baixar/abafar justamente o guizo
   // da bola que indica o lado. Fora dessas janelas, ouve como antes.
-  return !!(match&&match.career&&!match.paused&&match.phase!=="finished"
+  return !!(match&&match.career&&!match.careerBenched&&!match.paused&&match.phase!=="finished"
     &&match.phase!=="defend"&&!match.counterActive);
 }
 let careerVoiceRestartTimer=null;
@@ -4029,7 +4030,7 @@ function careerCompanionThrow(){
   setTimeout(()=>speak(thrower+" arremessou "+throwTypes[type]+" para a "+sides[zone]+".",false),900);
   setTimeout(()=>{if(match)resolveShot(true,zone,force,aiDefendZone(zone))},force===2?2050:force===0?2350:2200);
 }
-function careerDecideThrower(throwerPos){
+function careerDecideThrower(throwerPos){if(match&&match.careerBenched)return false;
   /* true = voce arremessa; false = companheiro arremessa sozinho.
      Pediu a bola: 80% o companheiro toca para voce. */
   if(throwerPos===match.careerPos)return true;
@@ -4314,7 +4315,7 @@ function aiAttack(){
     setTimeout(()=>{whistle(2);statusEl.textContent=text;speak(text,false)},2000);
     setTimeout(()=>{if(match&&match.phase!=="finished"&&!match.paused)nextTurn(true)},5000);return}
   match.careerDefenderPos=zone;
-  if(match.career&&match.careerPos!==null&&zone!==match.careerPos&&!match.coachMode){
+  if(match.career&&match.careerPos!==null&&(match.careerBenched||zone!==match.careerPos)&&!match.coachMode){
     match.phase="wait";
     defenseCue(zone,force,type);
     const compName=match.myPlayers[zone];
@@ -4355,6 +4356,17 @@ function matchDefend(zone){
   if(!wasCounterDef)defenseThud(zone); // no contra-ataque, só a bola
   setTimeout(()=>speak("Você defendeu na "+sides[zone]+".",false),1800);
   setTimeout(()=>resolveShot(false,match.defenseZone,match.oppForce,zone),3000);
+}
+function careerCoachMaybeBenchAthlete(mine,goal,zone){
+  if(!match||!match.career||match.coachMode||match.careerBenched||match.careerPos===null||mine||!goal)return "";
+  const bench=match.myBench||[];if(!bench.length)return "";
+  const concededZone=(match.aiCoach&&match.aiCoach.conceded&&match.aiCoach.conceded[match.careerPos])||0;
+  const diff=match.myScore-match.oppScore;
+  if(!(match.oppScore>=4&&diff<=-3)&&concededZone<3)return "";
+  const athlete=match.myPlayers[match.careerPos],inn=bench.shift();
+  match.myPlayers[match.careerPos]=inn;bench.push(athlete);
+  match.careerBenched=true;match.careerAskBall=false;stopCareerVoice();
+  return " Substituição do técnico do "+match.my.name+": sai "+athlete+", entra "+inn+". Você tomou muito gol e fica no banco só neste jogo. No próximo jogo da carreira, volta a jogar.";
 }
 function resolveShot(mine,zone,force,defZone){
   if(!match||match.phase==="finished"||match.phase==="intro")return;
@@ -4403,6 +4415,7 @@ function resolveShot(mine,zone,force,defZone){
   try{const ac=match.aiCoach||(match.aiCoach={myThrows:[0,0,0],myGoals:[0,0,0],oppThrows:[0,0,0],conceded:[0,0,0],myDefs:[0,0,0],streak:0});
     if(mine){ac.myThrows[zone]++;if(goal){ac.myGoals[zone]++;ac.streak=ac.streak>0?ac.streak+1:1}}
     else{ac.oppThrows[zone]++;if(goal){ac.conceded[zone]++;ac.streak=ac.streak<0?ac.streak-1:-1}if(defense)ac.myDefs[zone]++}}catch(e){}
+  text+=careerCoachMaybeBenchAthlete(mine,goal,zone);
   match.counterActive=false;
   if(defense&&!wasCounter&&match.tiebreak!=="penalties"){
     /* Defesa de lance normal abre contra-ataque: narrador cala e o
