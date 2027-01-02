@@ -40,7 +40,7 @@ ok('prioridade fila narrador',html.includes('function pruneSpeechQueue')&&html.i
 ok('pode arremessar urgente offline e online',(html.match(/onend:armClock,priority:3/g)||[]).length===2);
 ok('queueSpeak baixa e arbitro importante',html.includes('function queueSpeak(text,priority=0)')&&html.includes('speakReferee')&&html.includes('{priority:2}'));
 ok('fila descarta velha sem travar onend',(()=>{let speechQueue=[{text:'velha',priority:0,expires:1,last:true,hooks:{onend:()=>speechQueue.fired=1}},{text:'gol',priority:2,expires:0,last:true}];const m=html.match(/function dropSpeechItems[\s\S]*?\n}\nfunction pruneSpeechQueue\(\)\{[\s\S]*?\n}/);if(!m)return false;eval(m[0]);pruneSpeechQueue();return speechQueue.length===1&&speechQueue[0].text==='gol'&&speechQueue.fired===1})());
-ok('dica tecnico outra voz grave',html.includes('function speakCoach')&&html.includes('voice:"coach"')&&html.includes('u.pitch=isCoach?.62:isJournalist?1.35:1')&&html.includes('coachVoice()'));
+ok('dica tecnico outra voz grave',html.includes('function speakCoach')&&html.includes('voice:"coach"')&&html.includes('u.pitch=isCoach?.62:isJournalist?1.35:isBulletin?.85:1')&&html.includes('coachVoice()'));
 ok('dica tecnico prioridade baixa',html.includes('speak(text,false,1,{priority:0,voice:"coach"')&&(html.match(/speakCoach\(aiCoachTipText\(\)\)/g)||[]).length===4&&!html.includes('queueSpeak(aiCoachTipText())'));
 ok('config limpa sem limpar voz nem itens bobos',!html.includes('Limpar a voz dos amigos no chat')&&!html.includes('Proteção da conta ligada')&&!html.includes('Atualização que volta sozinha ligada')&&html.includes('let cleanVoiceEnabled=true')&&html.includes('let photoDescEnabled=true'));
 ok('config agrupada submenus',['function volumesMenu','function beforeMatchMenu','function movementMenu','function lowVisionMenu','function tutorialSettingsMenu','Voltar às Configurações'].every(x=>html.includes(x)));
@@ -150,7 +150,7 @@ ok('disputa serie B ligada e sub23 juvenil segue',html.includes('careerSerieBVag
 ok('camera tecnico le placar e tempo',html.includes('function coachClockLeftMs')&&html.includes('function coachTimeText')&&html.includes('Câmera do técnico: ')&&html.includes('coachTimeText(msLeft)'));
 ok('camera dica muda fim ganhando perdendo empatado',['Último minuto ganhando de um','Último minuto perdendo de um','Último minuto empatado','vantagem é grande','Pressão total'].every(x=>html.includes(x)));
 ok('camera aviso automatico so fim depois gol',html.includes('function maybeCoachCameraAlert')&&html.includes('if(goal)maybeCoachCameraAlert()')&&html.includes('coachCameraBand')&&html.includes('match.phase!=="defend"'));
-ok('camera novidades e versao',html.includes('câmera do técnico')&&html.includes('SITE_VERSION="2027.01.01-14"'));
+ok('camera novidades e versao',html.includes('histórico contra cada amigo')&&html.includes('SITE_VERSION="2027.01.01-16"'));
 ok('camera comportamento placar tempo',(()=>{
   let match,onlineMatch=null;
   eval(html.match(/function coachClockLeftMs[\s\S]*?\n}\n\/\* Aviso automatico/)[0].replace(/\n\/\* Aviso automatico$/,''));
@@ -161,5 +161,84 @@ ok('camera comportamento placar tempo',(()=>{
   match=mk(5,4,300000,1);const d=aiCoachTipText();
   return a.includes('Último minuto ganhando de um')&&a.includes('faltam 45 segundos')&&b.includes('Último minuto perdendo de um')&&c.includes('Último minuto empatado')&&d.includes('primeiro tempo')&&a!==d;
 })());
+
+ok('cenarios escalacao boletim existem',html.includes('function leagueScenarioText')&&html.includes('function careerScenarioText')&&html.includes('function careerLineupSuggestion')&&html.includes('function leagueBulletinText')&&html.includes('function speakBulletin'));
+ok('boletim outra voz',html.includes('voice:"bulletin"')&&html.includes('isBulletin?.85')&&html.includes('speakBulletin(st.bulletin)'));
+ok('cenarios nos hubs',html.includes('scenarioMenu(leagueScenarioText(st),leagueHub)')&&html.includes('scenarioMenu(careerScenarioText(st),careerHub)'));
+ok('escalacao aceita ou troca',html.includes('Aceitar a escalação sugerida')&&html.includes('Trocar companheiro: eu escolho')&&html.includes('pendingCareerLineup'));
+ok('substituicao carreira sugestao e voce nao sai',html.includes('Sugestão de substituição do técnico de IA')&&html.includes('x.i!==match.careerPos'));
+ok('cenario pontos calcula e torce',(()=>{
+  eval(html.match(/function leagueSorted[\s\S]*?\nfunction leagueTableText/)[0].replace(/\nfunction leagueTableText$/,''));
+  eval(html.match(/function leagueUserFixture[\s\S]*?\nfunction leagueSimulateRound/)[0].replace(/\nfunction leagueSimulateRound$/,''));
+  eval(html.match(/function scenarioMenu[\s\S]*?\nfunction careerScenarioText/)[0].replace(/\nfunction careerScenarioText$/,'').replace(/function scenarioMenu[\s\S]*?\n}\n/,''));
+  const mk=(pts)=>({compName:'Teste',teamName:'Meu',finished:false,champion:'',roundIdx:2,
+    rounds:[[],[],[['Meu','Rival'],['Outro','Líder']]],
+    table:{'Líder':{p:2,w:2,d:0,l:0,gf:6,ga:2,pts:6},'Meu':{p:2,w:1,d:1,l:0,gf:4,ga:2,pts},
+           'Rival':{p:2,w:1,d:0,l:1,gf:3,ga:3,pts:3},'Outro':{p:2,w:0,d:0,l:2,gf:1,ga:7,pts:0}}});
+  const a=leagueScenarioText(mk(4));
+  const b=leagueScenarioText(mk(1));
+  return a.includes('última rodada')&&a.includes('torcer para o Outro ganhar do Líder')&&a.includes('Chance estimada')&&b.includes('não dá mais');
+})());
+ok('cenario carreira mata-mata e etapa',(()=>{
+  const code=html.match(/function careerNext\(st\)[^\n]*\n/)[0]+html.match(/function careerScenarioText[\s\S]*?\nfunction careerRoster/)[0].replace(/\nfunction careerRoster$/,'');
+  eval(code);
+  const st={athlete:'Eu',teamName:'Capital',moral:50,wins:1,draws:0,losses:0,points:0,
+    fixtures:[{opp:'X',phase:'Regional — final',compLabel:'Regional',played:false}]};
+  const a=careerScenarioText(st);
+  st.fixtures=[{opp:'A',phase:'Regional — fase de grupos',compLabel:'Regional',played:true,my:3,oppScore:1},
+               {opp:'B',phase:'Regional — final',compLabel:'Regional',played:false}];
+  // final cai no mata-mata; etapa com jogo de grupos restante:
+  st.fixtures[1].phase='Regional — fase de grupos';
+  const b=careerScenarioText(st);
+  return a.includes('jogo único, sem jogo de volta')&&a.includes('penalidades')&&b.includes('um empate já resolve');
+})());
+ok('escalacao sugere por forma e cansaco',(()=>{
+  const DATA=JSON.parse(html.match(/const DATA=(\[[\s\S]*?\]);/)[1]);
+  eval(html.match(/function careerFindTeam[\s\S]*?\nfunction careerChooseAthlete/)[0].replace(/\nfunction careerChooseAthlete$/,''));
+  eval(html.match(/function careerNext\(st\)[^\n]*\n/)[0]);
+  eval(html.match(/function careerRoster[\s\S]*?\nfunction careerLineupText/)[0].replace(/\nfunction careerLineupText$/,''));
+  const team=DATA[0].masc.find(t=>t.name.includes('Capital'));
+  const st={teamName:team.name,category:'Masculino',compIdx:0,athlete:'Kauã Victor Mendes Alves',posicao:2,
+    awardStats:{'Mizael Castro Sousa':{goals:3,defs:2},'Jefferson Costa Gonçalves':{goals:0,defs:0}},
+    fatigue:{'Mizael Castro Sousa':0,'Jefferson Costa Gonçalves':4},fixtures:[]};
+  const sug=careerLineupSuggestion(st);
+  return sug.starters[0]==='Mizael Castro Sousa'&&!sug.starters.includes('Jefferson Costa Gonçalves')&&sug.reason.includes('Em forma');
+})());
+ok('boletim rodada resultados sobe cai proximo',(()=>{
+  eval(html.match(/function leagueSorted[\s\S]*?\nfunction leagueTableText/)[0].replace(/\nfunction leagueTableText$/,''));
+  eval(html.match(/function leagueUserFixture[\s\S]*?\nfunction leagueSimulateRound/)[0].replace(/\nfunction leagueSimulateRound$/,''));
+  eval(html.match(/function leagueBulletinText[\s\S]*?\nfunction careerBulletinText/)[0].replace(/\nfunction careerBulletinText$/,''));
+  const st={compName:'Teste',teamName:'Meu',finished:false,roundIdx:1,rounds:[[],[['Meu','Rival']]],
+    lastRoundResults:[{a:'Meu',b:'Outro',ga:4,gb:1},{a:'Líder',b:'Rival',ga:2,gb:2}],
+    table:{'Meu':{pts:6,w:2,gf:8,ga:2},'Líder':{pts:4,w:1,gf:5,ga:3},'Rival':{pts:1,w:0,gf:2,ga:6},'Outro':{pts:0,w:0,gf:1,ga:9}}};
+  const t=leagueBulletinText(st,['Líder','Meu','Rival','Outro']);
+  return t.includes('Boletim da rodada')&&t.includes('Meu 4, Outro 1')&&t.includes('Meu subiu para 1º')&&t.includes('Próximo jogo do seu time: contra Rival');
+})());
+
+ok('historico amigo texto vitoria ultimo placar',(()=>{
+  eval(html.match(/function friendHistoryText[\s\S]*?\nfunction friendHistoryMenu/)[0].replace(/\nfunction friendHistoryMenu$/,''));
+  const t=friendHistoryText({name:'Matheus',matches:3,wins:2,draws:0,losses:1,goalsFor:10,goalsAgainst:7,last:'Capital 4, SESI 2'});
+  return t.includes('Contra Matheus: 3 partidas')&&t.includes('2 vitórias suas')&&t.includes('Último jogo: Capital 4, SESI 2');
+})());
+ok('curiosidade time so dado das listas',(()=>{
+  eval(html.match(/function teamCuriosityText[\s\S]*?\nfunction compAwardsMenu/)[0].replace(/\nfunction compAwardsMenu$/,''));
+  const t=teamCuriosityText({name:'Capital CETEFE do Distrito Federal',coach:'Gabriel Goulart Siqueira',players:['A','B','C']},'Campeonato Brasileiro Série A 2027');
+  return t.startsWith('Curiosidade do Capital')&&(t.includes('Gabriel')||t.includes('elenco')||t.includes('Brasileiro'));
+})());
+ok('calendario quando hoje amanha',(()=>{
+  eval(html.match(/function calendarWhenText[\s\S]*?\nfunction calendarMenu/)[0].replace(/\nfunction calendarMenu$/,''));
+  return calendarWhenText(Date.now()).startsWith('hoje')&&calendarWhenText(Date.now()+86400000).startsWith('amanhã');
+})());
+ok('menus historico calendario novidades',html.includes('Histórico contra amigos')&&html.includes('Calendário de jogos marcados')&&html.includes('curiosidade do time antes da partida'));
+
+ok('carreira desempenho convocacao propostas',(()=>{
+  eval(html.match(/function careerPerformance[\s\S]*?\nfunction careerTravelCost/)[0].replace(/\nfunction careerTravelCost$/,''));
+  eval(html.match(/function careerTravelCost[\s\S]*?\nfunction careerCallUpText/)[0].replace(/\nfunction careerCallUpText$/,''));
+  const st={athlete:'Eu',wins:4,draws:1,awardStats:{'Eu':{goals:3,defs:2}}};
+  return careerPerformance(st)===21&&careerTravelCost({compLabel:'Mundial principal'})>careerTravelCost({compLabel:'Taça Brasília'});
+})());
+ok('carreira vida menus existem',html.includes('Convocação para a seleção')&&html.includes('Propostas de clubes')&&html.includes('Lesão: tratar ou jogar no sacrifício')&&html.includes('Descansar da viagem')&&html.includes('Virar técnico no fim da carreira')&&html.includes('Rivalidade nasceu'));
+ok('novidades segunda lista',html.includes('convocação para a seleção na carreira')&&html.includes('rivalidade que nasce na carreira'));
+
 console.log(fail?`\n${fail} teste(s) falharam. NÃO publique.`:'\nTodos os testes passaram.');
 process.exit(fail?1:0);
