@@ -77,5 +77,34 @@ ok('premios calculam certo',(()=>{
   const t=awardsText(stats,'Campeonato Brasileiro Série A 2027');
   return awardTopScorers(stats)[0].name==='Velho Bom'&&awardBest(stats,'Brasileiro',false).name==='Outro'&&awardBest(stats,'Brasileiro',true).name==='Jovem Um'&&t.includes('Artilharia: 1º Velho Bom')&&t.includes('Destaque sub-23: Jovem Um');
 })());
+
+ok('temporada ano inteiro SESI Paulista Regional Brasileiro',(()=>{
+  const DATA=JSON.parse(html.match(/const DATA=(\[[\s\S]*?\]);/)[1]);
+  eval(html.match(/function careerSeasonPlan[\s\S]*?\nfunction careerSeasonFixtures/)[0].replace(/\nfunction careerSeasonFixtures$/,''));
+  const labels=careerSeasonPlan('SESI de São Paulo','Masculino','Josemarcio da Silva Sousa','adulto',DATA).map(x=>x.label);
+  return labels[0]==='Campeonato Paulista'&&labels.includes('Regional Sudeste 2')&&labels.some(l=>/Brasileiro Série A/.test(l));
+})());
+ok('Capital Taca Brasilia Centro-Norte sem Paulista Nacional',(()=>{
+  const DATA=JSON.parse(html.match(/const DATA=(\[[\s\S]*?\]);/)[1]);
+  eval(html.match(/function careerSeasonPlan[\s\S]*?\nfunction careerSeasonFixtures/)[0].replace(/\nfunction careerSeasonFixtures$/,''));
+  const plan=careerSeasonPlan('Capital CETEFE do Distrito Federal','Masculino','Kauã Victor Mendes Alves','sub23',DATA);
+  const labels=plan.map(x=>x.label);
+  return labels[0]==='Taça Brasília'&&labels.includes('Regional Centro-Norte')&&!labels.some(l=>/Paulista|Nacional/.test(l))&&labels.some(l=>/Jogos Juvenis/.test(l));
+})());
+ok('idade ate17 Escolares sub23 Juvenil adulto nenhum',(()=>{
+  const DATA=JSON.parse(html.match(/const DATA=(\[[\s\S]*?\]);/)[1]);
+  eval(html.match(/function careerSeasonPlan[\s\S]*?\nfunction careerSeasonFixtures/)[0].replace(/\nfunction careerSeasonFixtures$/,''));
+  const a=careerSeasonPlan('Capital CETEFE do Distrito Federal','Masculino','Kauã Victor Mendes Alves','ate17',DATA).map(x=>x.label);
+  const b=careerSeasonPlan('Capital CETEFE do Distrito Federal','Masculino','Kauã Victor Mendes Alves','adulto',DATA).map(x=>x.label);
+  return a.includes('Paralimpíadas Escolares')&&a.some(l=>/Jogos Juvenis/.test(l))&&!b.some(l=>/Escolares|Juvenis/.test(l));
+})());
+ok('temporada sem inventar adversario fora das listas',(()=>{
+  const DATA=JSON.parse(html.match(/const DATA=(\[[\s\S]*?\]);/)[1]);
+  eval(html.match(/function careerSeasonPlan[\s\S]*?\nfunction careerSeasonFixtures/)[0].replace(/\nfunction careerSeasonFixtures$/,''));
+  const all=new Set();for(const c of DATA)for(const t of [...c.masc,...c.fem])all.add(t.name);
+  const plan=careerSeasonPlan('Capital CETEFE do Distrito Federal','Feminino','Kemilly Vitoria dos Santos Costa','ate17',DATA);
+  return plan.length>0&&plan.every(st=>st.opponents.length&&st.opponents.every(o=>all.has(o)));
+})());
+ok('carreira escolhe idade e temporada hub',html.includes('function careerChooseAge')&&html.includes('Até 17 anos')&&html.includes('Temporada do ano inteiro')&&html.includes('careerSeasonFixtures(plan)'));
 console.log(fail?`\n${fail} teste(s) falharam. NÃO publique.`:'\nTodos os testes passaram.');
 process.exit(fail?1:0);
