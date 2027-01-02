@@ -59,5 +59,23 @@ ok('carreira pedir bola falando ja ligado',html.includes('function startCareerVo
 ok('carreira voz entende frases pedir bola',(()=>{const nv=html.match(/function normVoice[\s\S]*?\n}/)[0];const cv=html.match(/function careerVoiceWantsBall[\s\S]*?\n}/)[0];eval(nv);eval(cv);return careerVoiceWantsBall('pedir a bola')&&careerVoiceWantsBall('pede a bola')&&careerVoiceWantsBall('toca pra mim')&&careerVoiceWantsBall('passa a bola para mim')&&!careerVoiceWantsBall('Você pediu a bola')&&!careerVoiceWantsBall('gol do Brasil')})());
 ok('carreira voz nao ouve narrador e desliga pausa fim',html.includes('speechSynthesis.speaking)return')&&html.includes('function stopCareerVoice')&&(html.match(/stopCareerVoice\(\);/g)||[]).length>=4);
 ok('carreira botao pedir bola reserva',html.includes('id="askball"')&&html.includes('botão Pedir a bola na tela'));
+
+ok('artilharia melhor sub23 existem',html.includes('function awardsText')&&html.includes('function awardTopScorers')&&html.includes('Destaque sub-23')&&html.includes('Melhor do campeonato'));
+ok('sub23 sem inventar idade juvenis',html.includes('baseAthleteSet')&&html.includes('/juvenil/i.test(c.name)'));
+ok('artilharia competicoes carreira pontos',html.includes('function compAwardsMenu')&&html.includes('Artilharia e destaques da carreira')&&html.includes('Artilharia e destaques do campeonato')&&html.includes('compAwardsRecord(m)'));
+ok('conta gol defesa por pessoa sem penalidade',html.includes('match.awardStats')&&html.includes('goal&&match.tiebreak!=="penalties"')&&html.includes('defEntry.defs++'));
+ok('simulados pontos entram artilharia',html.includes('simAwards(a,ga);simAwards(b,gb)'));
+ok('gol seu festa outro murmuro grave',html.includes('noise(2.2,.42*crowdVolumeFactor())')&&html.includes('[392,330,262]')&&html.includes('buzz([120,60,120,60,260])'));
+ok('narrador gol nome pessoa e time',html.includes('"Gol de "+scorerName+", do "+atkTeam.name+"! "'));
+ok('novidades uma vez por versao',html.includes('seenNovidadesVersion')&&html.includes('Novidades da atualização')&&html.includes('store.set("seenNovidadesVersion",SITE_VERSION)'));
+ok('premios calculam certo',(()=>{
+  const DATA=[{name:'Mundial Juvenil',masc:[{players:['Jovem Um']}],fem:[]},{name:'Brasileiro',masc:[{players:['Velho Bom']}],fem:[]}];
+  const window={};
+  const code=html.match(/function baseAthleteSet\(\)\{[\s\S]*?\nfunction awardsMenu/)[0].replace(/\nfunction awardsMenu$/,'');
+  eval(code);
+  const stats={'Velho Bom':{team:'A',goals:5,defs:0,throws:6},'Jovem Um':{team:'B',goals:2,defs:4,throws:3},'Outro':{team:'C',goals:1,defs:9,throws:2}};
+  const t=awardsText(stats,'Campeonato Brasileiro Série A 2027');
+  return awardTopScorers(stats)[0].name==='Velho Bom'&&awardBest(stats,'Brasileiro',false).name==='Outro'&&awardBest(stats,'Brasileiro',true).name==='Jovem Um'&&t.includes('Artilharia: 1º Velho Bom')&&t.includes('Destaque sub-23: Jovem Um');
+})());
 console.log(fail?`\n${fail} teste(s) falharam. NÃO publique.`:'\nTodos os testes passaram.');
 process.exit(fail?1:0);
