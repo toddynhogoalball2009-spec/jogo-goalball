@@ -55,3 +55,5 @@ As três prevenções de bug combinadas com Kauã:
 - Carreira Brasileiro: time na Série A/B joga o Brasileiro dele; time fora, classificando na semifinal do Regional com os outros 3 semifinalistas já no Brasileiro, pega vaga e joga a Série B na mesma temporada, uma vez só; sub-23 segue nos Jogos Juvenis.
 
 - Vaga Série B corrigida: times fora da A/B disputam entre si depois do Regional e o vencedor joga a Série B; semifinal do Regional com os quatro já da Série A, vaga decidida pela tabela do Regional entre os de fora.
+
+- Câmera do técnico: dica do técnico de IA em voz grave lê placar, diferença, metade e tempo que falta; muda ganhando de muito/um, empatado ou perdendo, começo ou fim; aviso automático só no fim do segundo tempo depois de gol, prioridade baixa, nunca por cima da bola.
